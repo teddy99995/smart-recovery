@@ -2972,29 +2972,9 @@ const analyticsData = useMemo(() => {
                       </div>
                     </div>
                   )}
-                  
-                  <label className="block text-sm font-bold text-slate-600 mb-2">周邊商品與加價購 (點擊可自動累加)</label>
-                  <div className="flex flex-wrap gap-2 mb-4">
-                    {priceList.addons?.map(a => (
-                      <button key={a.name} onClick={() => handleAddCartItem(a.name, a.price, 1, false, a.commission || 0)} className="bg-slate-100 text-slate-700 border border-slate-200 px-3 py-2 rounded-lg text-sm font-bold shadow-sm flex flex-col items-center">
-                        <span>+ {a.name} (${a.price})</span>
-                        {a.commission > 0 && <span className="text-[10px] text-amber-600 font-extrabold mt-0.5">抽成 ${a.commission}</span>}
-                      </button>
-                    ))}
-                  </div>
-
-                  <label className="block text-sm font-bold text-slate-600 mb-2">自訂商品 / 自訂儲值新增</label>
-                  <div className="flex flex-wrap gap-2 mb-4">
-                    <input type="text" placeholder="項目名稱" value={customItem.name} onChange={e => setCustomItem({...customItem, name: e.target.value})} className="flex-1 min-w-[120px] p-2.5 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#9aa486]" />
-                    <input type="number" placeholder="單價$" value={customItem.price} onChange={e => setCustomItem({...customItem, price: e.target.value})} className="w-20 p-2.5 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#9aa486]" />
-                    <input type="number" min="0" placeholder="+堂數" value={customItem.sessions} onChange={e => setCustomItem({...customItem, sessions: e.target.value})} className="w-20 p-2.5 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-indigo-400" title="若為儲值可填增加堂數" />
-                    <span className="self-center font-bold text-slate-400 text-sm">x</span>
-                    <input type="number" min="1" placeholder="數量" value={customItem.qty} onChange={e => setCustomItem({...customItem, qty: e.target.value})} className="w-16 p-2.5 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#9aa486]" />
-                    <button onClick={handleAddCustomItem} className="bg-blue-500 hover:bg-blue-600 transition-colors text-white px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm">加入</button>
-                  </div>
 
                   {cart.some(item => (Number(item.sessions) || 0) > 0) && (
-                    <div className="bg-indigo-50/70 p-3 rounded-xl border border-indigo-200 space-y-2">
+                    <div className="bg-indigo-50/70 p-3 rounded-xl border border-indigo-200 space-y-2 mb-4">
                       <label className="block text-xs font-bold text-indigo-800">👤 儲值客戶綁定（必填）</label>
                       <div className="grid grid-cols-2 gap-2">
                         <input
@@ -3022,6 +3002,26 @@ const analyticsData = useMemo(() => {
                       </div>
                     </div>
                   )}
+                  
+                  <label className="block text-sm font-bold text-slate-600 mb-2">周邊商品與加價購 (點擊可自動累加)</label>
+                  <div className="flex flex-wrap gap-2 mb-4">
+                    {priceList.addons?.map(a => (
+                      <button key={a.name} onClick={() => handleAddCartItem(a.name, a.price, 1, false, a.commission || 0)} className="bg-slate-100 text-slate-700 border border-slate-200 px-3 py-2 rounded-lg text-sm font-bold shadow-sm flex flex-col items-center">
+                        <span>+ {a.name} (${a.price})</span>
+                        {a.commission > 0 && <span className="text-[10px] text-amber-600 font-extrabold mt-0.5">抽成 ${a.commission}</span>}
+                      </button>
+                    ))}
+                  </div>
+
+                  <label className="block text-sm font-bold text-slate-600 mb-2">自訂商品 / 自訂儲值新增</label>
+                  <div className="flex flex-wrap gap-2 mb-4">
+                    <input type="text" placeholder="項目名稱" value={customItem.name} onChange={e => setCustomItem({...customItem, name: e.target.value})} className="flex-1 min-w-[120px] p-2.5 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#9aa486]" />
+                    <input type="number" placeholder="單價$" value={customItem.price} onChange={e => setCustomItem({...customItem, price: e.target.value})} className="w-20 p-2.5 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#9aa486]" />
+                    <input type="number" min="0" placeholder="+堂數" value={customItem.sessions} onChange={e => setCustomItem({...customItem, sessions: e.target.value})} className="w-20 p-2.5 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-indigo-400" title="若為儲值可填增加堂數" />
+                    <span className="self-center font-bold text-slate-400 text-sm">x</span>
+                    <input type="number" min="1" placeholder="數量" value={customItem.qty} onChange={e => setCustomItem({...customItem, qty: e.target.value})} className="w-16 p-2.5 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#9aa486]" />
+                    <button onClick={handleAddCustomItem} className="bg-blue-500 hover:bg-blue-600 transition-colors text-white px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm">加入</button>
+                  </div>
                 </div>
 
 {/* 新增：客戶狀態標籤切換 */}
