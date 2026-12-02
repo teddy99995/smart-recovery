@@ -226,6 +226,12 @@ const getLocalDateStr = (dateObj = new Date()) => {
   return `${y}-${m}-${d}`;
 };
 
+const normalizeContact = (val = '') =>
+  String(val)
+    .replace(/[０-９]/g, d => String.fromCharCode(d.charCodeAt(0) - 0xfee0))
+    .replace(/[\s\-()]/g, '')
+    .trim();
+
 // ==============================================
 // 🚀 核心 App 元件開始
 // ==============================================
@@ -351,7 +357,8 @@ const [newAdvisor, setNewAdvisor] = useState({ id: '', name: '', pwd: '', role: 
 
   const [showPOS, setShowPOS] = useState(false);
   const [cart, setCart] = useState([]);
-  const [customItem, setCustomItem] = useState({ name: '', price: '', qty: 1 });
+  const [customItem, setCustomItem] = useState({ name: '', price: '', qty: 1, sessions: '' });
+  const [posCustomer, setPosCustomer] = useState({ phone: '', name: '' });
   const [calcDiscount, setCalcDiscount] = useState('10');
   const [calcAdvisor, setCalcAdvisor] = useState('');
   const [isDesignated, setIsDesignated] = useState(false);
@@ -410,118 +417,162 @@ const [newAdvisor, setNewAdvisor] = useState({ id: '', name: '', pwd: '', role: 
   }, []);
 
   useEffect(() => {
-    const unsubAppt = onSnapshot(query(collection(db, "appointments")), (snapshot) => {
-      const appts = [];
-      snapshot.forEach(doc => {
-        const data = doc.data();
-        const slotsArray = data.timeSlots || (data.timeSlot ? [data.timeSlot] : []);
-        appts.push({ id: doc.id, ...data, timeSlots: slotsArray });
-      });
-      appts.sort((a, b) => {
-        if (!a.date || !b.date) return 0;
-        const timeA = a.timeSlots && a.timeSlots[0] ? new Date(`${a.date}T${a.timeSlots[0].split('-')[0]}`) : new Date(`${a.date}T00:00`);
-        const timeB = b.timeSlots && b.timeSlots[0] ? new Date(`${b.date}T${b.timeSlots[0].split('-')[0]}`) : new Date(`${b.date}T00:00`);
-        return timeA.getTime() - timeB.getTime();
-      });
-      setAppointments(appts);
-    });
+    const unsubSched = onSnapshot(
+      query(collection(db, "schedules")),
+      (snapshot) => {
+        const scheds = [];
+        snapshot.forEach(doc => scheds.push({ id: doc.id, ...doc.data() }));
+        setSchedules(scheds);
+      },
+      (err) => console.error("schedules 監聽失敗：", err)
+    );
 
-    const unsubSched = onSnapshot(query(collection(db, "schedules")), (snapshot) => {
-      const scheds = [];
-      snapshot.forEach(doc => scheds.push({ id: doc.id, ...doc.data() }));
-      setSchedules(scheds);
-    });
-
-    const unsubSettings = onSnapshot(doc(db, "settings", "teamConfig"), (docSnap) => {
-      if (docSnap.exists()) {
-        setActiveAdvisors(docSnap.data().activeIds || []);
-        setIsAdminHidden(docSnap.data().isAdminHidden || false);
-      }
-    });
-
-    const unsubMemos = onSnapshot(query(collection(db, "customerMemos")), (snapshot) => {
-  const memos = {};
-  snapshot.forEach(doc => { memos[doc.id] = doc.data(); }); // 改為存入完整物件
-  setCustomerMemos(memos);
-});
-
-   const unsubTeam = onSnapshot(collection(db, "users"), (snapshot) => {
-      if (snapshot.empty) {
-        DEFAULT_TEAM.forEach(member => {
-          setDoc(doc(db, "users", member.id), member);
-        });
-      } else {
-        const members = [];
-        let hasAdmin = false;
-        snapshot.forEach(docSnap => {
-          members.push({ id: docSnap.id, ...docSnap.data() });
-          if (docSnap.id === 'admin') hasAdmin = true;
-        });
-
-        if (!hasAdmin) {
-          const adminData = { id: 'admin', name: '最高管理員 (安全模式)', pwd: 'admin', role: 'admin' };
-          setDoc(doc(db, "users", "admin"), adminData);
-          members.push(adminData);
+    const unsubSettings = onSnapshot(
+      doc(db, "settings", "teamConfig"),
+      (docSnap) => {
+        if (docSnap.exists()) {
+          setActiveAdvisors(docSnap.data().activeIds || []);
+          setIsAdminHidden(docSnap.data().isAdminHidden || false);
         }
-        setTeamMembers(members);
-      }
-    });
+      },
+      (err) => console.error("teamConfig 監聽失敗：", err)
+    );
 
-    const unsubRevenue = onSnapshot(query(collection(db, "revenueRecords")), (snapshot) => {
-      const records = [];
-      snapshot.forEach(doc => records.push({ id: doc.id, ...doc.data() }));
-      setRevenueRecords(records);
-    });
+    const unsubPriceList = onSnapshot(
+      doc(db, "settings", "priceList"),
+      (docSnap) => {
+        if (docSnap.exists()) {
+          setPriceList(docSnap.data());
+        } else {
+          const defaultList = {
+            services: [{ name: '標準單堂', price: 1600 }, { name: '首次評估', price: 2000 }],
+            addons: [{ name: '加時半小', price: 800 }, { name: '專業肌貼', price: 150 }, { name: '筋膜球', price: 350 }, { name: '能量飲', price: 80 }]
+          };
+          setDoc(doc(db, "settings", "priceList"), defaultList).catch(() => {});
+          setPriceList(defaultList);
+        }
+      },
+      (err) => console.error("priceList 監聽失敗：", err)
+    );
 
-    const unsubPriceList = onSnapshot(doc(db, "settings", "priceList"), (docSnap) => {
-      if (docSnap.exists()) {
-        setPriceList(docSnap.data());
-      } else {
-        const defaultList = {
-          services: [{ name: '標準單堂', price: 1600 }, { name: '首次評估', price: 2000 }],
-          addons: [{ name: '加時半小', price: 800 }, { name: '專業肌貼', price: 150 }, { name: '筋膜球', price: 350 }, { name: '能量飲', price: 80 }]
-        };
-        setDoc(doc(db, "settings", "priceList"), defaultList);
-        setPriceList(defaultList);
-      }
-    });
+    const unsubPlans = onSnapshot(
+      collection(db, "deposit_plans"),
+      (snapshot) => {
+        const plans = [];
+        snapshot.forEach(doc => plans.push({ id: doc.id, ...doc.data() }));
+        setDepositPlans(plans.sort((a, b) => a.sessions - b.sessions));
+      },
+      (err) => console.error("deposit_plans 監聽失敗：", err)
+    );
 
-    const unsubPlans = onSnapshot(collection(db, "deposit_plans"), (snapshot) => {
-      const plans = [];
-      snapshot.forEach(doc => plans.push({ id: doc.id, ...doc.data() }));
-      setDepositPlans(plans.sort((a, b) => a.sessions - b.sessions));
-    });
-
-// 🌟 修正第一階段：加上客戶的監聽器
-    const unsubCustomers = onSnapshot(collection(db, "customers"), (snapshot) => {
-      const custList = [];
-      snapshot.forEach(doc => {
-        custList.push({ id: doc.id, ...doc.data() });
-      });
-      setCustomers(custList);
-    });
-
-    // ✨ 薪資快照監聽器
-    const unsubSnapshots = onSnapshot(collection(db, "payroll_snapshots"), (snapshot) => {
-      const snaps = {};
-      snapshot.forEach(doc => { snaps[doc.id] = doc.data(); });
-      setPayrollSnapshots(snaps);
-    });
-
-    return () => { 
-      unsubAppt(); 
-      unsubSched(); 
-      unsubSettings(); 
-      unsubMemos(); 
-      unsubTeam(); 
-      unsubRevenue(); 
-      unsubPriceList(); 
-      unsubPlans(); 
-      unsubCustomers();
-      unsubSnapshots(); // ✨ 關閉快照監聽
+    return () => {
+      unsubSched();
+      unsubSettings();
+      unsubPriceList();
+      unsubPlans();
     };
-    
   }, []);
+
+  useEffect(() => {
+    if (!currentUser) return;
+
+    const unsubAppt = onSnapshot(
+      query(collection(db, "appointments")),
+      (snapshot) => {
+        const appts = [];
+        snapshot.forEach(doc => {
+          const data = doc.data();
+          const slotsArray = data.timeSlots || (data.timeSlot ? [data.timeSlot] : []);
+          appts.push({ id: doc.id, ...data, timeSlots: slotsArray });
+        });
+        appts.sort((a, b) => {
+          if (!a.date || !b.date) return 0;
+          const timeA = a.timeSlots && a.timeSlots[0] ? new Date(`${a.date}T${a.timeSlots[0].split('-')[0]}`) : new Date(`${a.date}T00:00`);
+          const timeB = b.timeSlots && b.timeSlots[0] ? new Date(`${b.date}T${b.timeSlots[0].split('-')[0]}`) : new Date(`${b.date}T00:00`);
+          return timeA.getTime() - timeB.getTime();
+        });
+        setAppointments(appts);
+      },
+      (err) => console.error("appointments 監聽失敗：", err)
+    );
+
+    const unsubMemos = onSnapshot(
+      query(collection(db, "customerMemos")),
+      (snapshot) => {
+        const memos = {};
+        snapshot.forEach(doc => { memos[doc.id] = doc.data(); });
+        setCustomerMemos(memos);
+      },
+      (err) => console.error("customerMemos 監聽失敗：", err)
+    );
+
+    const unsubTeam = onSnapshot(
+      collection(db, "users"),
+      (snapshot) => {
+        if (snapshot.empty) {
+          DEFAULT_TEAM.forEach(member => {
+            setDoc(doc(db, "users", member.id), member).catch(() => {});
+          });
+        } else {
+          const members = [];
+          let hasAdmin = false;
+          snapshot.forEach(docSnap => {
+            members.push({ id: docSnap.id, ...docSnap.data() });
+            if (docSnap.id === 'admin') hasAdmin = true;
+          });
+
+          if (!hasAdmin) {
+            const adminData = { id: 'admin', name: '最高管理員 (安全模式)', pwd: 'admin', role: 'admin' };
+            setDoc(doc(db, "users", "admin"), adminData).catch(() => {});
+            members.push(adminData);
+          }
+          setTeamMembers(members);
+        }
+      },
+      (err) => console.error("users 監聽失敗：", err)
+    );
+
+    const unsubRevenue = onSnapshot(
+      query(collection(db, "revenueRecords")),
+      (snapshot) => {
+        const records = [];
+        snapshot.forEach(doc => records.push({ id: doc.id, ...doc.data() }));
+        setRevenueRecords(records);
+      },
+      (err) => console.error("revenueRecords 監聽失敗：", err)
+    );
+
+    const unsubCustomers = onSnapshot(
+      collection(db, "customers"),
+      (snapshot) => {
+        const custList = [];
+        snapshot.forEach(doc => {
+          custList.push({ id: doc.id, ...doc.data() });
+        });
+        setCustomers(custList);
+      },
+      (err) => console.error("customers 監聽失敗：", err)
+    );
+
+    const unsubSnapshots = onSnapshot(
+      collection(db, "payroll_snapshots"),
+      (snapshot) => {
+        const snaps = {};
+        snapshot.forEach(doc => { snaps[doc.id] = doc.data(); });
+        setPayrollSnapshots(snaps);
+      },
+      (err) => console.error("payroll_snapshots 監聽失敗：", err)
+    );
+
+    return () => {
+      unsubAppt();
+      unsubMemos();
+      unsubTeam();
+      unsubRevenue();
+      unsubCustomers();
+      unsubSnapshots();
+    };
+  }, [currentUser]);
 
   useEffect(() => { setSelectedAnalyticsAdvisors(teamMembers.map(m => m.id)); }, [teamMembers]);
 
@@ -713,16 +764,25 @@ const handleAddProduct = async (e) => {
     } catch (err) { alert('修改失敗: ' + err.message); }
   };
 
-const handleAddCartItem = (name, price, qty, isBase = false, commission = 0) => {
+const handleAddCartItem = (name, price, qty, isBase = false, commission = 0, sessions = 0) => {
   setCart(prev => {
     let newCart = [...prev];
     if (isBase) newCart = newCart.filter(item => !item.isBase);
-    const existingIdx = newCart.findIndex(item => item.name === name && item.price === Number(price));
+    const existingIdx = newCart.findIndex(
+      item => item.name === name && item.price === Number(price) && (item.sessions || 0) === Number(sessions)
+    );
     if (existingIdx >= 0 && !isBase) {
       newCart[existingIdx].qty += Number(qty);
     } else {
-      // 👈 結帳時將專屬抽成金 (commission) 綁定進購物車明細
-      newCart.push({ id: Date.now() + Math.random(), name, price: Number(price), qty: Number(qty), isBase, commission: Number(commission) });
+      newCart.push({
+        id: Date.now() + Math.random(),
+        name,
+        price: Number(price),
+        qty: Number(qty),
+        isBase,
+        commission: Number(commission),
+        sessions: Number(sessions) || 0
+      });
     }
     return newCart;
   });
@@ -732,31 +792,92 @@ const handleAddCartItem = (name, price, qty, isBase = false, commission = 0) => 
     if (!customItem.name || !customItem.price || customItem.qty < 1) {
       return alert("請填寫完整的自訂商品名稱、單價與數量！");
     }
-    handleAddCartItem(customItem.name, customItem.price, customItem.qty);
-    setCustomItem({ name: '', price: '', qty: 1 });
+    handleAddCartItem(customItem.name, customItem.price, customItem.qty, false, 0, Number(customItem.sessions) || 0);
+    setCustomItem({ name: '', price: '', qty: 1, sessions: '' });
   };
 
 const handleConfirmPayment = async () => {
     if (cart.length === 0 || cartTotal <= 0) return alert('請先加入商品或服務項目！');
     if (!calcAdvisor) return alert('⚠️ 請先選擇「本次收款人」是誰，才能結帳喔！');
+
+    const totalAddedSessions = cart.reduce((sum, item) => sum + ((Number(item.sessions) || 0) * (Number(item.qty) || 1)), 0);
+    const cleanPhone = normalizeContact(posCustomer.phone);
+
+    if (totalAddedSessions > 0 && !cleanPhone) {
+      return alert('⚠️ 購物車內包含儲值套票，請先填寫「客戶手機號碼 / ID」，系統才能自動增加堂數喔！');
+    }
+
+    const advisorName = teamMembers.find(m => m.id === calcAdvisor)?.name || '未知';
+    const matchedCust = cleanPhone
+      ? customers.find(c => normalizeContact(c.id) === cleanPhone || normalizeContact(c.phone) === cleanPhone)
+      : null;
+    const finalCustName = (posCustomer.name || matchedCust?.name || '現場儲值客').trim();
+
     const nowIso = new Date().toISOString();
-const newRecord = {
-  date: nowIso,
-  dateStr: getLocalDateStr(),
-  originalPrice: cartTotal,
-  discount: Number(calcDiscount),
-  finalAmount: calcFinalAmount,
-  amount: calcFinalAmount,
-  advisorId: calcAdvisor,
-  items: cart,
-  isDesignated: isDesignated,
-  isPackageDeduction: false
-};
+    const newRecord = {
+      date: nowIso,
+      dateStr: getLocalDateStr(),
+      timestamp: nowIso,
+      originalPrice: cartTotal,
+      discount: Number(calcDiscount),
+      finalAmount: calcFinalAmount,
+      amount: calcFinalAmount,
+      advisorId: calcAdvisor,
+      advisorName,
+      customerName: finalCustName,
+      customerPhone: cleanPhone || '',
+      addedSessions: totalAddedSessions,
+      isDeposit: totalAddedSessions > 0,
+      items: cart,
+      isDesignated: isDesignated,
+      isPackageDeduction: false
+    };
+
     try {
       await addDoc(collection(db, "revenueRecords"), newRecord);
-      setCart([]); setCalcDiscount('10'); setIsDesignated(false); // 👈 結帳完重置
-      const advisorName = teamMembers.find(m => m.id === calcAdvisor)?.name || '未知';
-      alert(`✅ 收款成功！已自動存入雲端\n經手人：${advisorName}\n入帳金額：$${calcFinalAmount} 元`);
+
+      let updatedRemaining = null;
+      if (totalAddedSessions > 0 && cleanPhone) {
+        const targetDocId = matchedCust?.id || cleanPhone;
+        const currentTotal = matchedCust?.totalSessions || 0;
+        const currentRemaining = matchedCust?.remainingSessions || 0;
+        updatedRemaining = currentRemaining + totalAddedSessions;
+        const nowTimeStr = new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
+
+        const nextLogs = [
+          ...(matchedCust?.packageLogs || []),
+          {
+            type: 'deposit_add',
+            date: getLocalDateStr(),
+            time: nowTimeStr,
+            targetName: finalCustName,
+            holderName: finalCustName,
+            holderPhone: cleanPhone,
+            serviceType: `POS 儲值 +${totalAddedSessions} 堂`,
+            advisorName,
+            remainingAfter: updatedRemaining
+          }
+        ].slice(-20);
+
+        await setDoc(doc(db, "customers", targetDocId), {
+          name: finalCustName,
+          phone: cleanPhone,
+          totalSessions: currentTotal + totalAddedSessions,
+          remainingSessions: updatedRemaining,
+          packageLogs: nextLogs
+        }, { merge: true });
+      }
+
+      setCart([]);
+      setCalcDiscount('10');
+      setIsDesignated(false);
+      setPosCustomer({ phone: '', name: '' });
+
+      alert(
+        totalAddedSessions > 0
+          ? `✅ 收款與儲值成功！\n經手人：${advisorName}\n入帳金額：$${calcFinalAmount} 元\n已為【${finalCustName}】增加 ${totalAddedSessions} 堂（目前剩餘 ${updatedRemaining} 堂）`
+          : `✅ 收款成功！已自動存入雲端\n經手人：${advisorName}\n入帳金額：$${calcFinalAmount} 元`
+      );
       setShowPOS(false);
     } catch (err) {
       alert("結帳失敗，請檢查網路：" + err.message);
@@ -774,12 +895,17 @@ const handleQuickCheckout = (appt) => {
     if (appt.customerType === '首次評估') basePrice = 2000;
     if (appt.timeSlots && appt.timeSlots.length > 2) basePrice += 800 * (appt.timeSlots.length - 2);
 
+    setPosCustomer({
+      phone: normalizeContact(appt.phone || ''),
+      name: appt.name || ''
+    });
     setCart([{ 
       id: 'base', 
       name: `${appt.serviceType || '基礎服務'} (${appt.name})`, 
       price: basePrice, 
       qty: 1, 
-      isBase: true 
+      isBase: true,
+      sessions: 0
     }]);
     setCalcDiscount('10'); 
     setShowPOS(true);
@@ -839,8 +965,10 @@ const handleQuickCheckout = (appt) => {
     const familyPhone = window.prompt("請輸入「持有套票的家人」手機號碼 (10碼)：");
     if (!familyPhone || familyPhone.trim() === '') return;
 
-    const searchPhone = familyPhone.trim();
-    const mainCust = customers.find(c => c.id === searchPhone || c.phone === searchPhone);
+    const searchPhone = normalizeContact(familyPhone);
+    const mainCust = customers.find(
+      c => normalizeContact(c.id) === searchPhone || normalizeContact(c.phone) === searchPhone
+    );
 
     if (!mainCust) {
       return alert(`❌ 找不到手機號碼為 ${searchPhone} 的客檔，請確認號碼是否正確！`);
@@ -2802,24 +2930,71 @@ const analyticsData = useMemo(() => {
                       </button>
                     ))}
                   </div>
+
+                  {depositPlans.length > 0 && (
+                    <>
+                      <label className="block text-sm font-bold text-slate-600 mb-2">儲值套票方案 (結帳自動增加堂數)</label>
+                      <div className="flex flex-wrap gap-2 mb-4">
+                        {depositPlans.map(plan => (
+                          <button
+                            key={plan.id}
+                            type="button"
+                            onClick={() => handleAddCartItem(`${plan.label} (+${plan.sessions}堂)`, plan.defaultPrice, 1, false, 0, plan.sessions)}
+                            className="bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 px-3 py-2 rounded-lg text-sm font-bold shadow-sm"
+                          >
+                            🎟️ {plan.label} (+{plan.sessions}堂 / ${plan.defaultPrice})
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
                   
                   <label className="block text-sm font-bold text-slate-600 mb-2">周邊商品與加價購 (點擊可自動累加)</label>
-<div className="flex flex-wrap gap-2 mb-4">
-  {priceList.addons?.map(a => (
-    <button key={a.name} onClick={() => handleAddCartItem(a.name, a.price, 1, false, a.commission || 0)} className="bg-slate-100 text-slate-700 border border-slate-200 px-3 py-2 rounded-lg text-sm font-bold shadow-sm flex flex-col items-center">
-      <span>+ {a.name} (${a.price})</span>
-      {a.commission > 0 && <span className="text-[10px] text-amber-600 font-extrabold mt-0.5">抽成 ${a.commission}</span>}
-    </button>
-  ))}
-</div>
+                  <div className="flex flex-wrap gap-2 mb-4">
+                    {priceList.addons?.map(a => (
+                      <button key={a.name} onClick={() => handleAddCartItem(a.name, a.price, 1, false, a.commission || 0)} className="bg-slate-100 text-slate-700 border border-slate-200 px-3 py-2 rounded-lg text-sm font-bold shadow-sm flex flex-col items-center">
+                        <span>+ {a.name} (${a.price})</span>
+                        {a.commission > 0 && <span className="text-[10px] text-amber-600 font-extrabold mt-0.5">抽成 ${a.commission}</span>}
+                      </button>
+                    ))}
+                  </div>
 
-                  <label className="block text-sm font-bold text-slate-600 mb-2">自訂商品新增</label>
-                  <div className="flex gap-2">
-                    <input type="text" placeholder="商品名稱" value={customItem.name} onChange={e => setCustomItem({...customItem, name: e.target.value})} className="flex-1 p-2.5 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#9aa486]" />
+                  <label className="block text-sm font-bold text-slate-600 mb-2">自訂商品 / 自訂儲值新增</label>
+                  <div className="flex flex-wrap gap-2 mb-4">
+                    <input type="text" placeholder="項目名稱" value={customItem.name} onChange={e => setCustomItem({...customItem, name: e.target.value})} className="flex-1 min-w-[120px] p-2.5 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#9aa486]" />
                     <input type="number" placeholder="單價$" value={customItem.price} onChange={e => setCustomItem({...customItem, price: e.target.value})} className="w-20 p-2.5 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#9aa486]" />
+                    <input type="number" min="0" placeholder="+堂數" value={customItem.sessions} onChange={e => setCustomItem({...customItem, sessions: e.target.value})} className="w-20 p-2.5 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-indigo-400" title="若為儲值可填增加堂數" />
                     <span className="self-center font-bold text-slate-400 text-sm">x</span>
                     <input type="number" min="1" placeholder="數量" value={customItem.qty} onChange={e => setCustomItem({...customItem, qty: e.target.value})} className="w-16 p-2.5 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#9aa486]" />
-                    <button onClick={handleAddCustomItem} className="bg-blue-500 hover:bg-blue-600 transition-colors text-white px-4 rounded-lg font-bold text-sm shadow-sm">加入</button>
+                    <button onClick={handleAddCustomItem} className="bg-blue-500 hover:bg-blue-600 transition-colors text-white px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm">加入</button>
+                  </div>
+
+                  <div className="bg-indigo-50/70 p-3.5 rounded-xl border border-indigo-200 space-y-2">
+                    <label className="block text-xs font-bold text-indigo-800">👤 儲值客戶綁定（購買套票時必填，系統會自動帶入現有客檔）</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        placeholder="手機號碼 / 客戶ID"
+                        value={posCustomer.phone}
+                        onChange={e => {
+                          const raw = e.target.value;
+                          const norm = normalizeContact(raw);
+                          const found = customers.find(c => normalizeContact(c.id) === norm || normalizeContact(c.phone) === norm);
+                          setPosCustomer(prev => ({
+                            phone: raw,
+                            name: found ? (found.name || prev.name) : prev.name
+                          }));
+                        }}
+                        className="p-2.5 bg-white border border-indigo-200 rounded-lg text-sm font-bold outline-none focus:ring-2 focus:ring-indigo-400"
+                      />
+                      <input
+                        type="text"
+                        placeholder="客戶姓名"
+                        value={posCustomer.name}
+                        onChange={e => setPosCustomer(prev => ({ ...prev, name: e.target.value }))}
+                        className="p-2.5 bg-white border border-indigo-200 rounded-lg text-sm font-bold outline-none focus:ring-2 focus:ring-indigo-400"
+                      />
+                    </div>
                   </div>
                 </div>
 
