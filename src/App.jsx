@@ -3,6 +3,7 @@ import { Calendar, User, Clock, Activity, Trash, PlusCircle, CheckCircle, AlertC
 
 import { initializeApp } from "firebase/app";
 import { getFirestore, collection, addDoc, deleteDoc, doc, setDoc, onSnapshot, query, writeBatch, updateDoc, getDocs, where } from "firebase/firestore";
+import { getAuth, signInAnonymously } from "firebase/auth";
 
 // ==============================================
 // ⚙️ Firebase 初始化防護與設定
@@ -24,6 +25,7 @@ try {
 
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
+const auth = getAuth(app);
 
 const WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbz44rH6SVbcFQPUkdoxB7GVyeFuhZ-eO2lKqpYvFI-xDKHs1TP6eeV8HMLy5roCBIGyEQ/exec";
 
@@ -589,10 +591,17 @@ const [newAdvisor, setNewAdvisor] = useState({ id: '', name: '', pwd: '', role: 
     }
   };
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
     const user = teamMembers.find(u => u.id === loginForm.account && u.pwd === loginForm.password);
     if (user) {
+      try {
+        if (!auth.currentUser) {
+          await signInAnonymously(auth);
+        }
+      } catch (err) {
+        console.error("Firebase Auth 匿名登入失敗：", err);
+      }
       setCurrentUser(user); setScheduleAdvisorId(user.id); setShowLoginModal(false);
       setLoginForm({ account: teamMembers[0]?.id || 'ted', password: '' }); setApptFilter('today'); setAdminViewAdvisor('all');
       setCalTargetAdvisor(user.role === 'admin' ? 'all' : user.id);
