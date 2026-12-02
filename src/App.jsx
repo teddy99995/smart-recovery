@@ -217,6 +217,13 @@ const getDayLabel = (dateStr) => {
   return { date: `${d.getMonth() + 1}/${d.getDate()}`, weekday: days[d.getDay()] };
 };
 
+const getLocalDateStr = (dateObj = new Date()) => {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
 // ==============================================
 // 🚀 核心 App 元件開始
 // ==============================================
@@ -769,7 +776,7 @@ const handleQuickCheckout = (appt) => {
         remainingSessions: cust.remainingSessions - 1
       });
       // 2. 將預約單狀態改為「已完成」
-      await setDoc(doc(db, "appointments", appt.id), { status: '已完成' }, { merge: true });
+      await setDoc(doc(db, "appointments", appt.id), { status: '已完成' }, { merge: true });onClick={handleConfirmPayment}
       
       // 3. 寫入一筆 0 元的服務核銷紀錄 (讓報表能追蹤服務人次，但不增加現金營收)
       await addDoc(collection(db, "revenueRecords"), {
@@ -780,6 +787,55 @@ const handleQuickCheckout = (appt) => {
         isDesignated: false,
         isPackageDeduction: true
       });
+
+      const handleDeductFamilyPackage = async (appt) => {
+  const familyPhone = window.prompt("請輸入「持有套票的家人」手機號碼 (10碼)：");
+  if (!familyPhone || familyPhone.trim() === '') return;
+
+  const searchPhone = familyPhone.trim();
+  const mainCust = customers.find(c => c.id === searchPhone || c.phone === searchPhone);
+
+  if (!mainCust) {
+    return alert(`❌ 找不到手機號碼為 ${searchPhone} 的客檔，請確認號碼是否正確！`);
+  }
+  if ((mainCust.remainingSessions || 0) <= 0) {
+    return alert(`❌ 【${mainCust.name}】的套票已經沒有餘額了喔！`);
+  }
+  if (!window.confirm(`確定要扣抵【${mainCust.name}】的套票 1 堂，來支付本次服務嗎？\n(扣抵後剩餘 ${mainCust.remainingSessions - 1} 堂)`)) return;
+
+  try {
+    await updateDoc(doc(db, "customers", mainCust.id), {
+      remainingSessions: mainCust.remainingSessions - 1
+    });
+
+    const updatedNeeds = appt.needs
+      ? `${appt.needs}\n[系統註記：由親友 ${mainCust.name} 扣抵套票]`
+      : `[系統註記：由親友 ${mainCust.name} 扣抵套票]`;
+
+    await setDoc(doc(db, "appointments", appt.id), {
+      status: '已完成',
+      packageDeducted: true,
+      needs: updatedNeeds
+    }, { merge: true });
+
+    const nowIso = new Date().toISOString();
+    await addDoc(collection(db, "revenueRecords"), {
+      date: nowIso,
+      dateStr: getLocalDateStr(),
+      finalAmount: 0,
+      amount: 0,
+      advisorId: appt.advisorId,
+      items: [{ name: `[親友套票核銷] ${appt.serviceType} (由 ${mainCust.name} 扣抵)`, price: 0, qty: 1, isBase: true }],
+      isDesignated: false,
+      isPackageDeduction: true
+    });
+
+    alert('✅ 親友套票核銷成功！預約已自動結案。');
+  } catch (e) {
+    alert('核銷失敗：' + e.message);
+  }
+};
+
       
       alert('✅ 套票核銷成功！預約已自動結案。');
     } catch (e) {
@@ -1153,7 +1209,7 @@ const handleAddAdvisor = async (e) => {
 
   const advisorFutureSchedules = useMemo(() => {
     if (!scheduleAdvisorId) return [];
-    const today = new Date().toISOString().split('T')[0];
+    const today = getLocalDateStr();
     return schedules.filter(s => s.advisorId === scheduleAdvisorId && s.date >= today && s.slots && s.slots.length > 0)
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
   }, [schedules, scheduleAdvisorId]);
@@ -1625,7 +1681,7 @@ const analyticsData = useMemo(() => {
                         </div>
                         <div>
                           <label className="block text-base font-bold text-slate-600 mb-2">選擇日期 *</label>
-                          <input type="date" name="date" value={formData.date} onChange={handleInputChange} min={new Date().toISOString().split('T')[0]} className="w-full p-4 bg-slate-50 border rounded-2xl text-base outline-none focus:ring-2 focus:ring-[#e3b5a1]" required />
+                          <input type="date" name="date" value={formData.date} onChange={handleInputChange} min={getLocalDateStr()} className="w-full p-4 bg-slate-50 border rounded-2xl text-base outline-none focus:ring-2 focus:ring-[#e3b5a1]" required />
                         </div>
                         <div>
                           <label className="block text-base font-bold text-slate-600 mb-3">選擇時段 (可複選) *</label>
@@ -2396,7 +2452,7 @@ const analyticsData = useMemo(() => {
                     <div className="flex-1 flex overflow-x-auto min-w-[600px]">
                       {calendarDays.map((d, index) => {
                         const dateStr = d.toISOString().split('T')[0];
-                        const isToday = dateStr === new Date().toISOString().split('T')[0];
+                        const isToday = dateStr === getLocalDateStr();
                         const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
                         const dayAppts = appointments.filter(a => {
@@ -2504,7 +2560,7 @@ const analyticsData = useMemo(() => {
                       <select value={scheduleAdvisorId} onChange={e => setScheduleAdvisorId(e.target.value)} className="p-3 border border-slate-200 rounded-xl flex-1 font-bold outline-none focus:ring-2 focus:ring-[#e3b5a1]">
                         {teamMembers.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
                       </select>
-                      <input type="date" value={scheduleDate} onChange={e => setScheduleDate(e.target.value)} className="p-3 border border-slate-200 rounded-xl font-bold outline-none flex-1 sm:flex-none" min={new Date().toISOString().split('T')[0]} />
+                      <input type="date" value={scheduleDate} onChange={e => setScheduleDate(e.target.value)} className="p-3 border border-slate-200 rounded-xl font-bold outline-none flex-1 sm:flex-none" min={getLocalDateStr()} />
                     </div>
                     {renderTimeSection('早班 (10:00-14:00)', <Sun size={14} />, 10, 14, 'bg-amber-100', 'text-amber-700', 'border-amber-100')}
                     {renderTimeSection('午班 (14:00-18:00)', <Sun size={14} />, 14, 18, 'bg-orange-100', 'text-orange-700', 'border-orange-100')}
@@ -2514,8 +2570,8 @@ const analyticsData = useMemo(() => {
                       <h4 className="font-bold text-[14px] text-slate-700 mb-3 flex items-center gap-1.5"><Copy size={16} className="text-[#e3b5a1]" /> 快速同步多日排班 (區間與點選)</h4>
                       <div className="flex flex-col sm:flex-row gap-2 mb-4">
                         <div className="flex flex-1 gap-2">
-                          <input type="date" value={rangeStartDate} onChange={e => setRangeStartDate(e.target.value)} min={new Date().toISOString().split('T')[0]} className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-[13px] font-bold focus:ring-2 focus:ring-[#e3b5a1] outline-none w-full" placeholder="開始" />
-                          <input type="date" value={rangeEndDate} onChange={e => setRangeEndDate(e.target.value)} min={rangeStartDate || new Date().toISOString().split('T')[0]} className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-[13px] font-bold focus:ring-2 focus:ring-[#e3b5a1] outline-none w-full" placeholder="結束" />
+                          <input type="date" value={rangeStartDate} onChange={e => setRangeStartDate(e.target.value)} min={getLocalDateStr()} className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-[13px] font-bold focus:ring-2 focus:ring-[#e3b5a1] outline-none w-full" placeholder="開始" />
+                          <input type="date" value={rangeEndDate} onChange={e => setRangeEndDate(e.target.value)} min={rangeStartDate || getLocalDateStr()} className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-[13px] font-bold focus:ring-2 focus:ring-[#e3b5a1] outline-none w-full" placeholder="結束" />
                         </div>
                         <button type="button" onClick={handleBatchAddRange} className="bg-[#e3b5a1] hover:bg-[#d6a590] text-[#192039] px-4 py-2 rounded-lg text-[13px] font-bold transition-all flex items-center justify-center gap-1 shadow-sm whitespace-nowrap"><Plus size={14} /> 區間全選</button>
                       </div>
@@ -2772,7 +2828,7 @@ const analyticsData = useMemo(() => {
               
               <div>
                 <label className="block text-sm mb-1.5 text-slate-300">選擇日期</label>
-                <input type="date" min={new Date().toISOString().split('T')[0]} className="w-full p-2.5 rounded-lg bg-gray-700 text-white outline-none focus:ring-2 focus:ring-[#9aa486] border border-gray-600" value={rebookFormData.date} onChange={(e) => setRebookFormData({ ...rebookFormData, date: e.target.value, time: "" })} />
+                <input type="date" min={getLocalDateStr()} className="w-full p-2.5 rounded-lg bg-gray-700 text-white outline-none focus:ring-2 focus:ring-[#9aa486] border border-gray-600" value={rebookFormData.date} onChange={(e) => setRebookFormData({ ...rebookFormData, date: e.target.value, time: "" })} />
               </div>
               
               <div>
@@ -2880,7 +2936,7 @@ const analyticsData = useMemo(() => {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-sm mb-1.5 text-slate-300">選擇新日期</label>
-                  <input type="date" min={new Date().toISOString().split('T')[0]} className="w-full p-2.5 rounded-lg bg-gray-700 text-white outline-none focus:ring-2 focus:ring-amber-400 border border-gray-600" value={editFormData.date} onChange={(e) => setEditFormData({ ...editFormData, date: e.target.value, timeSlots: [] })} />
+                  <input type="date" min={getLocalDateStr()} className="w-full p-2.5 rounded-lg bg-gray-700 text-white outline-none focus:ring-2 focus:ring-amber-400 border border-gray-600" value={editFormData.date} onChange={(e) => setEditFormData({ ...editFormData, date: e.target.value, timeSlots: [] })} />
                 </div>
                 <div>
                   <label className="block text-sm mb-1.5 text-slate-300">負責顧問</label>
