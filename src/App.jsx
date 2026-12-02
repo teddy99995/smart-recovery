@@ -1694,16 +1694,16 @@ const analyticsData = useMemo(() => {
             </a>
 
             {(currentUser.role === 'admin' || currentUser.id === 'ted') && (
-              <a
+  <a
                 href="https://smart-recovery-ledger.vercel.app/"
                 target="_blank"
-                rel="noopener noreferrer"
-                className="bg-amber-400 hover:bg-amber-300 text-[#192039] font-black py-2.5 px-4 rounded-full shadow-md flex items-center gap-2 transition-all active:scale-95"
-              >
-                <DollarSign size={18} />
-                財務大腦
-              </a>
-            )}
+    rel="noopener noreferrer"
+    className="bg-amber-400 hover:bg-amber-300 text-[#192039] font-black py-2.5 px-4 rounded-full shadow-md flex items-center gap-2 transition-all active:scale-95"
+  >
+    <DollarSign size={18} />
+    財務大腦
+  </a>
+)}
           </>
         )}
       </div>
