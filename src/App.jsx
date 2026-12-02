@@ -787,36 +787,36 @@ const handleQuickCheckout = (appt) => {
   const handleDeductPackage = async (appt, cust) => {
     if (!window.confirm(`確定要扣抵 ${cust.name} 的套票 1 堂嗎？\n(扣抵後剩餘 ${cust.remainingSessions - 1} 堂)`)) return;
     try {
-      // 1. 扣除該客戶的套票堂數
       const nextSessions = (cust.remainingSessions || 0) - 1;
-    const nowTimeStr = new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
+      const nowTimeStr = new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
       const apptTimeStr = appt.exactDisplayTime || appt.gasTime || appt.time || nowTimeStr;
       const nextLogs = [
-        ...(targetCustomer.packageLogs || []),
+        ...(cust.packageLogs || []),
         {
           type: 'self_deduct',
           date: appt.date || getLocalDateStr(),
           time: apptTimeStr,
           targetName: appt.name,
-          holderName: targetCustomer.name,
-          holderPhone: targetCustomer.phone || targetCustomer.id,
+          holderName: cust.name,
+          holderPhone: cust.phone || cust.id,
           serviceType: appt.serviceType || '',
           advisorName: appt.advisorName || currentUser?.name || '',
           remainingAfter: nextSessions
         }
       ].slice(-20);
 
-    await updateDoc(doc(db, "customers", cust.id), {
-      remainingSessions: nextSessions,
-      packageLogs: nextLogs
-    });
-      // 2. 將預約單狀態改為「已完成」並標記已扣套票（避免病歷系統重複扣堂）
+      await updateDoc(doc(db, "customers", cust.id), {
+        remainingSessions: nextSessions,
+        packageLogs: nextLogs
+      });
+
       await setDoc(doc(db, "appointments", appt.id), {
         status: '已完成',
-        packageDeducted: true
+        packageDeducted: true,
+        deductedFromPhone: cust.phone || cust.id,
+        deductedFromName: cust.name
       }, { merge: true });
-      
-      // 3. 寫入一筆 0 元的服務核銷紀錄 (讓報表能追蹤服務人次，但不增加現金營收)
+
       const nowIso = new Date().toISOString();
       await addDoc(collection(db, "revenueRecords"), {
         date: nowIso,
@@ -828,7 +828,7 @@ const handleQuickCheckout = (appt) => {
         isDesignated: false,
         isPackageDeduction: true
       });
-      
+
       alert('✅ 套票核銷成功！預約已自動結案。');
     } catch (e) {
       alert('核銷失敗：' + e.message);
@@ -854,25 +854,38 @@ const handleQuickCheckout = (appt) => {
       const nextSessions = (mainCust.remainingSessions || 0) - 1;
       const nowTimeStr = new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
       const apptTimeStr = appt.exactDisplayTime || appt.gasTime || appt.time || nowTimeStr;
-      const nextLogs = [
-        ...(targetCustomer.packageLogs || []),
-        {
-          type: 'self_deduct',
-          date: appt.date || getLocalDateStr(),
-          time: apptTimeStr,
-          targetName: appt.name,
-          holderName: targetCustomer.name,
-          holderPhone: targetCustomer.phone || targetCustomer.id,
-          serviceType: appt.serviceType || '',
-          advisorName: appt.advisorName || currentUser?.name || '',
-          remainingAfter: nextSessions
-        }
+      const deductEntry = {
+        type: 'family_deduct',
+        date: appt.date || getLocalDateStr(),
+        time: apptTimeStr,
+        targetName: appt.name,
+        holderName: mainCust.name,
+        holderPhone: mainCust.phone || mainCust.id,
+        serviceType: appt.serviceType || '',
+        advisorName: appt.advisorName || currentUser?.name || '',
+        remainingAfter: nextSessions
+      };
+
+      const nextHolderLogs = [
+        ...(mainCust.packageLogs || []),
+        deductEntry
       ].slice(-20);
 
       await updateDoc(doc(db, "customers", mainCust.id), {
         remainingSessions: nextSessions,
-        packageLogs: nextLogs
+        packageLogs: nextHolderLogs
       });
+
+      const targetCust = customers.find(c => c.id === appt.phone || c.phone === appt.phone);
+      if (targetCust && targetCust.id !== mainCust.id) {
+        const nextTargetLogs = [
+          ...(targetCust.packageLogs || []),
+          deductEntry
+        ].slice(-20);
+        await updateDoc(doc(db, "customers", targetCust.id), {
+          packageLogs: nextTargetLogs
+        });
+      }
 
       const updatedNeeds = appt.needs
         ? `${appt.needs}\n[系統註記：由親友 ${mainCust.name} 扣抵套票]`
@@ -881,6 +894,8 @@ const handleQuickCheckout = (appt) => {
       await setDoc(doc(db, "appointments", appt.id), {
         status: '已完成',
         packageDeducted: true,
+        deductedFromPhone: mainCust.phone || mainCust.id,
+        deductedFromName: mainCust.name,
         needs: updatedNeeds
       }, { merge: true });
 
@@ -903,9 +918,46 @@ const handleQuickCheckout = (appt) => {
   };
 
   const handleUpdateApptStatus = async (appt, newStatus) => {
-    setAppointments(prev => prev.map(a => a.id === appt.id ? { ...a, status: newStatus } : a));
+    let refunded = false;
+    if (newStatus === '已取消' && appt.packageDeducted && appt.deductedFromPhone) {
+      if (window.confirm(`這筆預約已扣抵套票 1 堂（扣自 ${appt.deductedFromName || appt.deductedFromPhone}），取消時是否要回沖 1 堂？`)) {
+        const holder = customers.find(c => c.id === appt.deductedFromPhone || c.phone === appt.deductedFromPhone);
+        if (holder) {
+          const nextRemaining = (holder.remainingSessions || 0) + 1;
+          const nowTimeStr = new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
+          const nextLogs = [
+            ...(holder.packageLogs || []),
+            {
+              type: 'refund_deduct',
+              date: getLocalDateStr(),
+              time: nowTimeStr,
+              targetName: appt.name,
+              holderName: holder.name,
+              holderPhone: holder.phone || holder.id,
+              serviceType: '預約取消回沖',
+              advisorName: currentUser?.name || '',
+              remainingAfter: nextRemaining
+            }
+          ].slice(-20);
+          try {
+            await updateDoc(doc(db, "customers", holder.id), {
+              remainingSessions: nextRemaining,
+              packageLogs: nextLogs
+            });
+            refunded = true;
+          } catch (e) {
+            alert('回沖失敗：' + e.message);
+          }
+        }
+      }
+    }
+
+    setAppointments(prev => prev.map(a => a.id === appt.id ? { ...a, status: newStatus, ...(refunded ? { packageDeducted: false } : {}) } : a));
     try {
-      await setDoc(doc(db, "appointments", appt.id), { status: newStatus }, { merge: true });
+      await setDoc(doc(db, "appointments", appt.id), {
+        status: newStatus,
+        ...(refunded ? { packageDeducted: false } : {})
+      }, { merge: true });
       if (newStatus === '已取消' && WEBHOOK_URL.startsWith("http")) {
         fetch(WEBHOOK_URL, {
           method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'application/json' },
@@ -1450,6 +1502,12 @@ const analyticsData = useMemo(() => {
   };
   const calendarDays = getCalendarDays();
 
+  const chartUrl = useMemo(() => {
+    if (!currentUser) return 'https://smart-recovery-chart.vercel.app/';
+    const targetPhone = showHistoryModal || editingAppt?.phone || '';
+    return `https://smart-recovery-chart.vercel.app/?autoLogin=${currentUser.id}${targetPhone ? `&phone=${encodeURIComponent(targetPhone)}` : ''}`;
+  }, [currentUser, showHistoryModal, editingAppt]);
+
   return (
     
     <div className="min-h-screen bg-[#192039] p-4 md:p-8 font-sans text-slate-800 selection:bg-[#e3b5a1] selection:text-[#192039] flex flex-col relative">
@@ -1491,14 +1549,13 @@ const analyticsData = useMemo(() => {
               💰 收銀機
             </button>
 
-            {/* 🌟 修正第三階段：合規命名 */}
-            <a 
-              href={`https://smart-recovery-chart.vercel.app/?autoLogin=${currentUser.id}`}
-              target="_blank" 
-              rel="noopener noreferrer" 
+            <a
+              href={chartUrl}
+              target="_blank"
+              rel="noopener noreferrer"
               className="bg-[#151b2b] text-[#e2bba9] hover:bg-[#202942] border border-[#e2bba9]/30 font-bold py-2.5 px-4 rounded-full shadow-md flex items-center gap-2 transition-all active:scale-95"
             >
-              <Activity size={18} /> 
+              <Activity size={18} />
               開啟專屬評估戰情室
             </a>
           </>
@@ -1822,14 +1879,7 @@ const analyticsData = useMemo(() => {
                 )}
 
                 {/* 🌟 修正第三階段：合規命名 */}
-                <a 
-                  href={`https://smart-recovery-chart.vercel.app/?autoLogin=${currentUser.id}`}
-                  target="_blank" 
-                  rel="noopener noreferrer"
-                  className="w-full text-left px-4 py-3 mt-2 rounded-xl text-[14px] font-bold flex items-center gap-3 transition-colors bg-[#151b2b] text-[#e2bba9] hover:bg-[#202942] border border-[#e2bba9]/30 shadow-sm"
-                >
-                  <Activity size={18} /> 開啟專屬評估戰情室
-                </a>
+                <a href={chartUrl} target="_blank" rel="noopener noreferrer" className="w-full text-left px-4 py-3 mt-2 rounded-xl text-[14px] font-bold flex items-center gap-3 transition-colors bg-[#151b2b] text-[#e2bba9] hover:bg-[#202942] border border-[#e2bba9]/30 shadow-sm"><Activity size="{18}"/> 開啟專屬評估戰情室</a>
               </div>
 
               {/* 底部操作區 */}
