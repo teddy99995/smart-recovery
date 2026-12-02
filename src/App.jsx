@@ -37,7 +37,7 @@ const BODY_PARTS = ['肩頸', '上背/下背', '骨盆/髖', '大腿', '膝蓋',
 const TAG_OPTIONS = ['⭐ VIP', '⚠️ 常遲到', '💪 怕痛', '🤰 孕婦', '🤫 需要安靜', '常客', '需輕柔', '健談', '奧客'];
 
 const DEFAULT_TEAM = [
-  { id: 'ted', name: 'Ted (執行長)', pwd: 'pt', role: 'admin' },
+  { id: 'ted', name: 'Ted (執行長)', pwd: '950901', role: 'admin' },
   { id: 'jerry', name: 'Jerry (恢復顧問)', pwd: 'jerry123', role: 'advisor' },
   { id: 'amy', name: 'Amy (恢復顧問)', pwd: 'amy123', role: 'advisor' }
 ];
@@ -464,12 +464,38 @@ const [newAdvisor, setNewAdvisor] = useState({ id: '', name: '', pwd: '', role: 
       },
       (err) => console.error("deposit_plans 監聽失敗：", err)
     );
+    const unsubTeam = onSnapshot(
+      collection(db, "users"),
+      (snapshot) => {
+        if (snapshot.empty) {
+          DEFAULT_TEAM.forEach(member => {
+            setDoc(doc(db, "users", member.id), member).catch(() => {});
+          });
+        } else {
+          const members = [];
+          let hasAdmin = false;
+          snapshot.forEach(docSnap => {
+            members.push({ id: docSnap.id, ...docSnap.data() });
+            if (docSnap.id === 'admin') hasAdmin = true;
+          });
+
+          if (!hasAdmin) {
+            const adminData = { id: 'admin', name: '最高管理員 (安全模式)', pwd: 'admin', role: 'admin' };
+            setDoc(doc(db, "users", "admin"), adminData).catch(() => {});
+            members.push(adminData);
+          }
+          setTeamMembers(members);
+        }
+      },
+      (err) => console.error("users 監聽失敗：", err)
+    );
 
     return () => {
       unsubSched();
       unsubSettings();
       unsubPriceList();
       unsubPlans();
+      unsubTeam(); 
     };
   }, []);
 
@@ -506,31 +532,7 @@ const [newAdvisor, setNewAdvisor] = useState({ id: '', name: '', pwd: '', role: 
       (err) => console.error("customerMemos 監聽失敗：", err)
     );
 
-    const unsubTeam = onSnapshot(
-      collection(db, "users"),
-      (snapshot) => {
-        if (snapshot.empty) {
-          DEFAULT_TEAM.forEach(member => {
-            setDoc(doc(db, "users", member.id), member).catch(() => {});
-          });
-        } else {
-          const members = [];
-          let hasAdmin = false;
-          snapshot.forEach(docSnap => {
-            members.push({ id: docSnap.id, ...docSnap.data() });
-            if (docSnap.id === 'admin') hasAdmin = true;
-          });
-
-          if (!hasAdmin) {
-            const adminData = { id: 'admin', name: '最高管理員 (安全模式)', pwd: 'admin', role: 'admin' };
-            setDoc(doc(db, "users", "admin"), adminData).catch(() => {});
-            members.push(adminData);
-          }
-          setTeamMembers(members);
-        }
-      },
-      (err) => console.error("users 監聽失敗：", err)
-    );
+    
 
     const unsubRevenue = onSnapshot(
       query(collection(db, "revenueRecords")),
