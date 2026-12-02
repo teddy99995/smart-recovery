@@ -2932,21 +2932,45 @@ const analyticsData = useMemo(() => {
                   </div>
 
                   {depositPlans.length > 0 && (
-                    <>
-                      <label className="block text-sm font-bold text-slate-600 mb-2">儲值套票方案 (結帳自動增加堂數)</label>
-                      <div className="flex flex-wrap gap-2 mb-4">
-                        {depositPlans.map(plan => (
-                          <button
-                            key={plan.id}
-                            type="button"
-                            onClick={() => handleAddCartItem(`${plan.label} (+${plan.sessions}堂)`, plan.defaultPrice, 1, false, 0, plan.sessions)}
-                            className="bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 px-3 py-2 rounded-lg text-sm font-bold shadow-sm"
-                          >
-                            🎟️ {plan.label} (+{plan.sessions}堂 / ${plan.defaultPrice})
-                          </button>
-                        ))}
+                    <div className="mb-4">
+                      <label className="block text-xs font-bold text-slate-600 mb-1.5">儲值套票（結帳自動加堂）</label>
+                      <div className="flex gap-2">
+                        <select
+                          id="pos-deposit-plan-select"
+                          defaultValue=""
+                          className="flex-1 p-2.5 bg-indigo-50/60 border border-indigo-200 rounded-lg text-sm font-bold text-indigo-900 outline-none"
+                        >
+                          <option value="">選擇套票方案...</option>
+                          {depositPlans.map((plan, i) => (
+                            <option key={plan.id || i} value={i}>
+                              {plan.label}（+{plan.sessions}堂 / ${plan.defaultPrice.toLocaleString()}）
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const sel = document.getElementById('pos-deposit-plan-select');
+                            const idx = sel?.value;
+                            if (idx === '' || idx === undefined) return;
+                            const plan = depositPlans[Number(idx)];
+                            if (!plan) return;
+                            handleAddCartItem(
+                              `${plan.label} (+${plan.sessions}堂)`,
+                              plan.defaultPrice,
+                              1,
+                              false,
+                              0,
+                              plan.sessions
+                            );
+                            sel.value = '';
+                          }}
+                          className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-lg text-sm font-bold shrink-0"
+                        >
+                          + 加套票
+                        </button>
                       </div>
-                    </>
+                    </div>
                   )}
                   
                   <label className="block text-sm font-bold text-slate-600 mb-2">周邊商品與加價購 (點擊可自動累加)</label>
@@ -2969,33 +2993,35 @@ const analyticsData = useMemo(() => {
                     <button onClick={handleAddCustomItem} className="bg-blue-500 hover:bg-blue-600 transition-colors text-white px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm">加入</button>
                   </div>
 
-                  <div className="bg-indigo-50/70 p-3.5 rounded-xl border border-indigo-200 space-y-2">
-                    <label className="block text-xs font-bold text-indigo-800">👤 儲值客戶綁定（購買套票時必填，系統會自動帶入現有客檔）</label>
-                    <div className="grid grid-cols-2 gap-2">
-                      <input
-                        type="text"
-                        placeholder="手機號碼 / 客戶ID"
-                        value={posCustomer.phone}
-                        onChange={e => {
-                          const raw = e.target.value;
-                          const norm = normalizeContact(raw);
-                          const found = customers.find(c => normalizeContact(c.id) === norm || normalizeContact(c.phone) === norm);
-                          setPosCustomer(prev => ({
-                            phone: raw,
-                            name: found ? (found.name || prev.name) : prev.name
-                          }));
-                        }}
-                        className="p-2.5 bg-white border border-indigo-200 rounded-lg text-sm font-bold outline-none focus:ring-2 focus:ring-indigo-400"
-                      />
-                      <input
-                        type="text"
-                        placeholder="客戶姓名"
-                        value={posCustomer.name}
-                        onChange={e => setPosCustomer(prev => ({ ...prev, name: e.target.value }))}
-                        className="p-2.5 bg-white border border-indigo-200 rounded-lg text-sm font-bold outline-none focus:ring-2 focus:ring-indigo-400"
-                      />
+                  {cart.some(item => (Number(item.sessions) || 0) > 0) && (
+                    <div className="bg-indigo-50/70 p-3 rounded-xl border border-indigo-200 space-y-2">
+                      <label className="block text-xs font-bold text-indigo-800">👤 儲值客戶綁定（必填）</label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          placeholder="手機號碼 / 客戶ID"
+                          value={posCustomer.phone}
+                          onChange={e => {
+                            const raw = e.target.value;
+                            const norm = normalizeContact(raw);
+                            const found = customers.find(c => normalizeContact(c.id) === norm || normalizeContact(c.phone) === norm);
+                            setPosCustomer(prev => ({
+                              phone: raw,
+                              name: found ? (found.name || prev.name) : prev.name
+                            }));
+                          }}
+                          className="p-2 bg-white border border-indigo-200 rounded-lg text-sm font-bold outline-none"
+                        />
+                        <input
+                          type="text"
+                          placeholder="客戶姓名"
+                          value={posCustomer.name}
+                          onChange={e => setPosCustomer(prev => ({ ...prev, name: e.target.value }))}
+                          className="p-2 bg-white border border-indigo-200 rounded-lg text-sm font-bold outline-none"
+                        />
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </div>
 
 {/* 新增：客戶狀態標籤切換 */}
