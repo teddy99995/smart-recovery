@@ -789,18 +789,22 @@ const handleQuickCheckout = (appt) => {
     try {
       // 1. 扣除該客戶的套票堂數
       const nextSessions = (cust.remainingSessions || 0) - 1;
-    const nextLogs = [
-      ...(cust.packageLogs || []),
-      {
-        type: 'self_deduct',
-        date: getLocalDateStr(),
-        targetName: appt.name,
-        holderName: cust.name,
-        serviceType: appt.serviceType || '',
-        advisorName: appt.advisorName || '',
-        remainingAfter: nextSessions
-      }
-    ].slice(-20);
+    const nowTimeStr = new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
+      const apptTimeStr = appt.exactDisplayTime || appt.gasTime || appt.time || nowTimeStr;
+      const nextLogs = [
+        ...(targetCustomer.packageLogs || []),
+        {
+          type: 'self_deduct',
+          date: appt.date || getLocalDateStr(),
+          time: apptTimeStr,
+          targetName: appt.name,
+          holderName: targetCustomer.name,
+          holderPhone: targetCustomer.phone || targetCustomer.id,
+          serviceType: appt.serviceType || '',
+          advisorName: appt.advisorName || currentUser?.name || '',
+          remainingAfter: nextSessions
+        }
+      ].slice(-20);
 
     await updateDoc(doc(db, "customers", cust.id), {
       remainingSessions: nextSessions,
@@ -848,15 +852,19 @@ const handleQuickCheckout = (appt) => {
 
     try {
       const nextSessions = (mainCust.remainingSessions || 0) - 1;
+      const nowTimeStr = new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
+      const apptTimeStr = appt.exactDisplayTime || appt.gasTime || appt.time || nowTimeStr;
       const nextLogs = [
-        ...(mainCust.packageLogs || []),
+        ...(targetCustomer.packageLogs || []),
         {
-          type: 'family_deduct',
-          date: getLocalDateStr(),
+          type: 'self_deduct',
+          date: appt.date || getLocalDateStr(),
+          time: apptTimeStr,
           targetName: appt.name,
-          holderName: mainCust.name,
+          holderName: targetCustomer.name,
+          holderPhone: targetCustomer.phone || targetCustomer.id,
           serviceType: appt.serviceType || '',
-          advisorName: appt.advisorName || '',
+          advisorName: appt.advisorName || currentUser?.name || '',
           remainingAfter: nextSessions
         }
       ].slice(-20);
