@@ -1692,6 +1692,18 @@ const analyticsData = useMemo(() => {
               <Activity size={18} />
               開啟專屬評估戰情室
             </a>
+
+            {(currentUser.role === 'admin' || currentUser.id === 'ted') && (
+              <a
+                href="https://smart-recovery-ledger.vercel.app/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="bg-amber-400 hover:bg-amber-300 text-[#192039] font-black py-2.5 px-4 rounded-full shadow-md flex items-center gap-2 transition-all active:scale-95"
+              >
+                <DollarSign size={18} />
+                財務大腦
+              </a>
+            )}
           </>
         )}
       </div>
@@ -2009,10 +2021,16 @@ const analyticsData = useMemo(() => {
                     <button onClick={() => setAdminTab('team')} className={`w-full text-left px-4 py-3 rounded-xl text-[14px] font-bold flex items-center gap-3 transition-colors ${adminTab === 'team' ? 'bg-[#e3b5a1] text-[#192039]' : 'text-slate-300 hover:bg-white/5'}`}><UserPlus size={18} /> 團隊管理</button>
                     <button onClick={() => setAdminTab('prices')} className={`w-full text-left px-4 py-3 rounded-xl text-[14px] font-bold flex items-center gap-3 transition-colors ${adminTab === 'prices' ? 'bg-[#e3b5a1] text-[#192039]' : 'text-slate-300 hover:bg-white/5'}`}><Package size={18} /> 商業邏輯設定</button>
                     <button onClick={() => setAdminTab('blacklist')} className={`w-full text-left px-4 py-3 rounded-xl text-[14px] font-bold flex items-center gap-3 transition-colors ${adminTab === 'blacklist' ? 'bg-rose-500 text-white shadow-md' : 'text-slate-300 hover:bg-white/5 hover:text-rose-400'}`}><ShieldAlert size={18} /> 黑名單管理</button>
+                    <a
+                      href="https://smart-recovery-ledger.vercel.app/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full text-left px-4 py-3 rounded-xl text-[14px] font-bold flex items-center gap-3 transition-colors bg-[#e3b5a1]/15 text-[#e3b5a1] hover:bg-[#e3b5a1]/25 border border-[#e3b5a1]/30"
+                    >
+                      <DollarSign size={18} /> 財務大腦 (Boss Ledger)
+                    </a>
                   </>
                 )}
-
-                {/* 🌟 修正第三階段：合規命名 */}
                 <a href={chartUrl} target="_blank" rel="noopener noreferrer" className="w-full text-left px-4 py-3 mt-2 rounded-xl text-[14px] font-bold flex items-center gap-3 transition-colors bg-[#151b2b] text-[#e2bba9] hover:bg-[#202942] border border-[#e2bba9]/30 shadow-sm"><Activity size="{18}"/> 開啟專屬評估戰情室</a>
               </div>
 
