@@ -1597,7 +1597,7 @@ const analyticsData = useMemo(() => {
 
     const sortedServices = Object.keys(serviceStats).map(key => ({ name: key, count: serviceStats[key] })).sort((a, b) => b.count - a.count);
     return { kpi, advisorStats, sortedServices };
-  }, [appointments, revenueRecords, selectedMonth, selectedAnalyticsAdvisors, currentUser]);
+  }, [appointments, revenueRecords, selectedMonth, selectedAnalyticsAdvisors, currentUser, payrollSnapshots, teamMembers]);
 
   const renderTimeSection = (title, icon, startH, endH, bgColor, textColor, borderColor) => {
     const sectionSlots = ALL_TIME_SLOTS.filter(s => { const h = parseInt(s.split(':')[0]); return h >= startH && h < endH; });
