@@ -729,13 +729,19 @@ const handleAddCartItem = (name, price, qty, isBase = false, commission = 0) => 
 const handleConfirmPayment = async () => {
     if (cart.length === 0 || cartTotal <= 0) return alert('請先加入商品或服務項目！');
     if (!calcAdvisor) return alert('⚠️ 請先選擇「本次收款人」是誰，才能結帳喔！');
-    const newRecord = {
-      date: new Date().toISOString(),
-      originalPrice: cartTotal, discount: Number(calcDiscount),
-      finalAmount: calcFinalAmount, advisorId: calcAdvisor,
-      items: cart,
-      isDesignated: isDesignated // 👈 存入這筆是否為指定客
-    };
+    const nowIso = new Date().toISOString();
+const newRecord = {
+  date: nowIso,
+  dateStr: getLocalDateStr(),
+  originalPrice: cartTotal,
+  discount: Number(calcDiscount),
+  finalAmount: calcFinalAmount,
+  amount: calcFinalAmount,
+  advisorId: calcAdvisor,
+  items: cart,
+  isDesignated: isDesignated,
+  isPackageDeduction: false
+};
     try {
       await addDoc(collection(db, "revenueRecords"), newRecord);
       setCart([]); setCalcDiscount('10'); setIsDesignated(false); // 👈 結帳完重置
