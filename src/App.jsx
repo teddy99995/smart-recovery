@@ -584,7 +584,10 @@ const [newAdvisor, setNewAdvisor] = useState({ id: '', name: '', pwd: '', role: 
   }, [scheduleAdvisorId, scheduleDate, schedules]);
 
   const monthlyRevenuesByCustomer = useMemo(() => {
-    const filtered = revenueRecords.filter(r => r.date && r.date.startsWith(selectedMonth));
+    const filtered = revenueRecords.filter(r => {
+      const targetDate = r.dateStr || r.date || '';
+      return targetDate.startsWith(selectedMonth);
+    });
     const groups = {};
     filtered.forEach(r => {
       let cName = "一般現場客";
@@ -1510,10 +1513,13 @@ const analyticsData = useMemo(() => {
     // 2. 彙整「雙系統」的實際營收金額，並分離出周邊商品與指定客
     revenueRecords.forEach(record => {
       const amount = record.finalAmount || record.amount || 0; 
-      const recordDate = record.date || record.timestamp || record.dateStr || "";
+      const recordDate = record.dateStr || record.date || record.timestamp || "";
       const aid = record.advisorId;
       
-      if (recordDate.startsWith(selectedMonth) && aid && advisorStats[aid]) {
+      if (recordDate.startsWith(selectedMonth) && aid && selectedAnalyticsAdvisors.includes(aid)) {
+        if (!advisorStats[aid]) {
+          advisorStats[aid] = { count: 0, hours: 0, newCount: 0, revenue: 0 };
+        }
         advisorStats[aid].revenue += amount; 
 
         let addonRevenue = 0;
