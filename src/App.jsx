@@ -271,6 +271,7 @@ export default function App() {
   
   const [activeAdvisors, setActiveAdvisors] = useState(DEFAULT_TEAM.map(m => m.id));
   const [currentUser, setCurrentUser] = useState(null);
+  const isBossOrAdmin = currentUser?.role === 'admin' || currentUser?.id === 'ted';
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [loginForm, setLoginForm] = useState({ account: 'ted', password: '' });
   
@@ -569,7 +570,6 @@ const [newAdvisor, setNewAdvisor] = useState({ id: '', name: '', pwd: '', role: 
     return () => {
       unsubAppt();
       unsubMemos();
-      unsubTeam();
       unsubRevenue();
       unsubCustomers();
       unsubSnapshots();
@@ -667,7 +667,7 @@ const [newAdvisor, setNewAdvisor] = useState({ id: '', name: '', pwd: '', role: 
       }
       setCurrentUser(user); setScheduleAdvisorId(user.id); setShowLoginModal(false);
       setLoginForm({ account: teamMembers[0]?.id || 'ted', password: '' }); setApptFilter('today'); setAdminViewAdvisor('all');
-      setCalTargetAdvisor(user.role === 'admin' ? 'all' : user.id);
+      setCalTargetAdvisor((user.role === 'admin' || user.id === 'ted') ? 'all' : user.id);
     } else { alert("密碼錯誤！請重新輸入。"); }
   };
 
@@ -2024,7 +2024,7 @@ const analyticsData = useMemo(() => {
                 <button onClick={() => setAdminTab('calendar')} className={`w-full text-left px-4 py-3 rounded-xl text-[14px] font-bold flex items-center gap-3 transition-colors ${adminTab === 'calendar' ? 'bg-[#e3b5a1] text-[#192039]' : 'text-slate-300 hover:bg-white/5'}`}><Calendar size={18} /> 日曆檢視模式</button>
                 <button onClick={() => setAdminTab('schedule')} className={`w-full text-left px-4 py-3 rounded-xl text-[14px] font-bold flex items-center gap-3 transition-colors ${adminTab === 'schedule' ? 'bg-[#e3b5a1] text-[#192039]' : 'text-slate-300 hover:bg-white/5'}`}><Clock size={18} /> 排班系統</button>
                 
-                {currentUser.role === 'admin' && (
+                {isBossOrAdmin && (
                   <>
                     <button onClick={() => setAdminTab('analytics')} className={`w-full text-left px-4 py-3 rounded-xl text-[14px] font-bold flex items-center gap-3 transition-colors ${adminTab === 'analytics' ? 'bg-[#e3b5a1] text-[#192039]' : 'text-slate-300 hover:bg-white/5'}`}><BarChart size={18} /> 營業營收</button>
                     <button onClick={() => setAdminTab('team')} className={`w-full text-left px-4 py-3 rounded-xl text-[14px] font-bold flex items-center gap-3 transition-colors ${adminTab === 'team' ? 'bg-[#e3b5a1] text-[#192039]' : 'text-slate-300 hover:bg-white/5'}`}><UserPlus size={18} /> 團隊管理</button>
@@ -2056,7 +2056,7 @@ const analyticsData = useMemo(() => {
             <div className="flex-1 bg-slate-50 relative overflow-y-auto h-[80vh] md:h-auto custom-scrollbar">
 
               {/* ================= 模組 2：進階商品與商業邏輯設定 ================= */}
-              {adminTab === 'prices' && currentUser?.role === 'admin' && (
+              {adminTab === 'prices' && isBossOrAdmin && (
                 <div className="bg-white rounded-[24px] p-6 md:p-8 shadow-sm m-6 animate-in fade-in">
                   <div className="flex items-center gap-3 mb-8 border-b border-slate-100 pb-5">
                     <div className="bg-[#192039] p-2 rounded-xl"><Package className="text-[#e3b5a1]" size={24} /></div>
@@ -2176,7 +2176,7 @@ const analyticsData = useMemo(() => {
               )}
 
               {/* ================= 系統黑名單管理 ================= */}
-              {adminTab === 'blacklist' && currentUser?.role === 'admin' && (
+              {adminTab === 'blacklist' && isBossOrAdmin && (
                 <div className="space-y-6 animate-in fade-in p-6">
                   <div className="flex justify-between items-center border-b pb-4">
                     <h3 className="text-xl font-bold flex items-center gap-2 text-slate-800"><ShieldAlert className="text-rose-500" /> 系統黑名單管理</h3>
@@ -2216,7 +2216,7 @@ const analyticsData = useMemo(() => {
               )}
 
               {/* ================= 團隊管理 ================= */}
-              {adminTab === 'team' && currentUser?.role === 'admin' && (
+              {adminTab === 'team' && isBossOrAdmin && (
                 <div className="space-y-6 animate-in fade-in p-6">
                   <div className="flex justify-between items-center border-b pb-4">
                     <h3 className="text-xl font-bold flex items-center gap-2 text-slate-800"><UserPlus className="text-[#9aa486]" /> 顧問與團隊管理</h3>
@@ -2324,7 +2324,7 @@ const analyticsData = useMemo(() => {
               )}
 
               {/* ================= 營業營收 (Analytics) ================= */}
-              {adminTab === 'analytics' && currentUser.role === 'admin' && (
+              {adminTab === 'analytics' && isBossOrAdmin && (
                 <div className="space-y-6 animate-in fade-in p-6">
                   <div className="flex justify-between items-center border-b pb-4"><h3 className="text-xl font-bold flex items-center gap-2"><BarChart className="text-indigo-600" /> 營業營收儀表板</h3></div>
                   
@@ -2808,7 +2808,7 @@ const analyticsData = useMemo(() => {
               {adminTab === 'schedule' && (
                 <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 p-6">
                   <div className="xl:col-span-7 bg-white p-6 rounded-2xl shadow-sm border h-full flex flex-col">
-                    {currentUser.role === 'admin' && (
+                    {isBossOrAdmin && (
                       <div className="mb-6 pb-6 border-b border-slate-100">
                         <h3 className="text-[15px] font-bold mb-4 flex items-center gap-2 text-slate-800"><Users size={16} className="text-[#9aa486]" /> 顧問前台顯示狀態 (控制排班系統可見度)</h3>
                         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
