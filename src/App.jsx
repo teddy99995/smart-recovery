@@ -617,12 +617,19 @@ const [newAdvisor, setNewAdvisor] = useState({ id: '', name: '', pwd: '', role: 
   }, []);
 
   const availableMonths = useMemo(() => {
-    const months = new Set(appointments.map(a => a.date ? a.date.substring(0, 7) : null).filter(Boolean));
+    const months = new Set();
+    appointments.forEach(a => {
+      if (a.date && a.date.length >= 7) months.add(a.date.substring(0, 7));
+    });
+    revenueRecords.forEach(r => {
+      const d = r.dateStr || r.date || r.timestamp || '';
+      if (typeof d === 'string' && d.length >= 7) months.add(d.substring(0, 7));
+    });
     const monthArray = Array.from(months).sort().reverse();
-    const currentMonth = new Date().toISOString().substring(0, 7);
+    const currentMonth = getLocalDateStr().substring(0, 7);
     if (!monthArray.includes(currentMonth)) monthArray.unshift(currentMonth);
     return monthArray;
-  }, [appointments]);
+  }, [appointments, revenueRecords]);
 
 
   const handleUpdateRevenue = async (e) => {
