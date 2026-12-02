@@ -326,6 +326,7 @@ export default function App() {
   const [conflictError, setConflictError] = useState('');
   const [successData, setSuccessData] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isRebooking, setIsRebooking] = useState(false);
   const [adminTab, setAdminTab] = useState('appointments');
 const [newAdvisor, setNewAdvisor] = useState({ id: '', name: '', pwd: '', role: 'advisor', commissionRate: 50 });
 
@@ -552,7 +553,7 @@ const [newAdvisor, setNewAdvisor] = useState({ id: '', name: '', pwd: '', role: 
   const next28Days = useMemo(() => {
     const days = []; const today = new Date();
     for (let i = 1; i <= 28; i++) {
-      const nextDay = new Date(today); nextDay.setDate(today.getDate() + i); days.push(nextDay.toISOString().split('T')[0]);
+      const nextDay = new Date(today); nextDay.setDate(today.getDate() + i); days.push(getLocalDateStr(nextDay));
     }
     return days;
   }, []);
@@ -796,84 +797,89 @@ const handleQuickCheckout = (appt) => {
       remainingSessions: nextSessions,
       packageLogs: nextLogs
     });
-      // 2. 將預約單狀態改為「已完成」
-      await setDoc(doc(db, "appointments", appt.id), { status: '已完成' }, { merge: true });onClick={handleConfirmPayment}
+      // 2. 將預約單狀態改為「已完成」並標記已扣套票（避免病歷系統重複扣堂）
+      await setDoc(doc(db, "appointments", appt.id), {
+        status: '已完成',
+        packageDeducted: true
+      }, { merge: true });
       
       // 3. 寫入一筆 0 元的服務核銷紀錄 (讓報表能追蹤服務人次，但不增加現金營收)
+      const nowIso = new Date().toISOString();
       await addDoc(collection(db, "revenueRecords"), {
-        date: new Date().toISOString(),
+        date: nowIso,
+        dateStr: getLocalDateStr(),
         finalAmount: 0,
+        amount: 0,
         advisorId: appt.advisorId,
         items: [{ name: `[套票核銷] ${appt.serviceType}`, price: 0, qty: 1, isBase: true }],
         isDesignated: false,
         isPackageDeduction: true
       });
-
-      const handleDeductFamilyPackage = async (appt) => {
-  const familyPhone = window.prompt("請輸入「持有套票的家人」手機號碼 (10碼)：");
-  if (!familyPhone || familyPhone.trim() === '') return;
-
-  const searchPhone = familyPhone.trim();
-  const mainCust = customers.find(c => c.id === searchPhone || c.phone === searchPhone);
-
-  if (!mainCust) {
-    return alert(`❌ 找不到手機號碼為 ${searchPhone} 的客檔，請確認號碼是否正確！`);
-  }
-  if ((mainCust.remainingSessions || 0) <= 0) {
-    return alert(`❌ 【${mainCust.name}】的套票已經沒有餘額了喔！`);
-  }
-  if (!window.confirm(`確定要扣抵【${mainCust.name}】的套票 1 堂，來支付本次服務嗎？\n(扣抵後剩餘 ${mainCust.remainingSessions - 1} 堂)`)) return;
-
-  try {
-    const nextSessions = (mainCust.remainingSessions || 0) - 1;
-    const nextLogs = [
-      ...(mainCust.packageLogs || []),
-      {
-        type: 'family_deduct',
-        date: getLocalDateStr(),
-        targetName: appt.name,
-        holderName: mainCust.name,
-        serviceType: appt.serviceType || '',
-        advisorName: appt.advisorName || '',
-        remainingAfter: nextSessions
-      }
-    ].slice(-20);
-
-    await updateDoc(doc(db, "customers", mainCust.id), {
-      remainingSessions: nextSessions,
-      packageLogs: nextLogs
-    });
-
-    const updatedNeeds = appt.needs
-      ? `${appt.needs}\n[系統註記：由親友 ${mainCust.name} 扣抵套票]`
-      : `[系統註記：由親友 ${mainCust.name} 扣抵套票]`;
-
-    await setDoc(doc(db, "appointments", appt.id), {
-      status: '已完成',
-      packageDeducted: true,
-      needs: updatedNeeds
-    }, { merge: true });
-
-    const nowIso = new Date().toISOString();
-    await addDoc(collection(db, "revenueRecords"), {
-      date: nowIso,
-      dateStr: getLocalDateStr(),
-      finalAmount: 0,
-      amount: 0,
-      advisorId: appt.advisorId,
-      items: [{ name: `[親友套票核銷] ${appt.serviceType} (由 ${mainCust.name} 扣抵)`, price: 0, qty: 1, isBase: true }],
-      isDesignated: false,
-      isPackageDeduction: true
-    });
-
-    alert('✅ 親友套票核銷成功！預約已自動結案。');
-  } catch (e) {
-    alert('核銷失敗：' + e.message);
-  }
-};
-
       
       alert('✅ 套票核銷成功！預約已自動結案。');
+    } catch (e) {
+      alert('核銷失敗：' + e.message);
+    }
+  };
+
+  const handleDeductFamilyPackage = async (appt) => {
+    const familyPhone = window.prompt("請輸入「持有套票的家人」手機號碼 (10碼)：");
+    if (!familyPhone || familyPhone.trim() === '') return;
+
+    const searchPhone = familyPhone.trim();
+    const mainCust = customers.find(c => c.id === searchPhone || c.phone === searchPhone);
+
+    if (!mainCust) {
+      return alert(`❌ 找不到手機號碼為 ${searchPhone} 的客檔，請確認號碼是否正確！`);
+    }
+    if ((mainCust.remainingSessions || 0) <= 0) {
+      return alert(`❌ 【${mainCust.name}】的套票已經沒有餘額了喔！`);
+    }
+    if (!window.confirm(`確定要扣抵【${mainCust.name}】的套票 1 堂，來支付本次服務嗎？\n(扣抵後剩餘 ${mainCust.remainingSessions - 1} 堂)`)) return;
+
+    try {
+      const nextSessions = (mainCust.remainingSessions || 0) - 1;
+      const nextLogs = [
+        ...(mainCust.packageLogs || []),
+        {
+          type: 'family_deduct',
+          date: getLocalDateStr(),
+          targetName: appt.name,
+          holderName: mainCust.name,
+          serviceType: appt.serviceType || '',
+          advisorName: appt.advisorName || '',
+          remainingAfter: nextSessions
+        }
+      ].slice(-20);
+
+      await updateDoc(doc(db, "customers", mainCust.id), {
+        remainingSessions: nextSessions,
+        packageLogs: nextLogs
+      });
+
+      const updatedNeeds = appt.needs
+        ? `${appt.needs}\n[系統註記：由親友 ${mainCust.name} 扣抵套票]`
+        : `[系統註記：由親友 ${mainCust.name} 扣抵套票]`;
+
+      await setDoc(doc(db, "appointments", appt.id), {
+        status: '已完成',
+        packageDeducted: true,
+        needs: updatedNeeds
+      }, { merge: true });
+
+      const nowIso = new Date().toISOString();
+      await addDoc(collection(db, "revenueRecords"), {
+        date: nowIso,
+        dateStr: getLocalDateStr(),
+        finalAmount: 0,
+        amount: 0,
+        advisorId: appt.advisorId,
+        items: [{ name: `[親友套票核銷] ${appt.serviceType} (由 ${mainCust.name} 扣抵)`, price: 0, qty: 1, isBase: true }],
+        isDesignated: false,
+        isPackageDeduction: true
+      });
+
+      alert('✅ 親友套票核銷成功！預約已自動結案。');
     } catch (e) {
       alert('核銷失敗：' + e.message);
     }
@@ -897,7 +903,7 @@ const handleQuickCheckout = (appt) => {
     if (currentUser?.role === 'admin' && adminViewAdvisor !== 'all') rawList = appointments.filter(a => a.advisorId === adminViewAdvisor);
     else if (currentUser?.role !== 'admin') rawList = appointments.filter(a => a.advisorId === currentUser?.id);
     const today = new Date();
-    const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const todayStr = getLocalDateStr();
 
     return rawList.filter(appt => {
       if (!appt.date) return false;
@@ -1470,7 +1476,7 @@ const analyticsData = useMemo(() => {
 
             {/* 🌟 修正第三階段：合規命名 */}
             <a 
-              href="https://smart-recovery-chart.vercel.app/"     
+              href={`https://smart-recovery-chart.vercel.app/?autoLogin=${currentUser.id}`}
               target="_blank" 
               rel="noopener noreferrer" 
               className="bg-[#151b2b] text-[#e2bba9] hover:bg-[#202942] border border-[#e2bba9]/30 font-bold py-2.5 px-4 rounded-full shadow-md flex items-center gap-2 transition-all active:scale-95"
@@ -1800,7 +1806,7 @@ const analyticsData = useMemo(() => {
 
                 {/* 🌟 修正第三階段：合規命名 */}
                 <a 
-                  href="https://smart-recovery-chart.vercel.app/" 
+                  href={`https://smart-recovery-chart.vercel.app/?autoLogin=${currentUser.id}`}
                   target="_blank" 
                   rel="noopener noreferrer"
                   className="w-full text-left px-4 py-3 mt-2 rounded-xl text-[14px] font-bold flex items-center gap-3 transition-colors bg-[#151b2b] text-[#e2bba9] hover:bg-[#202942] border border-[#e2bba9]/30 shadow-sm"
@@ -2487,7 +2493,7 @@ const analyticsData = useMemo(() => {
                     {/* 右側：可滾動的日期欄位 */}
                     <div className="flex-1 flex overflow-x-auto min-w-[600px]">
                       {calendarDays.map((d, index) => {
-                        const dateStr = d.toISOString().split('T')[0];
+                        const dateStr = getLocalDateStr(d);
                         const isToday = dateStr === getLocalDateStr();
                         const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -2823,7 +2829,7 @@ const analyticsData = useMemo(() => {
                     <span className="text-slate-600 font-bold text-xl">最終應收：</span>
                     <span className="text-5xl font-bold text-rose-600">${calcFinalAmount.toLocaleString()}</span>
                   </div>
-                  <button onClick={() => { handleConfirmPayment(); setShowPOS(false); }} className="w-full bg-[#9aa486] hover:bg-[#868f74] text-white text-3xl font-bold py-6 rounded-2xl shadow-lg transition-all active:scale-95 flex justify-center items-center gap-3">💵 確認收款</button>
+                  <button type="button" onClick={handleConfirmPayment} className="w-full bg-[#9aa486] hover:bg-[#868f74] text-white text-3xl font-bold py-6 rounded-2xl shadow-lg transition-all active:scale-95 flex justify-center items-center gap-3">💵 確認收款</button>
                 </div>
               </div>
             </div>
@@ -2900,52 +2906,58 @@ const analyticsData = useMemo(() => {
             
             <div className="mt-8 flex justify-end space-x-3">
               <button className="px-4 py-2.5 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors text-sm font-bold" onClick={() => setShowRebookModal(false)}>取消</button>
-              <button 
-                className="px-6 py-2.5 bg-[#9aa486] rounded-lg hover:bg-[#868f74] text-[#192039] font-bold transition-colors shadow-lg" 
+              <button
+                type="button"
+                disabled={isRebooking}
+                className="px-6 py-2.5 bg-[#9aa486] hover:bg-[#868f74] disabled:opacity-60 rounded-lg text-[#192039] font-bold transition-colors shadow-lg"
                 onClick={async () => {
-                  if(!rebookFormData.date || !rebookFormData.time || !rebookFormData.service || !rebookFormData.consultant) { 
-                    alert("請填寫完整預約資料！"); 
-                    return; 
+                  if (isRebooking) return;
+                  if (!rebookFormData.date || !rebookFormData.time || !rebookFormData.service || !rebookFormData.consultant) {
+                    alert("請填寫完整預約資料！");
+                    return;
                   }
-                  
+
+                  setIsRebooking(true);
                   const finalAdvisorName = teamMembers.find(m => m.id === rebookFormData.consultant)?.name || '未指定';
-                  
+
                   try {
                     await addDoc(collection(db, "appointments"), {
-                      name: rebookCustomer.name, 
-                      phone: rebookCustomer.phone, 
-                      isFirstTime: 'no', 
-                      advisorId: rebookFormData.consultant, 
+                      name: rebookCustomer.name,
+                      phone: rebookCustomer.phone,
+                      isFirstTime: 'no',
+                      advisorId: rebookFormData.consultant,
                       advisorName: finalAdvisorName,
-                      customerType: '舊客保養', 
-                      serviceType: rebookFormData.service, 
-                      date: rebookFormData.date, 
-                      timeSlots: [rebookFormData.time], 
+                      customerType: '舊客保養',
+                      serviceType: rebookFormData.service,
+                      date: rebookFormData.date,
+                      timeSlots: [rebookFormData.time],
                       exactDisplayTime: rebookFormData.time,
-                      gasTime: rebookFormData.time, 
-                      needs: '現場預約下次', 
-                      status: 'confirmed', 
+                      gasTime: rebookFormData.time,
+                      needs: '現場預約下次',
+                      status: 'confirmed',
                       createdAt: new Date().toISOString()
                     });
-                    
+
                     if (typeof WEBHOOK_URL === 'string' && WEBHOOK_URL.startsWith("http")) {
                       fetch(WEBHOOK_URL, {
                         method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ 
-                          action: "new", name: rebookCustomer.name, date: rebookFormData.date, time: rebookFormData.time, 
-                          service: `[舊客保養] ${rebookFormData.service} (指定：${finalAdvisorName})`, phone: rebookCustomer.phone, needs: "現場直接預約下次" 
+                        body: JSON.stringify({
+                          action: "new", name: rebookCustomer.name, date: rebookFormData.date, time: rebookFormData.time,
+                          service: `[舊客保養] ${rebookFormData.service} (指定：${finalAdvisorName})`, phone: rebookCustomer.phone, needs: "現場直接預約下次"
                         })
                       });
                     }
-                    
-                    alert("✅ 現場預約大成功！資料已同步至戰情室與 LINE。"); 
-                    setShowRebookModal(false); 
-                  } catch (error) { 
-                    alert("預約失敗，請稍後再試：" + error.message); 
+
+                    alert("✅ 現場預約大成功！資料已同步至戰情室與 LINE。");
+                    setShowRebookModal(false);
+                  } catch (error) {
+                    alert("預約失敗，請稍後再試：" + error.message);
+                  } finally {
+                    setIsRebooking(false);
                   }
                 }}
               >
-                確認送出預約
+                {isRebooking ? '送出中...' : '確認送出預約'}
               </button>
             </div>
           </div>
