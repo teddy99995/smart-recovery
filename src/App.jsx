@@ -778,9 +778,24 @@ const handleQuickCheckout = (appt) => {
     if (!window.confirm(`確定要扣抵 ${cust.name} 的套票 1 堂嗎？\n(扣抵後剩餘 ${cust.remainingSessions - 1} 堂)`)) return;
     try {
       // 1. 扣除該客戶的套票堂數
-      await updateDoc(doc(db, "customers", cust.id), {
-        remainingSessions: cust.remainingSessions - 1
-      });
+      const nextSessions = (cust.remainingSessions || 0) - 1;
+    const nextLogs = [
+      ...(cust.packageLogs || []),
+      {
+        type: 'self_deduct',
+        date: getLocalDateStr(),
+        targetName: appt.name,
+        holderName: cust.name,
+        serviceType: appt.serviceType || '',
+        advisorName: appt.advisorName || '',
+        remainingAfter: nextSessions
+      }
+    ].slice(-20);
+
+    await updateDoc(doc(db, "customers", cust.id), {
+      remainingSessions: nextSessions,
+      packageLogs: nextLogs
+    });
       // 2. 將預約單狀態改為「已完成」
       await setDoc(doc(db, "appointments", appt.id), { status: '已完成' }, { merge: true });onClick={handleConfirmPayment}
       
@@ -810,8 +825,23 @@ const handleQuickCheckout = (appt) => {
   if (!window.confirm(`確定要扣抵【${mainCust.name}】的套票 1 堂，來支付本次服務嗎？\n(扣抵後剩餘 ${mainCust.remainingSessions - 1} 堂)`)) return;
 
   try {
+    const nextSessions = (mainCust.remainingSessions || 0) - 1;
+    const nextLogs = [
+      ...(mainCust.packageLogs || []),
+      {
+        type: 'family_deduct',
+        date: getLocalDateStr(),
+        targetName: appt.name,
+        holderName: mainCust.name,
+        serviceType: appt.serviceType || '',
+        advisorName: appt.advisorName || '',
+        remainingAfter: nextSessions
+      }
+    ].slice(-20);
+
     await updateDoc(doc(db, "customers", mainCust.id), {
-      remainingSessions: mainCust.remainingSessions - 1
+      remainingSessions: nextSessions,
+      packageLogs: nextLogs
     });
 
     const updatedNeeds = appt.needs
