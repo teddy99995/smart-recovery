@@ -848,6 +848,21 @@ const handleConfirmPayment = async () => {
     try {
       await addDoc(collection(db, "revenueRecords"), newRecord);
 
+      if (cleanPhone) {
+        const todayStr = getLocalDateStr();
+        const todayAppts = appointments.filter(
+          a => a.date === todayStr &&
+               normalizeContact(a.phone) === cleanPhone &&
+               a.status !== '已完成' &&
+               a.status !== '已取消'
+        );
+        for (const targetAppt of todayAppts) {
+          await setDoc(doc(db, "appointments", targetAppt.id), {
+            status: '已完成'
+          }, { merge: true });
+        }
+      }
+
       let updatedRemaining = null;
       if (totalAddedSessions > 0 && cleanPhone) {
         const targetDocId = matchedCust?.id || cleanPhone;
@@ -1096,6 +1111,7 @@ const handleQuickCheckout = (appt) => {
     try {
       await setDoc(doc(db, "appointments", appt.id), {
         status: newStatus,
+        ...(newStatus === '已取消' ? { isRecordWritten: true } : {}),
         ...(refunded ? { packageDeducted: false } : {})
       }, { merge: true });
       if (newStatus === '已取消' && WEBHOOK_URL.startsWith("http")) {
@@ -1810,7 +1826,7 @@ const analyticsData = useMemo(() => {
             </div>
             <h3 className="font-bold text-slate-700 mb-2 border-b pb-2 shrink-0">過去預約紀錄</h3>
             <div className="overflow-y-auto pr-2 space-y-3 flex-1">
-              {appointments.filter(a => a.phone === showHistoryModal).sort((a, b) => new Date(b.date) - new Date(a.date)).map((appt, i) => (
+              {appointments.filter(a => normalizeContact(a.phone) === normalizeContact(showHistoryModal)).sort((a, b) => new Date(b.date) - new Date(a.date)).map((appt, i) => (
                 <div key={i} className="border border-slate-200 rounded-xl p-4 bg-slate-50">
                   <div className="flex justify-between items-center mb-2">
                     <span className="font-bold text-[#192039]">{appt.date}</span>
@@ -1820,7 +1836,7 @@ const analyticsData = useMemo(() => {
                   {appt.needs && <p className="text-sm text-slate-600 mt-1"><strong>預約備註:</strong> {appt.needs}</p>}
                 </div>
               ))}
-              {appointments.filter(a => a.phone === showHistoryModal).length === 0 && <p className="text-slate-400 text-center py-6 text-sm">尚無過去的預約紀錄</p>}
+              {appointments.filter(a => normalizeContact(a.phone) === normalizeContact(showHistoryModal)).length === 0 && <p className="text-slate-400 text-center py-6 text-sm">尚無過去的預約紀錄</p>}
             </div>
           </div>
         </div>
@@ -2646,7 +2662,17 @@ const analyticsData = useMemo(() => {
                               <div className="flex items-center gap-2 mb-1">
                                 <span className="font-bold text-[#192039]">{appt.date}</span>
                                 <span className="text-sm bg-slate-200 text-slate-700 px-2 py-0.5 rounded-md font-medium">{Array.isArray(appt.timeSlots) ? appt.timeSlots.join(', ') : appt.timeSlots}</span>
-                                <span className={`text-xs px-2 py-0.5 rounded-full font-bold ${appt.status === '已取消' ? 'bg-red-100 text-red-600' : appt.status === '已完成' ? 'bg-green-100 text-green-600' : 'bg-blue-100 text-blue-600'}`}>{appt.status || '已預約'}</span>
+                                <span className={`text-xs px-2 py-0.5 rounded-full font-bold ${
+  appt.status === '已取消'
+    ? 'bg-red-100 text-red-600'
+    : appt.status === '已完成'
+      ? 'bg-green-100 text-green-600'
+      : appt.status === '已報到'
+        ? 'bg-amber-100 text-amber-700'
+        : 'bg-blue-100 text-blue-600'
+}`}>
+  {appt.status === 'confirmed' ? '已預約' : (appt.status || '已預約')}
+</span>
                               </div>
                               <p className="text-sm font-medium text-slate-700">
                                 {appt.name} ({appt.phone}) - <span className="text-[#9aa486]">{appt.serviceType}</span>
