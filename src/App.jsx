@@ -1241,20 +1241,21 @@ const handleSaveMemo = async () => {
       }
 
       // 如果安全通過，才寫入資料庫
+      const cleanPhone = normalizeContact(formData.phone);
       const customerTypeStr = formData.isFirstTime === 'yes' ? '首次評估' : '舊客保養';
       const sortedSlots = [...formData.timeSlots].sort();
       const gasTime = `${sortedSlots[0].split('-')[0]}-${sortedSlots[sortedSlots.length - 1].split('-')[1]}`;
       const exactDisplayTime = formatTimeSlots(sortedSlots);
 
-      await addDoc(collection(db, "appointments"), { ...formData, advisorId: finalAdvisorId, customerType: customerTypeStr, exactDisplayTime, gasTime, advisorName: finalAdvisorName, status: 'confirmed', createdAt: new Date().toISOString() });
+      await addDoc(collection(db, "appointments"), { ...formData, phone: cleanPhone, advisorId: finalAdvisorId, customerType: customerTypeStr, exactDisplayTime, gasTime, advisorName: finalAdvisorName, status: 'confirmed', createdAt: new Date().toISOString() });
       
       if (WEBHOOK_URL.startsWith("http")) {
         fetch(WEBHOOK_URL, {
           method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: "new", name: formData.name, date: formData.date, time: gasTime, service: `[${customerTypeStr}] ${formData.serviceType} (指定：${finalAdvisorName})`, phone: formData.phone || "未提供", needs: formData.needs || "無" })
+          body: JSON.stringify({ action: "new", name: formData.name, date: formData.date, time: gasTime, service: `[${customerTypeStr}] ${formData.serviceType} (指定：${finalAdvisorName})`, phone: cleanPhone || "未提供", needs: formData.needs || "無" })
         });
       }
-      localStorage.setItem('smartRecoveryCustomer', JSON.stringify({ name: formData.name, phone: formData.phone }));
+      localStorage.setItem('smartRecoveryCustomer', JSON.stringify({ name: formData.name, phone: cleanPhone }));
       setSuccessData({ name: formData.name, customerType: customerTypeStr, date: formData.date, time: exactDisplayTime, service: formData.serviceType, advisor: finalAdvisorName });
       setFormData(prev => ({ ...prev, advisorId: '', isFirstTime: '', date: '', timeSlots: [], serviceType: '', needs: '', bodyParts: [], painLevel: 5 }));
     
@@ -2585,6 +2586,22 @@ const analyticsData = useMemo(() => {
                             <button onClick={() => handleOpenHistoryModal(appt.phone)} className="text-xs bg-slate-100 border border-slate-300 text-slate-600 hover:bg-slate-200 px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-all">
                               <Clipboard size={12} /> 查看歷史 & 備註
                             </button>
+                            <a
+                              href={`https://smart-recovery-chart.vercel.app/?autoLogin=${currentUser.id}&phone=${encodeURIComponent(normalizeContact(appt.phone || ''))}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-xs bg-[#151b2b] text-[#e2bba9] hover:bg-[#202942] px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-all shadow-sm"
+                            >
+                              <Activity size={12} /> 評估／簽名檔
+                            </a>
+                            <a
+                              href={`https://smart-recovery-chart.vercel.app/?autoLogin=${currentUser.id}&phone=${encodeURIComponent(normalizeContact(appt.phone || ''))}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-xs bg-[#151b2b] text-[#e2bba9] hover:bg-[#202942] px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-all shadow-sm"
+                            >
+                              <Activity size={12} /> 評估／簽名檔
+                            </a>
                             
                             {/* 新增的報到按鈕 */}
                             {apptFilter !== 'past' && appt.status !== '已報到' && appt.status !== '已完成' && (
@@ -3219,12 +3236,13 @@ const analyticsData = useMemo(() => {
                   }
 
                   setIsRebooking(true);
+                  const cleanRebookPhone = normalizeContact(rebookCustomer.phone);
                   const finalAdvisorName = teamMembers.find(m => m.id === rebookFormData.consultant)?.name || '未指定';
 
                   try {
                     await addDoc(collection(db, "appointments"), {
                       name: rebookCustomer.name,
-                      phone: rebookCustomer.phone,
+                      phone: cleanRebookPhone,
                       isFirstTime: 'no',
                       advisorId: rebookFormData.consultant,
                       advisorName: finalAdvisorName,
