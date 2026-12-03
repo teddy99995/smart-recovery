@@ -237,6 +237,42 @@ const normalizeContact = (val = '') =>
 // ==============================================
 export default function App() {
 
+  useEffect(() => {
+  const checkNewVersion = async () => {
+    try {
+      const res = await fetch(`${window.location.origin}/?_t=${Date.now()}`, {
+        cache: 'no-store'
+      });
+      if (!res.ok) return;
+      const html = await res.text();
+      const serverScript = html.match(/src="(\/assets\/index-[^"]+\.js)"/)?.[1];
+      const currentScript = Array.from(document.querySelectorAll('script[src]'))
+        .map(s => new URL(s.src).pathname)
+        .find(p => p.startsWith('/assets/index-'));
+
+      if (serverScript && currentScript && serverScript !== currentScript) {
+        window.location.reload();
+      }
+    } catch {
+      // 離線或網路波動時靜默略過
+    }
+  };
+
+  const handleVisibility = () => {
+    if (document.visibilityState === 'visible') {
+      checkNewVersion();
+    }
+  };
+
+  document.addEventListener('visibilitychange', handleVisibility);
+  const timer = setInterval(checkNewVersion, 5 * 60 * 1000);
+
+  return () => {
+    document.removeEventListener('visibilitychange', handleVisibility);
+    clearInterval(timer);
+  };
+}, []);
+
   const [appointments, setAppointments] = useState([]);
   const [schedules, setSchedules] = useState([]);
   const [customerMemos, setCustomerMemos] = useState({});
