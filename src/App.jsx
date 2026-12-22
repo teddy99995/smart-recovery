@@ -4,7 +4,7 @@ import {
   MessageCircle, Clipboard, Users, LogOut, Key, Copy, Plus, Settings,
   Phone, BarChart, Sparkles, DollarSign, Download, CalendarPlus,
   AlertTriangle, UserPlus, Edit2, ShieldAlert, Zap, Ticket, Package, Trash2,
-  Check, X
+  Check, X, Radar
 } from 'lucide-react';
 
 import {
@@ -28,6 +28,8 @@ import PublicBookingView from './components/PublicBookingView';
 import CalendarView from './components/CalendarView';
 import ScheduleView from './components/ScheduleView';
 import AnalyticsView from './components/AnalyticsView';
+import RetentionRadarView from './components/RetentionRadarView';
+import NotificationBell from './components/NotificationBell';
 import PosModal from './components/PosModal';
 import HistoryMemoModal from './components/HistoryMemoModal';
 import RebookModal from './components/RebookModal';
@@ -41,7 +43,7 @@ const BrandFooter = () => (
 );
 
 const ALLOWED_TABS = new Set([
-  'appointments', 'calendar', 'schedule', 'analytics', 'team', 'prices', 'blacklist'
+  'appointments', 'calendar', 'schedule', 'crm', 'analytics', 'team', 'prices', 'blacklist'
 ]);
 const ADMIN_ONLY_TABS = new Set(['analytics', 'team', 'prices', 'blacklist']);
 
@@ -198,6 +200,75 @@ export default function App() {
   const [aiRec, setAiRec] = useState('');
   const [loadingAi, setLoadingAi] = useState(false);
   const [adviceMap, setAdviceMap] = useState({});
+
+  // Real-time notification center & Browser Push state
+  const [realtimeEvents, setRealtimeEvents] = useState([]);
+  const [pushEnabled, setPushEnabled] = useState(() => {
+    try {
+      return (
+        localStorage.getItem('smart_recovery_push_enabled') === '1' &&
+        typeof window !== 'undefined' &&
+        'Notification' in window &&
+        Notification.permission === 'granted'
+      );
+    } catch {
+      return false;
+    }
+  });
+  const pushEnabledRef = useRef(pushEnabled);
+  const apptSnapInitRef = useRef(false);
+  const prevApptsMapRef = useRef(new Map());
+  const custSnapInitRef = useRef(false);
+  const prevCustIntakeMapRef = useRef(new Map());
+
+  useEffect(() => {
+    pushEnabledRef.current = pushEnabled;
+  }, [pushEnabled]);
+
+  const handleTogglePush = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      alert('此瀏覽器不支援桌面推播通知。');
+      return;
+    }
+    if (pushEnabled) {
+      setPushEnabled(false);
+      try {
+        localStorage.setItem('smart_recovery_push_enabled', '0');
+      } catch {
+        // ignore
+      }
+      return;
+    }
+    try {
+      let perm = Notification.permission;
+      if (perm !== 'granted') {
+        perm = await Notification.requestPermission();
+      }
+      if (perm === 'granted') {
+        setPushEnabled(true);
+        try {
+          localStorage.setItem('smart_recovery_push_enabled', '1');
+        } catch {
+          // ignore
+        }
+        new Notification('智理 Smart Recovery 通知已開啟', {
+          body: '有新預約、預約取消或客戶填寫初診表單時，將即時推播提醒您。'
+        });
+      } else {
+        alert('瀏覽器未授權推播通知，請至瀏覽器網站設定中允許通知權限。');
+      }
+    } catch (err) {
+      console.warn('開啟推播通知失敗：', err);
+    }
+  };
+
+  const handleMarkAllRead = () => {
+    setRealtimeEvents((prev) => prev.map((e) => ({ ...e, read: true })));
+  };
+
+  const handleClearEvents = () => {
+    setRealtimeEvents([]);
+  };
 
   // Clock tick for calendar red line
   useEffect(() => {
@@ -391,6 +462,30 @@ export default function App() {
   // - When logged out: subscribe to upcoming appointments (date >= today) so public booking sees accurate booked slots!
   // - When logged in: subscribe to all appointments + memos + revenue + customers + payroll snapshots.
   useEffect(() => {
+    apptSnapInitRef.current = false;
+    prevApptsMapRef.current = new Map();
+    custSnapInitRef.current = false;
+    prevCustIntakeMapRef.current = new Map();
+
+    const emitRealtimeEvents = (newEvents) => {
+      if (!newEvents || newEvents.length === 0) return;
+      setRealtimeEvents((prev) => [...newEvents, ...prev].slice(0, 30));
+      if (
+        pushEnabledRef.current &&
+        typeof window !== 'undefined' &&
+        'Notification' in window &&
+        Notification.permission === 'granted'
+      ) {
+        newEvents.forEach((ev) => {
+          try {
+            new Notification(ev.title, { body: ev.body });
+          } catch {
+            // ignore push errors
+          }
+        });
+      }
+    };
+
     const todayStr = getLocalDateStr();
     const apptQuery = currentUser
       ? query(collection(db, 'appointments'))
@@ -415,6 +510,49 @@ export default function App() {
             : new Date(`${b.date}T00:00`);
           return timeA.getTime() - timeB.getTime();
         });
+
+        if (currentUser) {
+          const nextMap = new Map();
+          appts.forEach((a) => nextMap.set(a.id, a.status));
+          if (!apptSnapInitRef.current) {
+            apptSnapInitRef.current = true;
+            prevApptsMapRef.current = nextMap;
+          } else {
+            const detected = [];
+            const nowIso = new Date().toISOString();
+            appts.forEach((a) => {
+              if (!prevApptsMapRef.current.has(a.id)) {
+                detected.push({
+                  id: `new_appt_${a.id}_${Date.now()}`,
+                  type: 'new_appt',
+                  title: `新預約：${a.name || '客戶'}`,
+                  body: `${a.date || ''} ${a.exactDisplayTime || ''} ・ ${a.serviceType || ''} (${a.advisorName || '顧問'})`,
+                  phone: a.phone || '',
+                  apptId: a.id,
+                  createdAt: nowIso,
+                  read: false
+                });
+              } else if (
+                prevApptsMapRef.current.get(a.id) !== '已取消' &&
+                a.status === '已取消'
+              ) {
+                detected.push({
+                  id: `cancel_appt_${a.id}_${Date.now()}`,
+                  type: 'cancel_appt',
+                  title: `預約已取消：${a.name || '客戶'}`,
+                  body: `${a.date || ''} ${a.exactDisplayTime || ''} (${a.advisorName || '顧問'})`,
+                  phone: a.phone || '',
+                  apptId: a.id,
+                  createdAt: nowIso,
+                  read: false
+                });
+              }
+            });
+            prevApptsMapRef.current = nextMap;
+            emitRealtimeEvents(detected);
+          }
+        }
+
         setAppointments(appts);
       },
       (err) => console.error('appointments 監聽失敗：', err)
@@ -453,6 +591,33 @@ export default function App() {
       (snapshot) => {
         const custList = [];
         snapshot.forEach((docSnap) => custList.push({ id: docSnap.id, ...docSnap.data() }));
+
+        const nextIntakeMap = new Map();
+        custList.forEach((c) => nextIntakeMap.set(c.id, Boolean(c.hasNewIntake)));
+        if (!custSnapInitRef.current) {
+          custSnapInitRef.current = true;
+          prevCustIntakeMapRef.current = nextIntakeMap;
+        } else {
+          const detected = [];
+          const nowIso = new Date().toISOString();
+          custList.forEach((c) => {
+            const wasNew = prevCustIntakeMapRef.current.get(c.id) === true;
+            if (!wasNew && c.hasNewIntake === true) {
+              detected.push({
+                id: `new_intake_${c.id}_${Date.now()}`,
+                type: 'new_intake',
+                title: `新初診表單送出：${c.name || c.phone || '客戶'}`,
+                body: `客戶已完成初診評估與免責簽名，點擊開啟評估戰情室檢視`,
+                phone: c.phone || c.id,
+                createdAt: nowIso,
+                read: false
+              });
+            }
+          });
+          prevCustIntakeMapRef.current = nextIntakeMap;
+          emitRealtimeEvents(detected);
+        }
+
         setCustomers(custList);
       },
       (err) => console.error('customers 監聽失敗：', err)
@@ -757,6 +922,7 @@ export default function App() {
     setShowRebookModal(false);
     setEditingAppt(null);
     setEditingRevenue(null);
+    setRealtimeEvents([]);
   };
 
   const handleUpdatePassword = async (targetId, newPassword) => {
@@ -1150,6 +1316,20 @@ export default function App() {
       }
     ]);
     setCalcDiscount('10');
+    setShowPOS(true);
+  };
+
+  const handleOpenPosForCustomer = ({ name = '', phone = '' } = {}) => {
+    setPosCustomer({
+      name: name || '',
+      phone: normalizeContact(phone || '')
+    });
+    setCart([]);
+    setCalcDiscount('10');
+    setIsDesignated(false);
+    if (!calcAdvisor && currentUser?.id) {
+      setCalcAdvisor(currentUser.id);
+    }
     setShowPOS(true);
   };
 
@@ -1756,6 +1936,10 @@ export default function App() {
       const customerTypeStr = formData.isFirstTime === 'yes' ? '首次評估' : '舊客保養';
       const gasTime = `${sortedSlots[0].split('-')[0]}-${sortedSlots[sortedSlots.length - 1].split('-')[1]}`;
       const exactDisplayTime = formatTimeSlots(sortedSlots);
+      const isFirstTimeBooking = formData.isFirstTime === 'yes' || customerTypeStr === '首次評估';
+      const intakeUrl = isFirstTimeBooking
+        ? `${SUITE_URLS.medical}/intake?name=${encodeURIComponent(formData.name)}&phone=${encodeURIComponent(cleanPhone)}`
+        : '';
 
       await addDoc(collection(db, 'appointments'), {
         ...formData,
@@ -1778,7 +1962,8 @@ export default function App() {
         time: gasTime,
         service: `[${customerTypeStr}] ${formData.serviceType} (${wasAutoAssigned ? '系統指派' : '指定'}：${finalAdvisorName})`,
         phone: cleanPhone || '未提供',
-        needs: formData.needs || '無'
+        needs: formData.needs || '無',
+        ...(intakeUrl ? { intakeUrl } : {})
       });
 
       try {
@@ -1789,12 +1974,15 @@ export default function App() {
 
       setSuccessData({
         name: formData.name,
+        phone: cleanPhone,
+        isFirstTime: formData.isFirstTime,
         customerType: customerTypeStr,
         date: formData.date,
         time: exactDisplayTime,
         service: formData.serviceType,
         advisor: finalAdvisorName,
-        wasAutoAssigned
+        wasAutoAssigned,
+        intakeUrl
       });
       setFormData((prev) => ({
         ...prev,
@@ -2206,6 +2394,23 @@ export default function App() {
         )}
       </div>
 
+      {/* 右上角即時跨系統通知中心 */}
+      {currentUser && (
+        <div className="fixed top-4 right-4 z-50">
+          <NotificationBell
+            currentUser={currentUser}
+            isBossOrAdmin={isBossOrAdmin}
+            appointments={appointments}
+            customers={customers}
+            realtimeEvents={realtimeEvents}
+            onMarkAllRead={handleMarkAllRead}
+            onClearEvents={handleClearEvents}
+            pushEnabled={pushEnabled}
+            onTogglePush={handleTogglePush}
+          />
+        </div>
+      )}
+
       {!currentUser && (
         <a
           href="https://lin.ee/SaYoB3y"
@@ -2428,6 +2633,15 @@ export default function App() {
                   }`}
                 >
                   <Clock size={18} /> 排班系統
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAdminTab('crm')}
+                  className={`w-full text-left px-4 py-3 rounded-xl text-[14px] font-bold flex items-center gap-3 transition-colors ${
+                    adminTab === 'crm' ? 'bg-[#e3b5a1] text-[#192039]' : 'text-slate-300 hover:bg-white/5'
+                  }`}
+                >
+                  <Radar size={18} /> 留存雷達
                 </button>
 
                 {isBossOrAdmin && (
@@ -3459,6 +3673,20 @@ export default function App() {
                   isSavingSchedule={isSavingSchedule}
                   advisorFutureSchedules={advisorFutureSchedules}
                   handleDeleteFullDay={handleDeleteFullDay}
+                />
+              )}
+
+              {/* CRM 留存與續約雷達 */}
+              {adminTab === 'crm' && (
+                <RetentionRadarView
+                  currentUser={currentUser}
+                  isBossOrAdmin={isBossOrAdmin}
+                  teamMembers={teamMembers}
+                  appointments={appointments}
+                  customers={customers}
+                  customerMemos={customerMemos}
+                  onOpenPos={handleOpenPosForCustomer}
+                  onOpenRebook={handleOpenRebookModal}
                 />
               )}
             </div>

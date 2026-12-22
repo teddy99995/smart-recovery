@@ -1,0 +1,581 @@
+import { useMemo, useState } from 'react';
+import {
+  Radar, Ticket, Clock, Copy, Check, DollarSign, Activity,
+  CalendarPlus, Search, Flame, Leaf, Sparkles
+} from 'lucide-react';
+import {
+  SUITE_URLS, normalizeContact, getLocalDateStr, copyToClipboard
+} from '../utils/shared';
+
+const parseLocalDate = (dateStr) => {
+  if (!dateStr || typeof dateStr !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(dateStr)) return null;
+  const [y, m, d] = dateStr.substring(0, 10).split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+
+const calcDaysBetween = (earlierStr, laterStr) => {
+  const d1 = parseLocalDate(earlierStr);
+  const d2 = parseLocalDate(laterStr);
+  if (!d1 || !d2) return 0;
+  return Math.floor((d2.getTime() - d1.getTime()) / (1000 * 60 * 60 * 24));
+};
+
+export default function RetentionRadarView({
+  currentUser,
+  isBossOrAdmin,
+  teamMembers,
+  appointments,
+  customers,
+  customerMemos,
+  onOpenPos,
+  onOpenRebook
+}) {
+  const [advisorFilter, setAdvisorFilter] = useState('all');
+  const [sectionFilter, setSectionFilter] = useState('all');
+  const [searchKeyword, setSearchKeyword] = useState('');
+  const [copiedKey, setCopiedKey] = useState('');
+
+  const todayStr = getLocalDateStr();
+
+  const handleCopyMessage = async (key, text) => {
+    const ok = await copyToClipboard(text);
+    if (ok) {
+      setCopiedKey(key);
+      setTimeout(() => {
+        setCopiedKey((prev) => (prev === key ? '' : prev));
+      }, 2200);
+    }
+  };
+
+  const { lowBalanceList, overdueList, activeOverdueCount, maintenanceOverdueCount } = useMemo(() => {
+    const targetAdvisorId = isBossOrAdmin
+      ? advisorFilter === 'all'
+        ? null
+        : advisorFilter
+      : currentUser?.id || null;
+
+    // Normalize customerMemos by normalized phone
+    const memoByPhone = {};
+    Object.entries(customerMemos || {}).forEach(([key, data]) => {
+      const norm = normalizeContact(key);
+      if (norm) memoByPhone[norm] = data;
+    });
+
+    // Normalize customers by normalized phone
+    const customerByPhone = {};
+    (customers || []).forEach((c) => {
+      const k1 = normalizeContact(c.phone || '');
+      const k2 = normalizeContact(c.id || '');
+      if (k1) customerByPhone[k1] = c;
+      if (k2 && !customerByPhone[k2]) customerByPhone[k2] = c;
+    });
+
+    // Group appointments by normalized phone
+    const apptsByPhone = {};
+    (appointments || []).forEach((appt) => {
+      const norm = normalizeContact(appt.phone || '');
+      if (!norm) return;
+      if (!apptsByPhone[norm]) apptsByPhone[norm] = [];
+      apptsByPhone[norm].push(appt);
+    });
+
+    // Helper: check whether customer belongs to targetAdvisorId
+    const matchesAdvisorScope = (normPhone, custObj) => {
+      if (!targetAdvisorId) return true;
+      const list = apptsByPhone[normPhone] || [];
+      if (list.some((a) => a.advisorId === targetAdvisorId)) return true;
+      if (custObj?.advisorId === targetAdvisorId) return true;
+      return false;
+    };
+
+    const getLastVisitInfo = (normPhone, custObj) => {
+      const list = apptsByPhone[normPhone] || [];
+      const pastValid = list
+        .filter((a) => a.date && a.status !== '已取消' && (a.status === '已完成' || a.date < todayStr))
+        .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      if (pastValid.length > 0) {
+        return {
+          lastVisitDate: pastValid[0].date,
+          lastService: pastValid[0].serviceType || '',
+          lastAdvisorId: pastValid[0].advisorId || '',
+          lastAdvisorName: pastValid[0].advisorName || ''
+        };
+      }
+      // Fallback to packageLogs if available
+      const logs = Array.isArray(custObj?.packageLogs) ? custObj.packageLogs : [];
+      const datedLogs = logs.filter((l) => l?.date).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      if (datedLogs.length > 0) {
+        return {
+          lastVisitDate: datedLogs[0].date,
+          lastService: datedLogs[0].serviceType || '',
+          lastAdvisorId: '',
+          lastAdvisorName: datedLogs[0].advisorName || ''
+        };
+      }
+      return { lastVisitDate: '', lastService: '', lastAdvisorId: '', lastAdvisorName: '' };
+    };
+
+    // 1. 續約黃金名單 (Low Package Balance: totalSessions > 0 && remainingSessions <= 2)
+    const lowBalance = [];
+    const seenLowPhones = new Set();
+    (customers || []).forEach((c) => {
+      const total = Number(c.totalSessions) || 0;
+      const remaining = Number(c.remainingSessions ?? 0);
+      if (total <= 0 || remaining > 2) return;
+
+      const normPhone = normalizeContact(c.phone || c.id || '');
+      if (!normPhone || seenLowPhones.has(normPhone)) return;
+      if (!matchesAdvisorScope(normPhone, c)) return;
+
+      const memo = memoByPhone[normPhone];
+      if (memo?.text && memo.text.includes('【黑名單】')) return;
+
+      seenLowPhones.add(normPhone);
+      const visitInfo = getLastVisitInfo(normPhone, c);
+      lowBalance.push({
+        phone: normPhone,
+        name: c.name || (apptsByPhone[normPhone]?.[0]?.name) || '未命名客戶',
+        totalSessions: total,
+        remainingSessions: remaining,
+        lastVisitDate: visitInfo.lastVisitDate,
+        lastAdvisorName: visitInfo.lastAdvisorName
+      });
+    });
+
+    lowBalance.sort((a, b) => {
+      if (a.remainingSessions !== b.remainingSessions) return a.remainingSessions - b.remainingSessions;
+      return (b.lastVisitDate || '').localeCompare(a.lastVisitDate || '');
+    });
+
+    // 2. 流失預警名單 (Overdue Follow-up)
+    const overdue = [];
+    let activeCount = 0;
+    let maintCount = 0;
+
+    Object.entries(apptsByPhone).forEach(([normPhone, list]) => {
+      const custObj = customerByPhone[normPhone];
+      if (!matchesAdvisorScope(normPhone, custObj)) return;
+
+      const memo = memoByPhone[normPhone];
+      if (memo?.text && memo.text.includes('【黑名單】')) return;
+
+      // Exclude anyone who has an upcoming appointment (date >= today && status !== '已取消')
+      const hasUpcoming = list.some(
+        (a) => a.date && a.date >= todayStr && a.status !== '已取消'
+      );
+      if (hasUpcoming) return;
+
+      // Latest completed or confirmed past visit
+      const pastVisits = list
+        .filter(
+          (a) =>
+            a.date &&
+            a.date < todayStr &&
+            a.status !== '已取消' &&
+            (a.status === '已完成' || a.status === 'confirmed' || a.status === '已報到' || !a.status)
+        )
+        .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+      if (pastVisits.length === 0) return;
+
+      const latest = pastVisits[0];
+      const daysSince = calcDaysBetween(latest.date, todayStr);
+      const phase = memo?.status === 'active' ? 'active' : 'maintenance';
+      const threshold = phase === 'active' ? 14 : 45;
+
+      if (daysSince < threshold) return;
+
+      if (phase === 'active') activeCount += 1;
+      else maintCount += 1;
+
+      overdue.push({
+        phone: normPhone,
+        name: custObj?.name || latest.name || '未命名客戶',
+        phase,
+        daysSince,
+        lastVisitDate: latest.date,
+        lastService: latest.serviceType || '',
+        lastAdvisorId: latest.advisorId || '',
+        lastAdvisorName: latest.advisorName || '',
+        remainingSessions: Number(custObj?.remainingSessions) || 0
+      });
+    });
+
+    overdue.sort((a, b) => {
+      if (a.phase !== b.phase) return a.phase === 'active' ? -1 : 1;
+      return b.daysSince - a.daysSince;
+    });
+
+    return {
+      lowBalanceList: lowBalance,
+      overdueList: overdue,
+      activeOverdueCount: activeCount,
+      maintenanceOverdueCount: maintCount
+    };
+  }, [appointments, customers, customerMemos, isBossOrAdmin, advisorFilter, currentUser, todayStr]);
+
+  const keyword = searchKeyword.trim().toLowerCase();
+  const filteredLowBalance = useMemo(() => {
+    if (!keyword) return lowBalanceList;
+    return lowBalanceList.filter(
+      (item) =>
+        item.name.toLowerCase().includes(keyword) ||
+        item.phone.toLowerCase().includes(keyword)
+    );
+  }, [lowBalanceList, keyword]);
+
+  const filteredOverdue = useMemo(() => {
+    if (!keyword) return overdueList;
+    return overdueList.filter(
+      (item) =>
+        item.name.toLowerCase().includes(keyword) ||
+        item.phone.toLowerCase().includes(keyword)
+    );
+  }, [overdueList, keyword]);
+
+  const buildMedicalUrl = (phone) =>
+    `${SUITE_URLS.medical}/?autoLogin=${encodeURIComponent(currentUser?.id || '')}&phone=${encodeURIComponent(
+      normalizeContact(phone)
+    )}`;
+
+  const buildRenewalMessage = (item) =>
+    `您好 ${item.name}！我是智理運動恢復的顧問～關心一下您最近身體恢復的狀況如何？🌿 提醒您目前的專屬套票剩下 ${item.remainingSessions} 堂囉，近期如果有想安排保養或了解續約優惠方案，隨時都可以跟我說，我再幫您優先保留時段！`;
+
+  const buildFollowupMessage = (item) =>
+    item.phase === 'active'
+      ? `您好 ${item.name}！距離上次（${item.lastVisitDate}）來智理調理已經過了 ${item.daysSince} 天囉～目前還在黃金調整期，關心一下您最近身體緊繃或不適的狀況有改善嗎？這週有幾個不錯的空檔，需要幫您先預約回來追蹤調整嗎？🌿`
+      : `您好 ${item.name}！好久不見～距離上次來智理保養（${item.lastVisitDate}）已經 ${item.daysSince} 天囉！最近運動或工作還順利嗎？定期回來放鬆一下能讓身體維持在最佳狀態，近期有空的話歡迎隨時跟我約時間喔！✨`;
+
+  return (
+    <div className="space-y-6 animate-in fade-in p-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b pb-4 gap-4">
+        <div>
+          <h3 className="text-xl font-black flex items-center gap-2 text-[#192039]">
+            <Radar className="text-[#9aa486]" /> CRM 留存與續約雷達
+          </h3>
+          <p className="text-xs text-slate-500 mt-1">
+            自動偵測低堂數待續約客戶與逾期未回訪名單，一鍵啟動關懷、儲值與代客預約
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2.5 flex-wrap">
+          {isBossOrAdmin && (
+            <select
+              value={advisorFilter}
+              onChange={(e) => setAdvisorFilter(e.target.value)}
+              className="px-3 py-2 text-xs font-bold bg-white border border-slate-200 rounded-xl shadow-sm outline-none text-slate-700"
+            >
+              <option value="all">👥 全部顧問客戶</option>
+              {teamMembers.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          )}
+          <div className="relative">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={searchKeyword}
+              onChange={(e) => setSearchKeyword(e.target.value)}
+              placeholder="搜尋姓名或電話..."
+              className="pl-8 pr-3 py-2 text-xs font-bold bg-white border border-slate-200 rounded-xl shadow-sm outline-none focus:ring-2 focus:ring-[#e3b5a1] w-44 sm:w-52"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* KPI Summary Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <button
+          type="button"
+          onClick={() => setSectionFilter(sectionFilter === 'renewal' ? 'all' : 'renewal')}
+          className={`text-left p-5 rounded-2xl border transition-all shadow-sm ${
+            sectionFilter === 'renewal'
+              ? 'bg-amber-50 border-amber-400 ring-2 ring-amber-200'
+              : 'bg-white border-slate-200 hover:border-amber-300'
+          }`}
+        >
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-bold text-amber-700 bg-amber-100 px-2.5 py-1 rounded-full flex items-center gap-1">
+              <Ticket size={13} /> 低堂數待續約
+            </span>
+            <Sparkles size={18} className="text-amber-400" />
+          </div>
+          <div className="text-3xl font-black text-[#192039]">
+            {lowBalanceList.length} <span className="text-sm font-bold text-slate-400">位</span>
+          </div>
+          <p className="text-[11px] text-slate-500 mt-1">套票剩餘 ≤ 2 堂的黃金續約名單</p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSectionFilter(sectionFilter === 'overdue' ? 'all' : 'overdue')}
+          className={`text-left p-5 rounded-2xl border transition-all shadow-sm ${
+            sectionFilter === 'overdue'
+              ? 'bg-rose-50 border-rose-400 ring-2 ring-rose-200'
+              : 'bg-white border-slate-200 hover:border-rose-300'
+          }`}
+        >
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-bold text-rose-700 bg-rose-100 px-2.5 py-1 rounded-full flex items-center gap-1">
+              <Flame size={13} /> 治療期逾期 (≥14天)
+            </span>
+            <Clock size={18} className="text-rose-400" />
+          </div>
+          <div className="text-3xl font-black text-rose-600">
+            {activeOverdueCount} <span className="text-sm font-bold text-slate-400">位</span>
+          </div>
+          <p className="text-[11px] text-slate-500 mt-1">治療期超過 14 天未回訪且無未來預約</p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSectionFilter(sectionFilter === 'overdue' ? 'all' : 'overdue')}
+          className={`text-left p-5 rounded-2xl border transition-all shadow-sm ${
+            sectionFilter === 'overdue'
+              ? 'bg-emerald-50 border-emerald-400 ring-2 ring-emerald-200'
+              : 'bg-white border-slate-200 hover:border-emerald-300'
+          }`}
+        >
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-bold text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-full flex items-center gap-1">
+              <Leaf size={13} /> 保養期逾期 (≥45天)
+            </span>
+            <Clock size={18} className="text-emerald-400" />
+          </div>
+          <div className="text-3xl font-black text-emerald-700">
+            {maintenanceOverdueCount} <span className="text-sm font-bold text-slate-400">位</span>
+          </div>
+          <p className="text-[11px] text-slate-500 mt-1">保養期超過 45 天未回訪且無未來預約</p>
+        </button>
+      </div>
+
+      {/* Section Filter Pills */}
+      <div className="flex gap-2 flex-wrap">
+        {[
+          { id: 'all', label: `全部名單 (${filteredLowBalance.length + filteredOverdue.length})` },
+          { id: 'renewal', label: `🎫 續約黃金名單 (${filteredLowBalance.length})` },
+          { id: 'overdue', label: `⏰ 流失預警名單 (${filteredOverdue.length})` }
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setSectionFilter(tab.id)}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+              sectionFilter === tab.id
+                ? 'bg-[#192039] text-[#e3b5a1] shadow-sm'
+                : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* List A: 續約黃金名單 (Low Package Balance) */}
+      {(sectionFilter === 'all' || sectionFilter === 'renewal') && (
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="px-5 py-4 bg-gradient-to-r from-amber-50 to-white border-b border-amber-100 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Ticket className="text-amber-500" size={20} />
+              <h4 className="font-black text-[#192039] text-base">
+                續約黃金名單（低堂數套票）
+              </h4>
+              <span className="text-xs font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">
+                {filteredLowBalance.length} 位
+              </span>
+            </div>
+            <span className="text-[11px] text-slate-400 font-bold hidden sm:inline">
+              依剩餘堂數由低到高排序
+            </span>
+          </div>
+
+          {filteredLowBalance.length === 0 ? (
+            <div className="p-8 text-center text-slate-400 text-sm font-bold">
+              目前沒有剩餘 ≤ 2 堂的套票客戶 🎉
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {filteredLowBalance.map((item) => {
+                const copyId = `renew-${item.phone}`;
+                const isCopied = copiedKey === copyId;
+                return (
+                  <div
+                    key={item.phone}
+                    className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-slate-50/70 transition-colors"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-black text-base text-[#192039]">{item.name}</span>
+                        <span className="text-xs text-slate-500 font-mono bg-slate-100 px-2 py-0.5 rounded">
+                          {item.phone}
+                        </span>
+                        <span
+                          className={`text-xs font-black px-2.5 py-0.5 rounded-full border ${
+                            item.remainingSessions <= 0
+                              ? 'bg-rose-100 text-rose-700 border-rose-200'
+                              : 'bg-amber-100 text-amber-800 border-amber-200'
+                          }`}
+                        >
+                          剩 {item.remainingSessions} 堂 / 共 {item.totalSessions} 堂
+                        </span>
+                      </div>
+                      <div className="text-xs text-slate-500 flex items-center gap-3 flex-wrap">
+                        <span>最近到店：{item.lastVisitDate || '尚無紀錄'}</span>
+                        {item.lastAdvisorName && <span>上次顧問：{item.lastAdvisorName}</span>}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => handleCopyMessage(copyId, buildRenewalMessage(item))}
+                        className={`text-xs px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 border transition-all ${
+                          isCopied
+                            ? 'bg-emerald-500 text-white border-emerald-500'
+                            : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                        }`}
+                      >
+                        {isCopied ? <Check size={14} /> : <Copy size={14} />}
+                        {isCopied ? '已複製關懷訊息！' : '一鍵複製續約關懷'}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onOpenPos({ name: item.name, phone: item.phone })}
+                        className="text-xs bg-emerald-500 hover:bg-emerald-600 text-white px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 shadow-sm transition-all"
+                      >
+                        <DollarSign size={14} /> 快速儲值 (POS)
+                      </button>
+
+                      <a
+                        href={buildMedicalUrl(item.phone)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs bg-[#151b2b] hover:bg-[#202942] text-[#e2bba9] px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 shadow-sm transition-all"
+                      >
+                        <Activity size={14} /> 查看病歷
+                      </a>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* List B: 流失預警名單 (Overdue Follow-up) */}
+      {(sectionFilter === 'all' || sectionFilter === 'overdue') && (
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="px-5 py-4 bg-gradient-to-r from-rose-50 to-white border-b border-rose-100 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Clock className="text-rose-500" size={20} />
+              <h4 className="font-black text-[#192039] text-base">
+                流失預警名單（逾期未回訪）
+              </h4>
+              <span className="text-xs font-bold bg-rose-100 text-rose-700 px-2 py-0.5 rounded-full">
+                {filteredOverdue.length} 位
+              </span>
+            </div>
+            <span className="text-[11px] text-slate-400 font-bold hidden sm:inline">
+              無未來預約・治療期 ≥14天 / 保養期 ≥45天
+            </span>
+          </div>
+
+          {filteredOverdue.length === 0 ? (
+            <div className="p-8 text-center text-slate-400 text-sm font-bold">
+              太棒了！目前沒有逾期未回訪的客戶 🎉
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {filteredOverdue.map((item) => {
+                const copyId = `overdue-${item.phone}`;
+                const isCopied = copiedKey === copyId;
+                return (
+                  <div
+                    key={item.phone}
+                    className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-slate-50/70 transition-colors"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-black text-base text-[#192039]">{item.name}</span>
+                        <span className="text-xs text-slate-500 font-mono bg-slate-100 px-2 py-0.5 rounded">
+                          {item.phone}
+                        </span>
+                        {item.phase === 'active' ? (
+                          <span className="text-xs font-black bg-rose-100 text-rose-700 border border-rose-200 px-2.5 py-0.5 rounded-full">
+                            🔥 治療期
+                          </span>
+                        ) : (
+                          <span className="text-xs font-black bg-emerald-100 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                            🌿 保養期
+                          </span>
+                        )}
+                        <span className="text-xs font-black bg-slate-800 text-[#e3b5a1] px-2.5 py-0.5 rounded-full">
+                          已 {item.daysSince} 天未回訪
+                        </span>
+                        {item.remainingSessions > 0 && (
+                          <span className="text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-full">
+                            套票剩 {item.remainingSessions} 堂
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-slate-500 flex items-center gap-3 flex-wrap">
+                        <span>上次到店：{item.lastVisitDate}</span>
+                        {item.lastService && <span>項目：{item.lastService}</span>}
+                        {item.lastAdvisorName && <span>顧問：{item.lastAdvisorName}</span>}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => handleCopyMessage(copyId, buildFollowupMessage(item))}
+                        className={`text-xs px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 border transition-all ${
+                          isCopied
+                            ? 'bg-emerald-500 text-white border-emerald-500'
+                            : 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
+                        }`}
+                      >
+                        {isCopied ? <Check size={14} /> : <Copy size={14} />}
+                        {isCopied ? '已複製回訪訊息！' : '一鍵複製回訪關懷'}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenRebook({
+                            name: item.name,
+                            phone: item.phone,
+                            serviceType: item.lastService,
+                            advisorId: item.lastAdvisorId || currentUser?.id || ''
+                          })
+                        }
+                        className="text-xs bg-[#9aa486] hover:bg-[#868f74] text-white px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 shadow-sm transition-all"
+                      >
+                        <CalendarPlus size={14} /> 幫客預約
+                      </button>
+
+                      <a
+                        href={buildMedicalUrl(item.phone)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs bg-[#151b2b] hover:bg-[#202942] text-[#e2bba9] px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 shadow-sm transition-all"
+                      >
+                        <Activity size={14} /> 查看病歷
+                      </a>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

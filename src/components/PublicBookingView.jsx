@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import {
   Calendar, CheckCircle, MessageCircle, MessageSquare, PlusCircle,
-  RefreshCw, Sparkles, AlertTriangle
+  RefreshCw, Sparkles, AlertTriangle, FileText, Copy, Check, ExternalLink
 } from 'lucide-react';
 import {
-  BODY_PARTS, SERVICE_TYPES, getLocalDateStr, generateGoogleCalendarLink
+  BODY_PARTS, SERVICE_TYPES, SUITE_URLS, normalizeContact,
+  getLocalDateStr, generateGoogleCalendarLink, copyToClipboard
 } from '../utils/shared';
 
 const BookingDisclaimer = () => {
@@ -83,6 +84,26 @@ export default function PublicBookingView({
   isSearchingAppt,
   handleSearchAppt
 }) {
+  const [copiedIntake, setCopiedIntake] = useState(false);
+
+  const isFirstTimeBooking =
+    successData?.isFirstTime === 'yes' || successData?.customerType === '首次評估';
+  const intakeUrl = isFirstTimeBooking
+    ? successData?.intakeUrl ||
+      `${SUITE_URLS.medical}/intake?name=${encodeURIComponent(successData?.name || '')}&phone=${encodeURIComponent(
+        normalizeContact(successData?.phone || '')
+      )}`
+    : '';
+
+  const handleCopyIntakeLink = async () => {
+    if (!intakeUrl) return;
+    const ok = await copyToClipboard(intakeUrl);
+    if (ok) {
+      setCopiedIntake(true);
+      setTimeout(() => setCopiedIntake(false), 2500);
+    }
+  };
+
   return (
     <div className="max-w-2xl mx-auto space-y-6">
       <div className="flex bg-[#12182c] p-1.5 rounded-2xl max-w-sm mx-auto mb-8 border border-white/10">
@@ -113,6 +134,50 @@ export default function PublicBookingView({
               <CheckCircle size={56} className="text-[#9aa486] mx-auto mb-4" />
               <h2 className="text-2xl font-bold text-[#192039] mb-4">預約申請已送出！</h2>
               <p className="text-slate-500 text-base mb-6">請透過下方按鈕加入官方 LINE，我們將由專人為您確認保留。</p>
+
+              {isFirstTimeBooking && intakeUrl && (
+                <div className="bg-gradient-to-br from-amber-50 via-[#fdf6f0] to-emerald-50 border-2 border-[#e3b5a1] rounded-2xl p-5 mb-5 text-left shadow-md">
+                  <div className="flex items-start gap-3 mb-3">
+                    <div className="bg-[#192039] text-[#e3b5a1] p-2.5 rounded-xl shrink-0">
+                      <FileText size={22} />
+                    </div>
+                    <div>
+                      <span className="inline-block text-[11px] font-black tracking-wider bg-amber-200/80 text-amber-900 px-2 py-0.5 rounded-full mb-1">
+                        首次評估專屬・強烈建議
+                      </span>
+                      <h3 className="text-base sm:text-lg font-black text-[#192039] leading-snug">
+                        📝 到店前先填寫初診評估與免責同意書（現場免等待）
+                      </h3>
+                      <p className="text-sm text-slate-600 mt-1">
+                        已為您自動帶入姓名與電話，提前完成可讓顧問事先掌握您的身體狀況，把完整時間留給放鬆與評估！
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-col sm:flex-row gap-2.5 mt-4">
+                    <a
+                      href={intakeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex-1 bg-[#192039] hover:bg-[#232d48] text-[#e3b5a1] py-3.5 px-4 rounded-xl font-bold text-base flex items-center justify-center gap-2 shadow-md transition-all"
+                    >
+                      <ExternalLink size={18} /> 立即填寫初診表單
+                    </a>
+                    <button
+                      type="button"
+                      onClick={handleCopyIntakeLink}
+                      className={`sm:w-auto py-3.5 px-4 rounded-xl font-bold text-sm border transition-all flex items-center justify-center gap-1.5 ${
+                        copiedIntake
+                          ? 'bg-emerald-500 text-white border-emerald-500'
+                          : 'bg-white hover:bg-slate-50 text-[#192039] border-[#e3b5a1]'
+                      }`}
+                    >
+                      {copiedIntake ? <Check size={16} /> : <Copy size={16} />}
+                      {copiedIntake ? '已複製連結！' : '複製填寫連結'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <a
                 href={generateGoogleCalendarLink(successData?.date, successData?.time, successData?.service, successData?.advisor)}
                 target="_blank"
