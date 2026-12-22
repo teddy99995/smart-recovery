@@ -62,15 +62,15 @@ export default function SuiteNav({
   }
 
   return (
-    <div className="flex items-center gap-2 flex-wrap">
+    <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
       {currentApp !== 'recovery' && (
         <a
           href={recoveryUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="bg-[#12182c] text-white hover:bg-[#202942] border border-white/20 font-bold py-2.5 px-4 rounded-full shadow-md flex items-center gap-2 transition-all active:scale-95 text-sm"
+          className="bg-[#12182c] text-white hover:bg-[#202942] border border-white/20 font-bold py-2 sm:py-2.5 px-3 sm:px-4 rounded-full shadow-md flex items-center gap-1.5 sm:gap-2 transition-all active:scale-95 text-xs sm:text-sm whitespace-nowrap"
         >
-          <Calendar size={18} />
+          <Calendar size={16} className="sm:w-[18px] sm:h-[18px] shrink-0" />
           預約戰情室
         </a>
       )}
@@ -79,9 +79,9 @@ export default function SuiteNav({
         href={medicalUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className="bg-[#151b2b] text-[#e2bba9] hover:bg-[#202942] border border-[#e2bba9]/30 font-bold py-2.5 px-4 rounded-full shadow-md flex items-center gap-2 transition-all active:scale-95 text-sm"
+        className="bg-[#151b2b] text-[#e2bba9] hover:bg-[#202942] border border-[#e2bba9]/30 font-bold py-2 sm:py-2.5 px-3 sm:px-4 rounded-full shadow-md flex items-center gap-1.5 sm:gap-2 transition-all active:scale-95 text-xs sm:text-sm whitespace-nowrap"
       >
-        <Activity size={18} />
+        <Activity size={16} className="sm:w-[18px] sm:h-[18px] shrink-0" />
         開啟專屬評估戰情室
       </a>
 
@@ -90,9 +90,9 @@ export default function SuiteNav({
           href={ledgerUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="bg-amber-400 hover:bg-amber-300 text-[#192039] font-black py-2.5 px-4 rounded-full shadow-md flex items-center gap-2 transition-all active:scale-95 text-sm"
+          className="bg-amber-400 hover:bg-amber-300 text-[#192039] font-black py-2 sm:py-2.5 px-3 sm:px-4 rounded-full shadow-md flex items-center gap-1.5 sm:gap-2 transition-all active:scale-95 text-xs sm:text-sm whitespace-nowrap"
         >
-          <DollarSign size={18} />
+          <DollarSign size={16} className="sm:w-[18px] sm:h-[18px] shrink-0" />
           財務大腦
         </a>
       )}

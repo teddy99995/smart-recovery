@@ -109,54 +109,59 @@ export default function CalendarView({
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-sm flex custom-scrollbar relative">
-        <div className="w-16 shrink-0 border-r border-slate-200 bg-slate-50/50 pt-10">
-          {ALL_TIME_SLOTS.map((slot, i) => (
-            <div
-              key={i}
-              className="relative border-b border-slate-100 text-right pr-2 text-[10px] font-bold text-slate-400"
-              style={{ height: `${SLOT_HEIGHT}px` }}
-            >
-              <span className="absolute -top-2.5 right-2 bg-slate-50 px-1">{slot.split('-')[0]}</span>
-            </div>
-          ))}
-        </div>
+      <div
+        className="flex-1 overflow-auto bg-white border border-slate-200 rounded-xl shadow-sm custom-scrollbar relative"
+        style={{ WebkitOverflowScrolling: 'touch' }}
+      >
+        <div className="flex w-full min-w-full">
+          <div className="w-14 sm:w-16 shrink-0 sticky left-0 z-30 border-r border-slate-200 bg-slate-50">
+            <div className="h-10 border-b border-slate-200 sticky top-0 bg-slate-50 z-40" />
+            {ALL_TIME_SLOTS.map((slot, i) => (
+              <div
+                key={i}
+                className="relative border-b border-slate-100 text-right pr-1.5 sm:pr-2 text-[10px] font-bold text-slate-400"
+                style={{ height: `${SLOT_HEIGHT}px` }}
+              >
+                <span className="absolute -top-2.5 right-1.5 sm:right-2 bg-slate-50 px-1">{slot.split('-')[0]}</span>
+              </div>
+            ))}
+          </div>
 
-        <div className="flex-1 flex overflow-x-auto min-w-[600px]">
-          {calendarDays.map((d) => {
-            const dateStr = getLocalDateStr(d);
-            const isToday = dateStr === getLocalDateStr();
-            const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+          <div className={`flex-1 flex ${calViewMode === 'week' ? 'min-w-[720px]' : 'min-w-0'}`}>
+            {calendarDays.map((d) => {
+              const dateStr = getLocalDateStr(d);
+              const isToday = dateStr === getLocalDateStr();
+              const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-            const dayAppts = appointments.filter((a) => {
-              if (a.date !== dateStr || a.status === '已取消') return false;
-              if (calTargetAdvisor !== 'all' && a.advisorId !== calTargetAdvisor) return false;
-              return true;
-            });
+              const dayAppts = appointments.filter((a) => {
+                if (a.date !== dateStr || a.status === '已取消') return false;
+                if (calTargetAdvisor !== 'all' && a.advisorId !== calTargetAdvisor) return false;
+                return true;
+              });
 
-            const nowHour = currentTimeLine.getHours();
-            const nowMin = currentTimeLine.getMinutes();
-            const nowTop = ((nowHour - START_HOUR) * 2 + nowMin / 30) * SLOT_HEIGHT;
-            const showNowLine = isToday && nowHour >= START_HOUR && nowHour < 23;
+              const nowHour = currentTimeLine.getHours();
+              const nowMin = currentTimeLine.getMinutes();
+              const nowTop = ((nowHour - START_HOUR) * 2 + nowMin / 30) * SLOT_HEIGHT;
+              const showNowLine = isToday && nowHour >= START_HOUR && nowHour < 23;
 
-            return (
-              <div key={dateStr} className="flex-1 min-w-[120px] border-r border-slate-200 relative">
-                <div
-                  className={`h-10 border-b border-slate-200 flex flex-col items-center justify-center sticky top-0 bg-white/90 backdrop-blur z-20 ${
-                    isToday ? 'text-indigo-600' : 'text-slate-500'
-                  }`}
-                >
-                  <span className="text-[10px] font-bold uppercase">{dayNames[d.getDay()]}</span>
-                  <span
-                    className={`text-[15px] font-extrabold ${
-                      isToday ? 'bg-indigo-600 text-white w-7 h-7 rounded-full flex items-center justify-center' : ''
+              return (
+                <div key={dateStr} className="flex-1 min-w-0 border-r border-slate-200 last:border-r-0 relative">
+                  <div
+                    className={`h-10 border-b border-slate-200 flex flex-col items-center justify-center sticky top-0 bg-white/95 backdrop-blur z-20 ${
+                      isToday ? 'text-indigo-600' : 'text-slate-500'
                     }`}
                   >
-                    {d.getDate()}
-                  </span>
-                </div>
+                    <span className="text-[10px] font-bold uppercase">{dayNames[d.getDay()]}</span>
+                    <span
+                      className={`text-[15px] font-extrabold ${
+                        isToday ? 'bg-indigo-600 text-white w-7 h-7 rounded-full flex items-center justify-center' : ''
+                      }`}
+                    >
+                      {d.getDate()}
+                    </span>
+                  </div>
 
-                <div className="relative w-full">
+                  <div className="relative w-full">
                   {ALL_TIME_SLOTS.map((slot) => {
                     const isWorking = schedules.some(
                       (s) =>
@@ -220,6 +225,7 @@ export default function CalendarView({
               </div>
             );
           })}
+          </div>
         </div>
       </div>
     </div>

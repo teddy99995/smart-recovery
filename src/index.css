@@ -11,3 +11,12 @@ body {
   /* 確保整體禁用觸控邊緣反彈，讓 Web App 具備原生軟體的封閉感 */
   overscroll-behavior: none; 
 }
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
