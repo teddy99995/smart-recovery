@@ -720,7 +720,11 @@ export default function App() {
 
   const handleLogin = async (e) => {
     e.preventDefault();
-    const user = teamMembers.find((u) => u.id === loginForm.account && u.pwd === loginForm.password);
+    const targetAccount = String(loginForm.account || displayTeam[0]?.id || '').trim();
+    const inputPwd = String(loginForm.password ?? '').trim();
+    const user = teamMembers.find(
+      (u) => String(u.id).trim() === targetAccount && String(u.pwd ?? '').trim() === inputPwd
+    );
     if (user) {
       await establishStaffSession(user);
       setShowLoginModal(false);
