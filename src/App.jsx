@@ -4,7 +4,7 @@ import {
   MessageCircle, Clipboard, Users, LogOut, Key, Copy, Plus, Settings,
   Phone, BarChart, Sparkles, DollarSign, Download, CalendarPlus,
   AlertTriangle, UserPlus, Edit2, ShieldAlert, Zap, Ticket, Package, Trash2,
-  Check, X, Radar
+  Check, X, Radar, ArrowUp, ArrowDown
 } from 'lucide-react';
 
 import {
@@ -17,7 +17,7 @@ import { db, auth } from './config/firebase';
 import {
   SUITE_URLS, SESSION_STORAGE_KEY, SERVICE_TYPES, ALL_TIME_SLOTS,
   normalizeContact, getLocalDateStr, getLocalMonthStr, extractRecordDateStr,
-  formatDateTimeLocal, formatTimeSlots, copyToClipboard
+  formatDateTimeLocal, formatTimeSlots, copyToClipboard, sortTeamMembers
 } from './utils/shared';
 import { calculateTeamPayroll, buildPayrollSnapshotPayload } from './utils/payroll';
 import { callGeminiAPI } from './utils/gemini';
@@ -366,7 +366,7 @@ export default function App() {
           snapshot.forEach((docSnap) => {
             members.push({ id: docSnap.id, ...docSnap.data() });
           });
-          setTeamMembers(members);
+          setTeamMembers(sortTeamMembers(members));
           setTeamLoaded(true);
         },
         (err) => {
@@ -2177,13 +2177,42 @@ export default function App() {
   };
 
   // Team management
+  const [isReorderingTeam, setIsReorderingTeam] = useState(false);
+
+  const handleMoveAdvisorOrder = async (index, direction) => {
+    if (!isBossOrAdmin || isReorderingTeam) return;
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= teamMembers.length) return;
+
+    const reordered = [...teamMembers];
+    const [moved] = reordered.splice(index, 1);
+    reordered.splice(targetIndex, 0, moved);
+
+    setIsReorderingTeam(true);
+    try {
+      const batch = writeBatch(db);
+      reordered.forEach((member, idx) => {
+        batch.set(doc(db, 'users', member.id), { sortOrder: idx }, { merge: true });
+      });
+      await batch.commit();
+    } catch (err) {
+      alert('調整順序失敗：' + err.message);
+    } finally {
+      setIsReorderingTeam(false);
+    }
+  };
+
   const handleAddAdvisor = async (e) => {
     e.preventDefault();
     if (teamMembers.find((m) => m.id === newAdvisor.id)) {
       return alert('帳號ID已存在，請使用另一個英文帳號！');
     }
     try {
-      const advisorData = { ...newAdvisor, commissionRate: Number(newAdvisor.commissionRate) || 50 };
+      const advisorData = {
+        ...newAdvisor,
+        commissionRate: Number(newAdvisor.commissionRate) || 50,
+        sortOrder: teamMembers.length
+      };
       await setDoc(doc(db, 'users', newAdvisor.id), advisorData);
 
       const updatedActive = Array.from(new Set([...activeAdvisors, newAdvisor.id]));
@@ -3214,13 +3243,19 @@ export default function App() {
                     </div>
 
                     <div className="bg-white p-6 rounded-2xl shadow-sm border md:col-span-2 overflow-x-auto h-fit">
-                      <h4 className="font-bold text-slate-800 mb-4 border-b pb-2 flex items-center gap-2">
-                        <Users size={18} /> 目前團隊帳號名單
-                      </h4>
-                      <table className="w-full text-left text-sm min-w-[500px]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-4 border-b pb-2">
+                        <h4 className="font-bold text-slate-800 flex items-center gap-2">
+                          <Users size={18} /> 目前團隊帳號名單
+                        </h4>
+                        <span className="text-[11px] font-bold text-slate-400">
+                          順序調整將即時同步至預約、病歷、財務三系統登入選單
+                        </span>
+                      </div>
+                      <table className="w-full text-left text-sm min-w-[580px]">
                         <thead>
                           <tr className="border-b text-slate-500 bg-slate-50">
-                            <th className="p-3 font-bold rounded-tl-lg">顯示名稱</th>
+                            <th className="p-3 font-bold rounded-tl-lg w-24 text-center">排序</th>
+                            <th className="p-3 font-bold">顯示名稱</th>
                             <th className="p-3 font-bold">帳號</th>
                             <th className="p-3 font-bold">密碼 (重設)</th>
                             <th className="p-3 font-bold">個人抽成</th>
@@ -3229,8 +3264,37 @@ export default function App() {
                           </tr>
                         </thead>
                         <tbody>
-                          {teamMembers.map((m) => (
+                          {teamMembers.map((m, idx) => (
                             <tr key={m.id} className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
+                              <td className="p-3">
+                                <div className="flex items-center justify-center gap-1">
+                                  <span className="text-xs font-black text-slate-400 w-5 text-center">
+                                    {idx + 1}
+                                  </span>
+                                  {isBossOrAdmin && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        disabled={idx === 0 || isReorderingTeam}
+                                        onClick={() => handleMoveAdvisorOrder(idx, -1)}
+                                        className="p-1 rounded-md border border-slate-200 text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                                        title="往上移"
+                                      >
+                                        <ArrowUp size={13} />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={idx === teamMembers.length - 1 || isReorderingTeam}
+                                        onClick={() => handleMoveAdvisorOrder(idx, 1)}
+                                        className="p-1 rounded-md border border-slate-200 text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                                        title="往下移"
+                                      >
+                                        <ArrowDown size={13} />
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
+                              </td>
                               <td className="p-3 font-bold text-slate-800 text-[14px]">{m.name}</td>
                               <td className="p-3 text-slate-600">{m.id}</td>
                               <td className="p-3 text-slate-600">

@@ -151,3 +151,20 @@ export const copyToClipboard = async (text) => {
     return false;
   }
 };
+
+export const sortTeamMembers = (members = []) => {
+  return [...members].sort((a, b) => {
+    const orderA = typeof a?.sortOrder === 'number' && !Number.isNaN(a.sortOrder)
+      ? a.sortOrder
+      : Number.MAX_SAFE_INTEGER;
+    const orderB = typeof b?.sortOrder === 'number' && !Number.isNaN(b.sortOrder)
+      ? b.sortOrder
+      : Number.MAX_SAFE_INTEGER;
+    if (orderA !== orderB) return orderA - orderB;
+    if (a?.id === 'ted') return -1;
+    if (b?.id === 'ted') return 1;
+    if (a?.role === 'admin' && b?.role !== 'admin') return -1;
+    if (b?.role === 'admin' && a?.role !== 'admin') return 1;
+    return String(a?.id || '').localeCompare(String(b?.id || ''));
+  });
+};
