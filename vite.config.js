@@ -2,13 +2,65 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa'; // 引入 PWA 插件
 
+function getTaiwanVersion(date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Taipei',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(date);
+  const get = (type) => parts.find((p) => p.type === type)?.value ?? '00';
+  return `${get('year')}${get('month')}${get('day')}-${get('hour')}${get('minute')}${get('second')}`;
+}
+
+const buildDate = new Date();
+const appVersion = getTaiwanVersion(buildDate);
+const buildTimeIso = buildDate.toISOString();
+
+function versionManifestPlugin(version, buildTime) {
+  const source = JSON.stringify({ version, buildTime });
+  return {
+    name: 'version-manifest',
+    configureServer(server) {
+      server.middlewares.use('/version.json', (_req, res) => {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        res.end(source);
+      });
+    },
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source,
+      });
+    },
+  };
+}
+
 export default defineConfig({
+  define: {
+    __APP_VERSION__: JSON.stringify(appVersion),
+    __BUILD_TIME__: JSON.stringify(buildTimeIso),
+  },
   plugins: [
     react(),
+    versionManifestPlugin(appVersion, buildTimeIso),
     VitePWA({
       registerType: 'autoUpdate', // 自動更新 Service Worker，確保使用者總是能用到最新版 App
       devOptions: {
         enabled: true // 🌟 關鍵：允許在本機測試環境 (npm run dev) 下載與測試 PWA 功能
+      },
+      workbox: {
+        cleanupOutdatedCaches: true,
+        skipWaiting: true,
+        clientsClaim: true,
+        globIgnores: ['**/version.json'],
+        navigateFallbackDenylist: [/^\/version\.json/],
       },
       manifest: {
         name: "Smart recovery",

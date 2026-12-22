@@ -33,12 +33,15 @@ import NotificationBell from './components/NotificationBell';
 import PosModal from './components/PosModal';
 import HistoryMemoModal from './components/HistoryMemoModal';
 import RebookModal from './components/RebookModal';
+import { UpdateBanner, VersionBadgeButton } from './components/UpdateBanner';
+import { useAutoUpdate } from './hooks/useAutoUpdate';
 
-const BrandFooter = () => (
+const BrandFooter = ({ children }) => (
   <footer className="w-full text-center px-4 py-8 text-xs text-white/40 relative z-10 space-y-1">
     <p>© {new Date().getFullYear()} Smart Recovery</p>
     <p>官方聯絡信箱：smartrecovery.studio@gmail.com</p>
     <p>服務預約：請透過上方 LINE 官方帳號</p>
+    {children}
   </footer>
 );
 
@@ -48,39 +51,6 @@ const ALLOWED_TABS = new Set([
 const ADMIN_ONLY_TABS = new Set(['analytics', 'team', 'prices', 'blacklist']);
 
 export default function App() {
-  // Auto-refresh check for deployed updates
-  useEffect(() => {
-    const checkNewVersion = async () => {
-      try {
-        const res = await fetch(`${window.location.origin}/?_t=${Date.now()}`, { cache: 'no-store' });
-        if (!res.ok) return;
-        const html = await res.text();
-        const serverScript = html.match(/src="(\/assets\/index-[^"]+\.js)"/)?.[1];
-        const currentScript = Array.from(document.querySelectorAll('script[src]'))
-          .map((s) => new URL(s.src).pathname)
-          .find((p) => p.startsWith('/assets/index-'));
-
-        if (serverScript && currentScript && serverScript !== currentScript) {
-          window.location.reload();
-        }
-      } catch {
-        // Ignore offline/network fluctuations
-      }
-    };
-
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') checkNewVersion();
-    };
-
-    document.addEventListener('visibilitychange', handleVisibility);
-    const timer = setInterval(checkNewVersion, 5 * 60 * 1000);
-
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibility);
-      clearInterval(timer);
-    };
-  }, []);
-
   // Core Firestore state
   const [appointments, setAppointments] = useState([]);
   const [schedules, setSchedules] = useState([]);
@@ -194,6 +164,11 @@ export default function App() {
 
   const [expandedRevCustomer, setExpandedRevCustomer] = useState(null);
   const [editingRevenue, setEditingRevenue] = useState(null);
+
+  // Unified Auto-Update System (pauses auto-reload while staff has an editing modal open)
+  const autoUpdate = useAutoUpdate({
+    isBusy: Boolean(showPOS || showRebookModal || editingAppt || editingRevenue || showHistoryModal),
+  });
 
   // AI state
   const [aiInput, setAiInput] = useState('');
@@ -2759,6 +2734,16 @@ export default function App() {
                 >
                   <LogOut size={16} /> 登出系統
                 </button>
+                <div className="pt-1 flex justify-center">
+                  <VersionBadgeButton
+                    currentVersion={autoUpdate.currentVersion}
+                    isChecking={autoUpdate.isChecking}
+                    checkStatus={autoUpdate.checkStatus}
+                    updateAvailable={autoUpdate.updateAvailable}
+                    onCheckNow={autoUpdate.checkNow}
+                    onUpdateNow={autoUpdate.applyUpdate}
+                  />
+                </div>
               </div>
             </div>
 
@@ -3768,7 +3753,20 @@ export default function App() {
             </a>
           </div>
         )}
-        <BrandFooter />
+        <BrandFooter>
+          {!currentUser && (
+            <div className="pt-2">
+              <VersionBadgeButton
+                currentVersion={autoUpdate.currentVersion}
+                isChecking={autoUpdate.isChecking}
+                checkStatus={autoUpdate.checkStatus}
+                updateAvailable={autoUpdate.updateAvailable}
+                onCheckNow={autoUpdate.checkNow}
+                onUpdateNow={autoUpdate.applyUpdate}
+              />
+            </div>
+          )}
+        </BrandFooter>
       </div>
 
       {/* 修改營收明細彈窗 (修復時區偏移 + 同步 dateStr/amount) */}
@@ -3990,6 +3988,17 @@ export default function App() {
           </div>
         </div>
       )}
+
+      <UpdateBanner
+        updateAvailable={autoUpdate.updateAvailable}
+        latestVersion={autoUpdate.latestVersion}
+        countdown={autoUpdate.countdown}
+        isBusy={autoUpdate.isBusy}
+        dismissed={autoUpdate.dismissed}
+        isUpdating={autoUpdate.isUpdating}
+        onUpdateNow={autoUpdate.applyUpdate}
+        onDismiss={autoUpdate.dismiss}
+      />
     </div>
   );
 }
