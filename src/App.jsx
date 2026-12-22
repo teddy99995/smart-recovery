@@ -289,74 +289,96 @@ export default function App() {
 
   // Public Firestore listeners (schedules, settings, plans, users)
   useEffect(() => {
-    const unsubSched = onSnapshot(
-      query(collection(db, 'schedules')),
-      (snapshot) => {
-        const scheds = [];
-        snapshot.forEach((docSnap) => scheds.push({ id: docSnap.id, ...docSnap.data() }));
-        setSchedules(scheds);
-      },
-      (err) => console.error('schedules 監聽失敗：', err)
-    );
+    let cancelled = false;
+    let unsubSched = () => {};
+    let unsubSettings = () => {};
+    let unsubPriceList = () => {};
+    let unsubPlans = () => {};
+    let unsubTeam = () => {};
 
-    const unsubSettings = onSnapshot(
-      doc(db, 'settings', 'teamConfig'),
-      (docSnap) => {
-        if (docSnap.exists()) {
-          setActiveAdvisors(docSnap.data().activeIds || []);
-          setIsAdminHidden(docSnap.data().isAdminHidden || false);
+    const initPublicListeners = async () => {
+      try {
+        if (!auth.currentUser) {
+          await signInAnonymously(auth);
         }
-      },
-      (err) => console.error('teamConfig 監聽失敗：', err)
-    );
-
-    const unsubPriceList = onSnapshot(
-      doc(db, 'settings', 'priceList'),
-      (docSnap) => {
-        if (docSnap.exists()) {
-          setPriceList(docSnap.data());
-        } else {
-          setPriceList({
-            services: [{ name: '標準單堂', price: 1600 }, { name: '首次評估', price: 2000 }],
-            addons: [
-              { name: '加時半小', price: 800 },
-              { name: '專業肌貼', price: 150 },
-              { name: '筋膜球', price: 350 },
-              { name: '能量飲', price: 80 }
-            ]
-          });
-        }
-      },
-      (err) => console.error('priceList 監聽失敗：', err)
-    );
-
-    const unsubPlans = onSnapshot(
-      collection(db, 'deposit_plans'),
-      (snapshot) => {
-        const plans = [];
-        snapshot.forEach((docSnap) => plans.push({ id: docSnap.id, ...docSnap.data() }));
-        setDepositPlans(plans.sort((a, b) => (a.sessions || 0) - (b.sessions || 0)));
-      },
-      (err) => console.error('deposit_plans 監聽失敗：', err)
-    );
-
-    const unsubTeam = onSnapshot(
-      collection(db, 'users'),
-      (snapshot) => {
-        const members = [];
-        snapshot.forEach((docSnap) => {
-          members.push({ id: docSnap.id, ...docSnap.data() });
-        });
-        setTeamMembers(members);
-        setTeamLoaded(true);
-      },
-      (err) => {
-        console.error('users 監聽失敗：', err);
-        setTeamLoaded(true);
+      } catch (err) {
+        console.error('Firebase Auth 匿名登入失敗：', err);
       }
-    );
+
+      if (cancelled) return;
+
+      unsubSched = onSnapshot(
+        query(collection(db, 'schedules')),
+        (snapshot) => {
+          const scheds = [];
+          snapshot.forEach((docSnap) => scheds.push({ id: docSnap.id, ...docSnap.data() }));
+          setSchedules(scheds);
+        },
+        (err) => console.error('schedules 監聽失敗：', err)
+      );
+
+      unsubSettings = onSnapshot(
+        doc(db, 'settings', 'teamConfig'),
+        (docSnap) => {
+          if (docSnap.exists()) {
+            setActiveAdvisors(docSnap.data().activeIds || []);
+            setIsAdminHidden(docSnap.data().isAdminHidden || false);
+          }
+        },
+        (err) => console.error('teamConfig 監聽失敗：', err)
+      );
+
+      unsubPriceList = onSnapshot(
+        doc(db, 'settings', 'priceList'),
+        (docSnap) => {
+          if (docSnap.exists()) {
+            setPriceList(docSnap.data());
+          } else {
+            setPriceList({
+              services: [{ name: '標準單堂', price: 1600 }, { name: '首次評估', price: 2000 }],
+              addons: [
+                { name: '加時半小', price: 800 },
+                { name: '專業肌貼', price: 150 },
+                { name: '筋膜球', price: 350 },
+                { name: '能量飲', price: 80 }
+              ]
+            });
+          }
+        },
+        (err) => console.error('priceList 監聽失敗：', err)
+      );
+
+      unsubPlans = onSnapshot(
+        collection(db, 'deposit_plans'),
+        (snapshot) => {
+          const plans = [];
+          snapshot.forEach((docSnap) => plans.push({ id: docSnap.id, ...docSnap.data() }));
+          setDepositPlans(plans.sort((a, b) => (a.sessions || 0) - (b.sessions || 0)));
+        },
+        (err) => console.error('deposit_plans 監聽失敗：', err)
+      );
+
+      unsubTeam = onSnapshot(
+        collection(db, 'users'),
+        (snapshot) => {
+          const members = [];
+          snapshot.forEach((docSnap) => {
+            members.push({ id: docSnap.id, ...docSnap.data() });
+          });
+          setTeamMembers(members);
+          setTeamLoaded(true);
+        },
+        (err) => {
+          console.error('users 監聽失敗：', err);
+          setTeamLoaded(true);
+        }
+      );
+    };
+
+    initPublicListeners();
 
     return () => {
+      cancelled = true;
       unsubSched();
       unsubSettings();
       unsubPriceList();
@@ -909,6 +931,7 @@ export default function App() {
       if (auth.currentUser) {
         await signOut(auth);
       }
+      await signInAnonymously(auth);
     } catch (err) {
       console.error('Firebase Auth 登出失敗：', err);
     }
