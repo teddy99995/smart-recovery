@@ -47,6 +47,28 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(appVersion),
     __BUILD_TIME__: JSON.stringify(buildTimeIso),
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'vendor-firebase',
+              test: /node_modules[\\/](firebase|@firebase)[\\/]/,
+            },
+            {
+              name: 'vendor-lucide',
+              test: /node_modules[\\/]lucide-react[\\/]/,
+            },
+            {
+              name: 'vendor-react',
+              test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+            },
+          ],
+        },
+      },
+    },
+  },
   plugins: [
     react(),
     versionManifestPlugin(appVersion, buildTimeIso),

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import {
   Calendar, User, Clock, Activity, Trash, PlusCircle, CheckCircle,
   MessageCircle, Clipboard, Users, LogOut, Key, Copy, Plus, Settings,
@@ -25,16 +25,19 @@ import { sendWebhook } from './utils/webhook';
 
 import SuiteNav from './components/SuiteNav';
 import PublicBookingView from './components/PublicBookingView';
-import CalendarView from './components/CalendarView';
-import ScheduleView from './components/ScheduleView';
-import AnalyticsView from './components/AnalyticsView';
-import RetentionRadarView from './components/RetentionRadarView';
 import NotificationBell from './components/NotificationBell';
-import PosModal from './components/PosModal';
-import HistoryMemoModal from './components/HistoryMemoModal';
-import RebookModal from './components/RebookModal';
 import { UpdateBanner, VersionBadgeButton } from './components/UpdateBanner';
 import { useAutoUpdate } from './hooks/useAutoUpdate';
+
+const CalendarView = lazy(() => import('./components/CalendarView'));
+const ScheduleView = lazy(() => import('./components/ScheduleView'));
+const AnalyticsView = lazy(() => import('./components/AnalyticsView'));
+const RetentionRadarView = lazy(() => import('./components/RetentionRadarView'));
+const PosModal = lazy(() => import('./components/PosModal'));
+const HistoryMemoModal = lazy(() => import('./components/HistoryMemoModal'));
+const RebookModal = lazy(() => import('./components/RebookModal'));
+
+const LAZY_FALLBACK = <div className="p-8 text-center text-slate-400 font-bold">載入模組中...</div>;
 
 const BrandFooter = ({ children }) => (
   <footer className="w-full text-center px-4 py-8 text-xs text-white/40 relative z-10 space-y-1">
@@ -154,6 +157,29 @@ export default function App() {
   const [apptFilter, setApptFilter] = useState('today');
   const [adminViewAdvisor, setAdminViewAdvisor] = useState('all');
   const [selectedMonth, setSelectedMonth] = useState(getLocalMonthStr());
+  const [loadAllHistory, setLoadAllHistory] = useState(false);
+  const sixMonthsAgoStr = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 180);
+    return getLocalDateStr(d);
+  }, []);
+  const sixMonthsAgoMonth = sixMonthsAgoStr.slice(0, 7);
+
+  useEffect(() => {
+    if (selectedMonth && selectedMonth < sixMonthsAgoMonth && !loadAllHistory) {
+      setLoadAllHistory(true);
+    }
+  }, [selectedMonth, sixMonthsAgoMonth, loadAllHistory]);
+
+  const handleToggleLoadAllHistory = () => {
+    setLoadAllHistory((prev) => {
+      const next = !prev;
+      if (!next && selectedMonth && selectedMonth < sixMonthsAgoMonth) {
+        setSelectedMonth(getLocalMonthStr());
+      }
+      return next;
+    });
+  };
   const [selectedAnalyticsAdvisors, setSelectedAnalyticsAdvisors] = useState([]);
 
   const [newAdvisor, setNewAdvisor] = useState({ id: '', name: '', pwd: '', role: 'advisor', commissionRate: 50 });
@@ -485,7 +511,9 @@ export default function App() {
 
     const todayStr = getLocalDateStr();
     const apptQuery = currentUser
-      ? query(collection(db, 'appointments'))
+      ? (loadAllHistory
+          ? query(collection(db, 'appointments'))
+          : query(collection(db, 'appointments'), where('date', '>=', sixMonthsAgoStr)))
       : query(collection(db, 'appointments'), where('date', '>=', todayStr));
 
     const unsubAppt = onSnapshot(
@@ -573,8 +601,12 @@ export default function App() {
       (err) => console.error('customerMemos 監聽失敗：', err)
     );
 
+    const revenueQuery = loadAllHistory
+      ? query(collection(db, 'revenueRecords'))
+      : query(collection(db, 'revenueRecords'), where('dateStr', '>=', sixMonthsAgoStr));
+
     const unsubRevenue = onSnapshot(
-      query(collection(db, 'revenueRecords')),
+      revenueQuery,
       (snapshot) => {
         const records = [];
         snapshot.forEach((docSnap) => records.push({ id: docSnap.id, ...docSnap.data() }));
@@ -639,7 +671,7 @@ export default function App() {
       unsubCustomers();
       unsubSnapshots();
     };
-  }, [currentUser]);
+  }, [currentUser, loadAllHistory, sixMonthsAgoStr]);
 
   // Normalized lookup maps for customers & memos
   const customerByNormPhone = useMemo(() => {
@@ -2525,16 +2557,20 @@ export default function App() {
       )}
 
       {/* 歷史紀錄 & 備忘錄彈窗 (含療程狀態切換) */}
-      <HistoryMemoModal
-        phone={showHistoryModal}
-        onClose={() => setShowHistoryModal(null)}
-        memoInput={memoInput}
-        setMemoInput={setMemoInput}
-        statusInput={statusInput}
-        setStatusInput={setStatusInput}
-        handleSaveMemo={handleSaveMemo}
-        appointments={appointments}
-      />
+      {showHistoryModal && (
+        <Suspense fallback={LAZY_FALLBACK}>
+          <HistoryMemoModal
+            phone={showHistoryModal}
+            onClose={() => setShowHistoryModal(null)}
+            memoInput={memoInput}
+            setMemoInput={setMemoInput}
+            statusInput={statusInput}
+            setStatusInput={setStatusInput}
+            handleSaveMemo={handleSaveMemo}
+            appointments={appointments}
+          />
+        </Suspense>
+      )}
 
       {/* 主要頁面架構 */}
       <div className="max-w-7xl mx-auto space-y-6 w-full flex-1">
@@ -2720,6 +2756,17 @@ export default function App() {
               </div>
 
               <div className="hidden lg:block border-t border-white/10 pt-6 mt-6 space-y-3">
+                <button
+                  type="button"
+                  onClick={handleToggleLoadAllHistory}
+                  className={`w-full px-3 py-2 rounded-full text-[11px] font-bold border transition-all text-center ${
+                    loadAllHistory
+                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30 hover:bg-emerald-500/25'
+                      : 'bg-amber-400/15 text-amber-200 border-amber-400/30 hover:bg-amber-400/25'
+                  }`}
+                >
+                  {loadAllHistory ? '已載入全部歷史資料・切回近 6 個月' : '目前顯示近 6 個月資料・載入全部歷史'}
+                </button>
                 <button
                   type="button"
                   onClick={exportToGoogleSheets}
@@ -3273,22 +3320,26 @@ export default function App() {
 
               {/* 營業營收儀表板 */}
               {adminTab === 'analytics' && isBossOrAdmin && (
-                <AnalyticsView
-                  currentUser={currentUser}
-                  selectedMonth={selectedMonth}
-                  setSelectedMonth={setSelectedMonth}
-                  availableMonths={availableMonths}
-                  teamMembers={teamMembers}
-                  selectedAnalyticsAdvisors={selectedAnalyticsAdvisors}
-                  setSelectedAnalyticsAdvisors={setSelectedAnalyticsAdvisors}
-                  analyticsData={analyticsData}
-                  handleTogglePaid={handleTogglePaid}
-                  monthlyRevenuesByCustomer={monthlyRevenuesByCustomer}
-                  expandedRevCustomer={expandedRevCustomer}
-                  setExpandedRevCustomer={setExpandedRevCustomer}
-                  setEditingRevenue={setEditingRevenue}
-                  handleDeleteRevenue={handleDeleteRevenue}
-                />
+                <Suspense fallback={LAZY_FALLBACK}>
+                  <AnalyticsView
+                    currentUser={currentUser}
+                    selectedMonth={selectedMonth}
+                    setSelectedMonth={setSelectedMonth}
+                    availableMonths={availableMonths}
+                    teamMembers={teamMembers}
+                    selectedAnalyticsAdvisors={selectedAnalyticsAdvisors}
+                    setSelectedAnalyticsAdvisors={setSelectedAnalyticsAdvisors}
+                    analyticsData={analyticsData}
+                    handleTogglePaid={handleTogglePaid}
+                    monthlyRevenuesByCustomer={monthlyRevenuesByCustomer}
+                    expandedRevCustomer={expandedRevCustomer}
+                    setExpandedRevCustomer={setExpandedRevCustomer}
+                    setEditingRevenue={setEditingRevenue}
+                    handleDeleteRevenue={handleDeleteRevenue}
+                    loadAllHistory={loadAllHistory}
+                    onToggleLoadAllHistory={handleToggleLoadAllHistory}
+                  />
+                </Suspense>
               )}
 
               {/* 預約戰情室 (Appointments) */}
@@ -3662,65 +3713,71 @@ export default function App() {
 
               {/* Google Calendar 樣式戰情室 */}
               {adminTab === 'calendar' && (
-                <CalendarView
-                  calViewMode={calViewMode}
-                  setCalViewMode={setCalViewMode}
-                  calBaseDate={calBaseDate}
-                  setCalBaseDate={setCalBaseDate}
-                  calTargetAdvisor={calTargetAdvisor}
-                  setCalTargetAdvisor={setCalTargetAdvisor}
-                  currentUser={currentUser}
-                  teamMembers={teamMembers}
-                  appointments={appointments}
-                  schedules={schedules}
-                  currentTimeLine={currentTimeLine}
-                  onEmptySlotClick={handleEmptySlotClick}
-                  onAppointmentClick={handleOpenRebookModal}
-                />
+                <Suspense fallback={LAZY_FALLBACK}>
+                  <CalendarView
+                    calViewMode={calViewMode}
+                    setCalViewMode={setCalViewMode}
+                    calBaseDate={calBaseDate}
+                    setCalBaseDate={setCalBaseDate}
+                    calTargetAdvisor={calTargetAdvisor}
+                    setCalTargetAdvisor={setCalTargetAdvisor}
+                    currentUser={currentUser}
+                    teamMembers={teamMembers}
+                    appointments={appointments}
+                    schedules={schedules}
+                    currentTimeLine={currentTimeLine}
+                    onEmptySlotClick={handleEmptySlotClick}
+                    onAppointmentClick={handleOpenRebookModal}
+                  />
+                </Suspense>
               )}
 
               {/* 排班系統 */}
               {adminTab === 'schedule' && (
-                <ScheduleView
-                  isBossOrAdmin={isBossOrAdmin}
-                  teamMembers={teamMembers}
-                  activeAdvisors={activeAdvisors}
-                  handleToggleAdvisor={handleToggleAdvisor}
-                  scheduleAdvisorId={scheduleAdvisorId}
-                  setScheduleAdvisorId={setScheduleAdvisorId}
-                  scheduleDate={scheduleDate}
-                  setScheduleDate={setScheduleDate}
-                  selectedSlots={selectedSlots}
-                  handleSectionSelect={handleSectionSelect}
-                  toggleAdminSlot={toggleAdminSlot}
-                  rangeStartDate={rangeStartDate}
-                  setRangeStartDate={setRangeStartDate}
-                  rangeEndDate={rangeEndDate}
-                  setRangeEndDate={setRangeEndDate}
-                  handleBatchAddRange={handleBatchAddRange}
-                  next28Days={next28Days}
-                  additionalDates={additionalDates}
-                  setAdditionalDates={setAdditionalDates}
-                  toggleExtraDate={toggleExtraDate}
-                  handleSaveSchedule={handleSaveSchedule}
-                  isSavingSchedule={isSavingSchedule}
-                  advisorFutureSchedules={advisorFutureSchedules}
-                  handleDeleteFullDay={handleDeleteFullDay}
-                />
+                <Suspense fallback={LAZY_FALLBACK}>
+                  <ScheduleView
+                    isBossOrAdmin={isBossOrAdmin}
+                    teamMembers={teamMembers}
+                    activeAdvisors={activeAdvisors}
+                    handleToggleAdvisor={handleToggleAdvisor}
+                    scheduleAdvisorId={scheduleAdvisorId}
+                    setScheduleAdvisorId={setScheduleAdvisorId}
+                    scheduleDate={scheduleDate}
+                    setScheduleDate={setScheduleDate}
+                    selectedSlots={selectedSlots}
+                    handleSectionSelect={handleSectionSelect}
+                    toggleAdminSlot={toggleAdminSlot}
+                    rangeStartDate={rangeStartDate}
+                    setRangeStartDate={setRangeStartDate}
+                    rangeEndDate={rangeEndDate}
+                    setRangeEndDate={setRangeEndDate}
+                    handleBatchAddRange={handleBatchAddRange}
+                    next28Days={next28Days}
+                    additionalDates={additionalDates}
+                    setAdditionalDates={setAdditionalDates}
+                    toggleExtraDate={toggleExtraDate}
+                    handleSaveSchedule={handleSaveSchedule}
+                    isSavingSchedule={isSavingSchedule}
+                    advisorFutureSchedules={advisorFutureSchedules}
+                    handleDeleteFullDay={handleDeleteFullDay}
+                  />
+                </Suspense>
               )}
 
               {/* CRM 留存與續約雷達 */}
               {adminTab === 'crm' && (
-                <RetentionRadarView
-                  currentUser={currentUser}
-                  isBossOrAdmin={isBossOrAdmin}
-                  teamMembers={teamMembers}
-                  appointments={appointments}
-                  customers={customers}
-                  customerMemos={customerMemos}
-                  onOpenPos={handleOpenPosForCustomer}
-                  onOpenRebook={handleOpenRebookModal}
-                />
+                <Suspense fallback={LAZY_FALLBACK}>
+                  <RetentionRadarView
+                    currentUser={currentUser}
+                    isBossOrAdmin={isBossOrAdmin}
+                    teamMembers={teamMembers}
+                    appointments={appointments}
+                    customers={customers}
+                    customerMemos={customerMemos}
+                    onOpenPos={handleOpenPosForCustomer}
+                    onOpenRebook={handleOpenRebookModal}
+                  />
+                </Suspense>
               )}
             </div>
           </div>
@@ -3850,46 +3907,54 @@ export default function App() {
       )}
 
       {/* POS 收銀機彈窗 */}
-      <PosModal
-        isOpen={showPOS}
-        onClose={() => setShowPOS(false)}
-        priceList={priceList}
-        depositPlans={depositPlans}
-        cart={cart}
-        setCart={setCart}
-        customItem={customItem}
-        setCustomItem={setCustomItem}
-        posCustomer={posCustomer}
-        setPosCustomer={setPosCustomer}
-        customers={customers}
-        calcAdvisor={calcAdvisor}
-        setCalcAdvisor={setCalcAdvisor}
-        teamMembers={teamMembers}
-        isDesignated={isDesignated}
-        setIsDesignated={setIsDesignated}
-        calcDiscount={calcDiscount}
-        setCalcDiscount={setCalcDiscount}
-        cartTotal={cartTotal}
-        calcFinalAmount={calcFinalAmount}
-        handleAddCartItem={handleAddCartItem}
-        handleAddCustomItem={handleAddCustomItem}
-        handleConfirmPayment={handleConfirmPayment}
-        isSubmittingPos={isSubmittingPos}
-      />
+      {showPOS && (
+        <Suspense fallback={LAZY_FALLBACK}>
+          <PosModal
+            isOpen={showPOS}
+            onClose={() => setShowPOS(false)}
+            priceList={priceList}
+            depositPlans={depositPlans}
+            cart={cart}
+            setCart={setCart}
+            customItem={customItem}
+            setCustomItem={setCustomItem}
+            posCustomer={posCustomer}
+            setPosCustomer={setPosCustomer}
+            customers={customers}
+            calcAdvisor={calcAdvisor}
+            setCalcAdvisor={setCalcAdvisor}
+            teamMembers={teamMembers}
+            isDesignated={isDesignated}
+            setIsDesignated={setIsDesignated}
+            calcDiscount={calcDiscount}
+            setCalcDiscount={setCalcDiscount}
+            cartTotal={cartTotal}
+            calcFinalAmount={calcFinalAmount}
+            handleAddCartItem={handleAddCartItem}
+            handleAddCustomItem={handleAddCustomItem}
+            handleConfirmPayment={handleConfirmPayment}
+            isSubmittingPos={isSubmittingPos}
+          />
+        </Suspense>
+      )}
 
       {/* 內部代客預約彈窗 */}
-      <RebookModal
-        isOpen={showRebookModal}
-        onClose={() => setShowRebookModal(false)}
-        rebookCustomer={rebookCustomer}
-        setRebookCustomer={setRebookCustomer}
-        rebookFormData={rebookFormData}
-        setRebookFormData={setRebookFormData}
-        rebookAvailableSlots={rebookAvailableSlots}
-        teamMembers={teamMembers}
-        isRebooking={isRebooking}
-        onSubmit={handleSubmitRebook}
-      />
+      {showRebookModal && (
+        <Suspense fallback={LAZY_FALLBACK}>
+          <RebookModal
+            isOpen={showRebookModal}
+            onClose={() => setShowRebookModal(false)}
+            rebookCustomer={rebookCustomer}
+            setRebookCustomer={setRebookCustomer}
+            rebookFormData={rebookFormData}
+            setRebookFormData={setRebookFormData}
+            rebookAvailableSlots={rebookAvailableSlots}
+            teamMembers={teamMembers}
+            isRebooking={isRebooking}
+            onSubmit={handleSubmitRebook}
+          />
+        </Suspense>
+      )}
 
       {/* 更改客戶預約時間 (改期) 彈窗 */}
       {editingAppt && (

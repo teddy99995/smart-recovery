@@ -15,7 +15,9 @@ export default function AnalyticsView({
   expandedRevCustomer,
   setExpandedRevCustomer,
   setEditingRevenue,
-  handleDeleteRevenue
+  handleDeleteRevenue,
+  loadAllHistory,
+  onToggleLoadAllHistory
 }) {
   const ledgerPayrollUrl = `${SUITE_URLS.ledger}/?autoLogin=${encodeURIComponent(currentUser?.id || '')}&tab=management&month=${encodeURIComponent(selectedMonth)}`;
 
@@ -25,14 +27,29 @@ export default function AnalyticsView({
         <h3 className="text-xl font-bold flex items-center gap-2">
           <BarChart className="text-indigo-600" /> 營業營收儀表板
         </h3>
-        <a
-          href={ledgerPayrollUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="bg-amber-400 hover:bg-amber-300 text-[#192039] font-black px-4 py-2 rounded-xl text-sm flex items-center gap-2 shadow-sm transition-all"
-        >
-          <DollarSign size={16} /> 前往財務大腦發薪
-        </a>
+        <div className="flex items-center gap-2 flex-wrap">
+          {typeof onToggleLoadAllHistory === 'function' && (
+            <button
+              type="button"
+              onClick={onToggleLoadAllHistory}
+              className={`px-3.5 py-2 rounded-full text-xs font-bold border transition-all ${
+                loadAllHistory
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                  : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'
+              }`}
+            >
+              {loadAllHistory ? '已載入全部歷史資料・切回近 6 個月' : '目前顯示近 6 個月資料・載入全部歷史'}
+            </button>
+          )}
+          <a
+            href={ledgerPayrollUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="bg-amber-400 hover:bg-amber-300 text-[#192039] font-black px-4 py-2 rounded-xl text-sm flex items-center gap-2 shadow-sm transition-all"
+          >
+            <DollarSign size={16} /> 前往財務大腦發薪
+          </a>
+        </div>
       </div>
 
       {/* 控制列 */}
