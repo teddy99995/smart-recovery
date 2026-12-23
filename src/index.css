@@ -88,3 +88,13 @@
 .animate-fade-up {
   animation: fadeUp 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+
+/* 名片同款流動波紋深藍底紋 */
+.brand-wave-bg {
+  background-color: #0d192b;
+  background-image:
+    radial-gradient(ellipse at top, rgba(30, 48, 78, 0.55) 0%, rgba(13, 25, 43, 0.96) 68%, #0a1322 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 700' fill='none'%3E%3Cg stroke='%239fb4cc' stroke-opacity='0.09' stroke-width='1.2'%3E%3Cpath d='M-80 180 C 120 40, 260 220, 440 80 S 760 -20, 920 120'/%3E%3Cpath d='M-80 215 C 120 75, 260 255, 440 115 S 760 15, 920 155'/%3E%3Cpath d='M-80 250 C 120 110, 260 290, 440 150 S 760 50, 920 190'/%3E%3Cpath d='M-80 285 C 120 145, 260 325, 440 185 S 760 85, 920 225'/%3E%3Cpath d='M260 740 C 440 560, 660 660, 860 500 S 1120 340, 1280 420'/%3E%3Cpath d='M300 765 C 480 585, 700 685, 900 525 S 1160 365, 1320 445'/%3E%3Cpath d='M340 790 C 520 610, 740 710, 940 550 S 1200 390, 1360 470'/%3E%3Cpath d='M380 815 C 560 635, 780 735, 980 575 S 1240 415, 1400 495'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: cover;
+  background-position: center;
+}

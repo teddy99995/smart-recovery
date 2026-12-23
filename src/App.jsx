@@ -45,10 +45,32 @@ const buildLineReceiptMessage = ({ name, date, time, service, paymentSummary, re
   `【智理運動恢復｜服務與堂數確認】\nHi ${name}，感謝您今日來訪！\n📅 日期：${date} ${time}\n💆 項目：${service}\n💰 紀錄：${paymentSummary}\n🎫 套票剩餘：${remaining} 堂\n若有任何問題隨時 LINE 告訴我們，祝您身體輕鬆舒暢！`;
 
 const BrandFooter = ({ children }) => (
-  <footer className="w-full text-center px-4 py-8 text-xs text-white/40 relative z-10 space-y-1">
-    <p>© {new Date().getFullYear()} Smart Recovery</p>
-    <p>官方聯絡信箱：smartrecovery.studio@gmail.com</p>
-    <p>服務預約：請透過上方 LINE 官方帳號</p>
+  <footer className="w-full text-center px-4 py-8 text-xs text-white/45 relative z-10 space-y-2.5">
+    <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-white/65 font-semibold">
+      <a href="tel:0976647376" className="hover:text-[#e3b5a1] transition-colors tabular-nums">
+        📞 0976-647-376
+      </a>
+      <span className="text-white/20">·</span>
+      <a
+        href="https://instagram.com/_smart.recovery"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="hover:text-[#e3b5a1] transition-colors"
+      >
+        IG @_SMART.RECOVERY
+      </a>
+      <span className="text-white/20">·</span>
+      <a
+        href="https://lin.ee/SaYoB3y"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="hover:text-[#e3b5a1] transition-colors"
+      >
+        LINE 官方帳號
+      </a>
+    </div>
+    <p className="text-white/40">smartrecovery.studio@gmail.com</p>
+    <p className="text-white/30">© {new Date().getFullYear()} 智理運動恢復 Smart Recovery · Movement &amp; Recovery</p>
     {children}
   </footer>
 );
@@ -2636,7 +2658,7 @@ export default function App() {
   // Render
   // ==============================================
   return (
-    <div className="min-h-screen bg-gradient-to-b from-[#192039] via-[#151c33] to-[#12182b] px-3 sm:px-4 md:px-8 pt-0 pb-[max(2rem,env(safe-area-inset-bottom))] font-sans text-slate-800 selection:bg-[#e3b5a1] selection:text-[#192039] flex flex-col relative">
+    <div className="min-h-screen brand-wave-bg px-3 sm:px-4 md:px-8 pt-0 pb-[max(2rem,env(safe-area-inset-bottom))] font-sans text-slate-800 selection:bg-[#e3b5a1] selection:text-[#192039] flex flex-col relative">
       {/* 手機字體放大防護罩 */}
       <style
         dangerouslySetInnerHTML={{
@@ -2863,8 +2885,19 @@ export default function App() {
               />
             </div>
           </div>
-          <h1 className="text-3xl md:text-4xl font-extrabold tracking-[0.2em] text-white">智理運動恢復</h1>
-          <p className="text-xs md:text-sm tracking-[0.4em] font-semibold text-[#e3b5a1] uppercase">Smart Recovery</p>
+          <h1 className="text-3xl md:text-4xl font-extrabold tracking-[0.26em] text-white">智理運動恢復</h1>
+          <p className="text-xs md:text-sm tracking-[0.38em] font-semibold text-[#e3b5a1] uppercase">
+            Smart Recovery · Movement &amp; Recovery
+          </p>
+          {!currentUser && (
+            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] sm:text-xs font-medium text-white/55 tracking-wider">
+              <span>動作評估與體態優化</span>
+              <span className="text-[#9aa486]">·</span>
+              <span>運動防護與肌筋膜恢復</span>
+              <span className="text-[#9aa486]">·</span>
+              <span>專項表現與功能訓練</span>
+            </div>
+          )}
         </header>
 
         {!currentUser ? (
