@@ -39,7 +39,26 @@ const PosModal = lazy(() => import('./components/PosModal'));
 const HistoryMemoModal = lazy(() => import('./components/HistoryMemoModal'));
 const RebookModal = lazy(() => import('./components/RebookModal'));
 
-const LAZY_FALLBACK = <div className="p-8 text-center text-slate-400 font-bold">載入模組中...</div>;
+const LAZY_FALLBACK = (
+  <div className="bg-[#faf8f5] border border-stone-200/80 rounded-3xl shadow-[0_12px_36px_-10px_rgba(25,32,57,0.12)] overflow-hidden">
+    <div className="p-6 space-y-4 animate-pulse">
+      <div className="flex items-center justify-between gap-4">
+        <div className="h-6 w-44 rounded-lg bg-[#ebe6de]" />
+        <div className="h-8 w-24 rounded-xl bg-[#efeae2]" />
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="h-20 rounded-2xl bg-[#f3efe8] border border-stone-200/60" />
+        <div className="h-20 rounded-2xl bg-[#f3efe8] border border-stone-200/60" />
+        <div className="h-20 rounded-2xl bg-[#f3efe8] border border-stone-200/60" />
+      </div>
+      <div className="space-y-2.5 pt-1">
+        <div className="h-4 w-full rounded-md bg-[#ebe6de]/90" />
+        <div className="h-4 w-5/6 rounded-md bg-[#ebe6de]/75" />
+        <div className="h-4 w-2/3 rounded-md bg-[#ebe6de]/60" />
+      </div>
+    </div>
+  </div>
+);
 
 const buildLineReceiptMessage = ({ name, date, time, service, paymentSummary, remaining }) =>
   `【智理運動恢復｜服務與堂數確認】\nHi ${name}，感謝您今日來訪！\n📅 日期：${date} ${time}\n💆 項目：${service}\n💰 紀錄：${paymentSummary}\n🎫 套票剩餘：${remaining} 堂\n若有任何問題隨時 LINE 告訴我們，祝您身體輕鬆舒暢！`;
@@ -2873,12 +2892,14 @@ export default function App() {
       {/* 主要頁面架構 */}
       <div className="max-w-7xl mx-auto space-y-6 w-full flex-1">
         <header className="flex flex-col items-center justify-center gap-4 text-center pt-2 sm:pt-4">
-          <div className="relative w-32 h-32 sm:w-40 sm:h-40 rounded-full p-[3px] bg-gradient-to-b from-[#e3b5a1]/65 to-[#9aa486]/55 shadow-[0_16px_40px_-12px_rgba(0,0,0,0.55)] flex items-center justify-center">
-            <div className="w-full h-full rounded-full overflow-hidden bg-[#0e1736]">
+          <div className="relative w-32 h-32 sm:w-40 sm:h-40 aspect-square shrink-0 rounded-full p-[3px] bg-gradient-to-b from-[#e3b5a1]/65 to-[#9aa486]/55 shadow-[0_16px_40px_-12px_rgba(0,0,0,0.55)] flex items-center justify-center">
+            <div className="w-full h-full aspect-square shrink-0 rounded-full overflow-hidden bg-[#121b3a] flex items-center justify-center">
               <img
                 src="/logo.png"
                 alt="智理運動恢復"
-                className="w-full h-full object-cover"
+                width={160}
+                height={160}
+                className="w-full h-full object-contain"
                 onError={(e) => {
                   e.target.style.display = 'none';
                 }}

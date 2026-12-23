@@ -9,20 +9,31 @@ import {
 } from '../utils/shared';
 
 const BookingDisclaimer = () => {
-  const [isOpen, setIsOpen] = useState(true);
+  const [isOpen, setIsOpen] = useState(false);
 
   return (
-    <div className="bg-[#f4f7f0] border border-[#9aa486]/45 rounded-2xl p-5 sm:p-6 mb-6 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] text-slate-700 text-left transition-all duration-200 animate-fade-up">
+    <div
+      className={`bg-[#f4f7f0]/95 border border-[#9aa486]/45 rounded-2xl mb-6 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] text-slate-700 text-left transition-all duration-200 animate-fade-up ${
+        isOpen ? 'p-5 sm:p-6' : 'px-5 py-3.5'
+      }`}
+    >
       <div
-        className="flex justify-between items-center cursor-pointer select-none"
+        className="flex justify-between items-center gap-3 cursor-pointer select-none"
         onClick={() => setIsOpen(!isOpen)}
       >
-        <h3 className="text-xl font-bold text-[#192039] flex items-center gap-2 m-0 tracking-tight">
-          🌿 智理 Smart Recovery 專屬預約小叮嚀
-        </h3>
+        <div className="min-w-0">
+          <h3 className="text-base sm:text-lg font-bold text-[#192039] flex items-center gap-2 m-0 tracking-tight">
+            🌿 智理 Smart Recovery 專屬預約小叮嚀
+          </h3>
+          {!isOpen && (
+            <p className="text-xs sm:text-sm text-[#5c674c]/85 mt-0.5 truncate">
+              預約須知・遲到與 24 小時取消規範・點此展開
+            </p>
+          )}
+        </div>
         <button
           type="button"
-          className="text-[#6f7b5b] font-bold bg-white px-3 py-1.5 rounded-lg border border-[#9aa486]/35 hover:bg-[#9aa486] hover:text-white transition-colors text-sm shadow-sm"
+          className="shrink-0 text-[#6f7b5b] font-bold bg-white px-3 py-1.5 rounded-lg border border-[#9aa486]/35 hover:bg-[#9aa486] hover:text-white transition-colors text-xs sm:text-sm shadow-sm"
         >
           {isOpen ? '▲ 收合' : '▼ 展開詳情'}
         </button>
