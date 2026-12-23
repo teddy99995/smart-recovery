@@ -79,10 +79,11 @@ export default function SuiteNav({
         href={medicalUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className="bg-[#151b2b]/90 backdrop-blur-md text-[#e3b5a1] hover:bg-[#202942] border border-[#e3b5a1]/30 font-bold py-2 sm:py-2.5 px-3.5 sm:px-4 rounded-full shadow-[0_4px_16px_-4px_rgba(0,0,0,0.35)] flex items-center gap-1.5 sm:gap-2 transition-all duration-200 active:scale-[0.98] text-xs sm:text-sm whitespace-nowrap"
+        className="bg-[#151b2b]/90 backdrop-blur-md text-[#e3b5a1] hover:bg-[#202942] border border-[#e3b5a1]/30 font-bold py-2 sm:py-2.5 px-3 sm:px-4 rounded-full shadow-[0_4px_16px_-4px_rgba(0,0,0,0.35)] flex items-center gap-1.5 sm:gap-2 transition-all duration-200 active:scale-[0.98] text-xs sm:text-sm whitespace-nowrap"
       >
         <Activity size={15} className="sm:w-[17px] sm:h-[17px] shrink-0" />
-        開啟專屬評估戰情室
+        <span className="sm:hidden">調理紀錄</span>
+        <span className="hidden sm:inline">調理紀錄系統</span>
       </a>
 
       {isBossOrAdmin && (
@@ -90,7 +91,7 @@ export default function SuiteNav({
           href={ledgerUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="bg-[#e3b5a1] hover:bg-[#d9a690] text-[#192039] border border-[#e3b5a1]/40 font-extrabold py-2 sm:py-2.5 px-3.5 sm:px-4 rounded-full shadow-[0_4px_16px_-4px_rgba(0,0,0,0.35)] flex items-center gap-1.5 sm:gap-2 transition-all duration-200 active:scale-[0.98] text-xs sm:text-sm whitespace-nowrap"
+          className="bg-[#e3b5a1] hover:bg-[#d9a690] text-[#192039] border border-[#e3b5a1]/40 font-extrabold py-2 sm:py-2.5 px-3 sm:px-4 rounded-full shadow-[0_4px_16px_-4px_rgba(0,0,0,0.35)] flex items-center gap-1.5 sm:gap-2 transition-all duration-200 active:scale-[0.98] text-xs sm:text-sm whitespace-nowrap"
         >
           <DollarSign size={15} className="sm:w-[17px] sm:h-[17px] shrink-0" />
           財務大腦

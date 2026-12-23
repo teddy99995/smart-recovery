@@ -2636,7 +2636,7 @@ export default function App() {
   // Render
   // ==============================================
   return (
-    <div className="min-h-screen bg-gradient-to-b from-[#192039] via-[#151c33] to-[#12182b] px-3 sm:px-4 md:px-8 pt-16 sm:pt-20 pb-[max(2rem,env(safe-area-inset-bottom))] font-sans text-slate-800 selection:bg-[#e3b5a1] selection:text-[#192039] flex flex-col relative">
+    <div className="min-h-screen bg-gradient-to-b from-[#192039] via-[#151c33] to-[#12182b] px-3 sm:px-4 md:px-8 pt-0 pb-[max(2rem,env(safe-area-inset-bottom))] font-sans text-slate-800 selection:bg-[#e3b5a1] selection:text-[#192039] flex flex-col relative">
       {/* 手機字體放大防護罩 */}
       <style
         dangerouslySetInnerHTML={{
@@ -2662,16 +2662,22 @@ export default function App() {
         }}
       />
 
-      {/* 頂部統一浮動工具列與即時跨系統通知中心（防重疊 + Safe Area） */}
-      <div className="fixed top-0 inset-x-0 z-50 pointer-events-none pt-[max(0.75rem,env(safe-area-inset-top))] px-3 sm:px-4 flex items-start justify-between gap-2">
-        <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2 flex-wrap min-w-0">
+      {/* 頂部統一導覽工具列與即時跨系統通知中心（sticky 排版，絕不遮擋 Logo） */}
+      <div
+        className={`sticky top-0 z-50 -mx-3 sm:-mx-4 md:-mx-8 px-3 sm:px-4 md:px-8 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 mb-2 flex items-center justify-between gap-2 transition-colors ${
+          currentUser
+            ? 'bg-[#151c33]/88 backdrop-blur-xl border-b border-white/[0.08] shadow-[0_6px_24px_-12px_rgba(0,0,0,0.45)]'
+            : 'bg-transparent'
+        }`}
+      >
+        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap min-w-0">
           <button
             type="button"
             onClick={() => (!currentUser ? setShowLoginModal(true) : handleLogout())}
             className="p-2.5 bg-[#151b2b]/90 backdrop-blur-md rounded-full text-white/60 hover:text-[#e3b5a1] hover:bg-[#202942] border border-white/15 transition-all duration-200 shadow-[0_4px_16px_-4px_rgba(0,0,0,0.35)] shrink-0"
             title={currentUser ? '登出' : '管理員入口'}
           >
-            <Settings size={19} />
+            <Settings size={18} />
           </button>
 
           {currentUser && (
@@ -2679,7 +2685,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowPOS(true)}
-                className="bg-emerald-600/95 hover:bg-emerald-500 text-white border border-emerald-400/30 font-bold py-2 sm:py-2.5 px-3.5 sm:px-4 rounded-full shadow-[0_4px_16px_-4px_rgba(0,0,0,0.35)] backdrop-blur-md flex items-center gap-1.5 sm:gap-2 transition-all duration-200 active:scale-[0.98] text-xs sm:text-sm whitespace-nowrap"
+                className="bg-emerald-600/95 hover:bg-emerald-500 text-white border border-emerald-400/30 font-bold py-2 sm:py-2.5 px-3 sm:px-4 rounded-full shadow-[0_4px_16px_-4px_rgba(0,0,0,0.35)] backdrop-blur-md flex items-center gap-1.5 transition-all duration-200 active:scale-[0.98] text-xs sm:text-sm whitespace-nowrap"
               >
                 💰 收銀機
               </button>
@@ -2844,13 +2850,13 @@ export default function App() {
 
       {/* 主要頁面架構 */}
       <div className="max-w-7xl mx-auto space-y-6 w-full flex-1">
-        <header className="flex flex-col items-center justify-center gap-4 text-center pt-6 sm:pt-2 md:pt-0">
-          <div className="relative w-36 h-36 sm:w-44 sm:h-44 rounded-full p-[3px] bg-gradient-to-b from-[#e3b5a1]/50 to-[#9aa486]/50 shadow-xl flex items-center justify-center">
-            <div className="w-full h-full rounded-full overflow-hidden bg-[#12182c] flex items-center justify-center p-1.5">
+        <header className="flex flex-col items-center justify-center gap-4 text-center pt-2 sm:pt-4">
+          <div className="relative w-32 h-32 sm:w-40 sm:h-40 rounded-full p-[3px] bg-gradient-to-b from-[#e3b5a1]/65 to-[#9aa486]/55 shadow-[0_16px_40px_-12px_rgba(0,0,0,0.55)] flex items-center justify-center">
+            <div className="w-full h-full rounded-full overflow-hidden bg-[#0e1736]">
               <img
                 src="/logo.png"
                 alt="智理運動恢復"
-                className="w-[85%] h-[85%] object-contain"
+                className="w-full h-full object-cover"
                 onError={(e) => {
                   e.target.style.display = 'none';
                 }}
