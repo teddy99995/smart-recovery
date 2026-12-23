@@ -249,9 +249,9 @@ export default function RetentionRadarView({
   return (
     <div className="space-y-6 animate-in fade-in p-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b pb-4 gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-stone-200/80 pb-4 gap-4">
         <div>
-          <h3 className="text-xl font-black flex items-center gap-2 text-[#192039]">
+          <h3 className="text-xl font-black flex items-center gap-2 text-[#192039] tracking-tight">
             <Radar className="text-[#9aa486]" /> CRM 留存與續約雷達
           </h3>
           <p className="text-xs text-slate-500 mt-1">
@@ -264,7 +264,7 @@ export default function RetentionRadarView({
             <select
               value={advisorFilter}
               onChange={(e) => setAdvisorFilter(e.target.value)}
-              className="px-3 py-2 text-xs font-bold bg-white border border-slate-200 rounded-xl shadow-sm outline-none text-slate-700"
+              className="px-3 py-2 text-xs font-bold bg-white border border-stone-200/80 rounded-xl shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] outline-none focus:ring-2 focus:ring-[#e3b5a1]/60 text-[#192039]"
             >
               <option value="all">👥 全部顧問客戶</option>
               {teamMembers.map((m) => (
@@ -281,7 +281,7 @@ export default function RetentionRadarView({
               value={searchKeyword}
               onChange={(e) => setSearchKeyword(e.target.value)}
               placeholder="搜尋姓名或電話..."
-              className="pl-8 pr-3 py-2 text-xs font-bold bg-white border border-slate-200 rounded-xl shadow-sm outline-none focus:ring-2 focus:ring-[#e3b5a1] w-44 sm:w-52"
+              className="pl-8 pr-3 py-2 text-xs font-bold bg-white border border-stone-200/80 rounded-xl shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] text-[#192039] outline-none focus:ring-2 focus:ring-[#e3b5a1]/60 focus:border-[#192039] w-44 sm:w-52"
             />
           </div>
         </div>
@@ -292,64 +292,64 @@ export default function RetentionRadarView({
         <button
           type="button"
           onClick={() => setSectionFilter(sectionFilter === 'renewal' ? 'all' : 'renewal')}
-          className={`text-left p-5 rounded-2xl border transition-all shadow-sm ${
+          className={`text-left p-5 rounded-2xl border transition-all shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] ${
             sectionFilter === 'renewal'
-              ? 'bg-amber-50 border-amber-400 ring-2 ring-amber-200'
-              : 'bg-white border-slate-200 hover:border-amber-300'
+              ? 'bg-[#f6ede8] border-[#e3b5a1] ring-2 ring-[#e3b5a1]/40'
+              : 'bg-white border-stone-200/80 hover:border-[#e3b5a1]'
           }`}
         >
           <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold text-amber-700 bg-amber-100 px-2.5 py-1 rounded-full flex items-center gap-1">
+            <span className="text-xs font-bold text-[#8e5b46] bg-[#e3b5a1]/25 border border-[#e3b5a1]/45 px-2.5 py-1 rounded-full flex items-center gap-1">
               <Ticket size={13} /> 低堂數待續約
             </span>
-            <Sparkles size={18} className="text-amber-400" />
+            <Sparkles size={18} className="text-[#e3b5a1]" />
           </div>
-          <div className="text-3xl font-black text-[#192039]">
+          <div className="text-3xl font-black text-[#192039] tabular-nums">
             {lowBalanceList.length} <span className="text-sm font-bold text-slate-400">位</span>
           </div>
-          <p className="text-[11px] text-slate-500 mt-1">套票剩餘 ≤ 2 堂的黃金續約名單</p>
+          <p className="text-[11px] text-slate-500 mt-1 tabular-nums">套票剩餘 ≤ 2 堂的黃金續約名單</p>
         </button>
 
         <button
           type="button"
           onClick={() => setSectionFilter(sectionFilter === 'overdue' ? 'all' : 'overdue')}
-          className={`text-left p-5 rounded-2xl border transition-all shadow-sm ${
+          className={`text-left p-5 rounded-2xl border transition-all shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] ${
             sectionFilter === 'overdue'
-              ? 'bg-rose-50 border-rose-400 ring-2 ring-rose-200'
-              : 'bg-white border-slate-200 hover:border-rose-300'
+              ? 'bg-rose-50/80 border-rose-300 ring-2 ring-rose-200/60'
+              : 'bg-white border-stone-200/80 hover:border-rose-300'
           }`}
         >
           <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold text-rose-700 bg-rose-100 px-2.5 py-1 rounded-full flex items-center gap-1">
+            <span className="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-1 rounded-full flex items-center gap-1 tabular-nums">
               <Flame size={13} /> 密集調理期逾期 (≥14天)
             </span>
             <Clock size={18} className="text-rose-400" />
           </div>
-          <div className="text-3xl font-black text-rose-600">
+          <div className="text-3xl font-black text-rose-600 tabular-nums">
             {activeOverdueCount} <span className="text-sm font-bold text-slate-400">位</span>
           </div>
-          <p className="text-[11px] text-slate-500 mt-1">密集調理期超過 14 天未回訪且無未來預約</p>
+          <p className="text-[11px] text-slate-500 mt-1 tabular-nums">密集調理期超過 14 天未回訪且無未來預約</p>
         </button>
 
         <button
           type="button"
           onClick={() => setSectionFilter(sectionFilter === 'overdue' ? 'all' : 'overdue')}
-          className={`text-left p-5 rounded-2xl border transition-all shadow-sm ${
+          className={`text-left p-5 rounded-2xl border transition-all shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] ${
             sectionFilter === 'overdue'
-              ? 'bg-emerald-50 border-emerald-400 ring-2 ring-emerald-200'
-              : 'bg-white border-slate-200 hover:border-emerald-300'
+              ? 'bg-[#9aa486]/15 border-[#9aa486] ring-2 ring-[#9aa486]/35'
+              : 'bg-white border-stone-200/80 hover:border-[#9aa486]'
           }`}
         >
           <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-full flex items-center gap-1">
+            <span className="text-xs font-bold text-[#3f4a32] bg-[#9aa486]/20 border border-[#9aa486]/40 px-2.5 py-1 rounded-full flex items-center gap-1 tabular-nums">
               <Leaf size={13} /> 保養期逾期 (≥45天)
             </span>
-            <Clock size={18} className="text-emerald-400" />
+            <Clock size={18} className="text-[#9aa486]" />
           </div>
-          <div className="text-3xl font-black text-emerald-700">
+          <div className="text-3xl font-black text-[#3f4a32] tabular-nums">
             {maintenanceOverdueCount} <span className="text-sm font-bold text-slate-400">位</span>
           </div>
-          <p className="text-[11px] text-slate-500 mt-1">保養期超過 45 天未回訪且無未來預約</p>
+          <p className="text-[11px] text-slate-500 mt-1 tabular-nums">保養期超過 45 天未回訪且無未來預約</p>
         </button>
       </div>
 
@@ -364,10 +364,10 @@ export default function RetentionRadarView({
             key={tab.id}
             type="button"
             onClick={() => setSectionFilter(tab.id)}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all tabular-nums ${
               sectionFilter === tab.id
                 ? 'bg-[#192039] text-[#e3b5a1] shadow-sm'
-                : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                : 'bg-white text-slate-600 border border-stone-200/80 hover:bg-[#f6f5f0] hover:text-[#192039]'
             }`}
           >
             {tab.label}
@@ -377,14 +377,14 @@ export default function RetentionRadarView({
 
       {/* List A: 續約黃金名單 (Low Package Balance) */}
       {(sectionFilter === 'all' || sectionFilter === 'renewal') && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="px-5 py-4 bg-gradient-to-r from-amber-50 to-white border-b border-amber-100 flex items-center justify-between">
+        <div className="bg-white rounded-2xl border border-stone-200/80 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] overflow-hidden">
+          <div className="px-5 py-4 bg-gradient-to-r from-[#f6f5f0] via-[#faf9f6] to-white border-b border-stone-200/80 flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Ticket className="text-amber-500" size={20} />
+              <Ticket className="text-[#b87b62]" size={20} />
               <h4 className="font-black text-[#192039] text-base">
                 續約黃金名單（低堂數套票）
               </h4>
-              <span className="text-xs font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">
+              <span className="text-xs font-bold bg-[#192039] text-[#e3b5a1] px-2.5 py-0.5 rounded-full tabular-nums">
                 {filteredLowBalance.length} 位
               </span>
             </div>
@@ -394,36 +394,36 @@ export default function RetentionRadarView({
           </div>
 
           {filteredLowBalance.length === 0 ? (
-            <div className="p-8 text-center text-slate-400 text-sm font-bold">
+            <div className="p-8 text-center text-slate-400 text-sm font-bold bg-[#faf9f6]/60">
               目前沒有剩餘 ≤ 2 堂的套票客戶 🎉
             </div>
           ) : (
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-stone-200/70">
               {filteredLowBalance.map((item) => {
                 const copyId = `renew-${item.phone}`;
                 const isCopied = copiedKey === copyId;
                 return (
                   <div
                     key={item.phone}
-                    className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-slate-50/70 transition-colors"
+                    className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-[#faf9f6] transition-colors"
                   >
                     <div className="space-y-1.5">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-black text-base text-[#192039]">{item.name}</span>
-                        <span className="text-xs text-slate-500 font-mono bg-slate-100 px-2 py-0.5 rounded">
+                        <span className="text-xs text-slate-500 font-mono bg-[#f6f5f0] border border-stone-200/80 px-2 py-0.5 rounded-md tabular-nums">
                           {item.phone}
                         </span>
                         <span
-                          className={`text-xs font-black px-2.5 py-0.5 rounded-full border ${
+                          className={`text-xs font-black px-2.5 py-0.5 rounded-full border tabular-nums ${
                             item.remainingSessions <= 0
-                              ? 'bg-rose-100 text-rose-700 border-rose-200'
-                              : 'bg-amber-100 text-amber-800 border-amber-200'
+                              ? 'bg-rose-50 text-rose-700 border-rose-200'
+                              : 'bg-[#e3b5a1]/25 text-[#8e5b46] border-[#e3b5a1]/50'
                           }`}
                         >
                           剩 {item.remainingSessions} 堂 / 共 {item.totalSessions} 堂
                         </span>
                       </div>
-                      <div className="text-xs text-slate-500 flex items-center gap-3 flex-wrap">
+                      <div className="text-xs text-slate-500 flex items-center gap-3 flex-wrap tabular-nums">
                         <span>最近到店：{item.lastVisitDate || '尚無紀錄'}</span>
                         {item.lastAdvisorName && <span>上次顧問：{item.lastAdvisorName}</span>}
                       </div>
@@ -435,8 +435,8 @@ export default function RetentionRadarView({
                         onClick={() => handleCopyMessage(copyId, buildRenewalMessage(item))}
                         className={`text-xs px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 border transition-all ${
                           isCopied
-                            ? 'bg-emerald-500 text-white border-emerald-500'
-                            : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                            ? 'bg-[#9aa486] text-white border-[#9aa486]'
+                            : 'bg-[#f6f5f0] text-[#192039] border-stone-200/80 hover:border-[#e3b5a1] hover:bg-[#e3b5a1]/20'
                         }`}
                       >
                         {isCopied ? <Check size={14} /> : <Copy size={14} />}
@@ -446,7 +446,7 @@ export default function RetentionRadarView({
                       <button
                         type="button"
                         onClick={() => onOpenPos({ name: item.name, phone: item.phone })}
-                        className="text-xs bg-emerald-500 hover:bg-emerald-600 text-white px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 shadow-sm transition-all"
+                        className="text-xs bg-[#9aa486] hover:bg-[#849070] text-white px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 shadow-sm transition-all"
                       >
                         <DollarSign size={14} /> 快速儲值 (POS)
                       </button>
@@ -455,7 +455,7 @@ export default function RetentionRadarView({
                         href={buildMedicalUrl(item.phone)}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-xs bg-[#151b2b] hover:bg-[#202942] text-[#e2bba9] px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 shadow-sm transition-all"
+                        className="text-xs bg-[#192039] hover:bg-[#151b2b] text-[#e3b5a1] px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 shadow-sm transition-all"
                       >
                         <Activity size={14} /> 查看服務紀錄
                       </a>
@@ -470,61 +470,61 @@ export default function RetentionRadarView({
 
       {/* List B: 流失預警名單 (Overdue Follow-up) */}
       {(sectionFilter === 'all' || sectionFilter === 'overdue') && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="px-5 py-4 bg-gradient-to-r from-rose-50 to-white border-b border-rose-100 flex items-center justify-between">
+        <div className="bg-white rounded-2xl border border-stone-200/80 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] overflow-hidden">
+          <div className="px-5 py-4 bg-gradient-to-r from-[#f6f5f0] via-[#faf9f6] to-white border-b border-stone-200/80 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Clock className="text-rose-500" size={20} />
               <h4 className="font-black text-[#192039] text-base">
                 流失預警名單（逾期未回訪）
               </h4>
-              <span className="text-xs font-bold bg-rose-100 text-rose-700 px-2 py-0.5 rounded-full">
+              <span className="text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200 px-2.5 py-0.5 rounded-full tabular-nums">
                 {filteredOverdue.length} 位
               </span>
             </div>
-            <span className="text-[11px] text-slate-400 font-bold hidden sm:inline">
+            <span className="text-[11px] text-slate-400 font-bold hidden sm:inline tabular-nums">
               無未來預約・密集調理期 ≥14天 / 保養期 ≥45天
             </span>
           </div>
 
           {filteredOverdue.length === 0 ? (
-            <div className="p-8 text-center text-slate-400 text-sm font-bold">
+            <div className="p-8 text-center text-slate-400 text-sm font-bold bg-[#faf9f6]/60">
               太棒了！目前沒有逾期未回訪的客戶 🎉
             </div>
           ) : (
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-stone-200/70">
               {filteredOverdue.map((item) => {
                 const copyId = `overdue-${item.phone}`;
                 const isCopied = copiedKey === copyId;
                 return (
                   <div
                     key={item.phone}
-                    className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-slate-50/70 transition-colors"
+                    className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-[#faf9f6] transition-colors"
                   >
                     <div className="space-y-1.5">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-black text-base text-[#192039]">{item.name}</span>
-                        <span className="text-xs text-slate-500 font-mono bg-slate-100 px-2 py-0.5 rounded">
+                        <span className="text-xs text-slate-500 font-mono bg-[#f6f5f0] border border-stone-200/80 px-2 py-0.5 rounded-md tabular-nums">
                           {item.phone}
                         </span>
                         {item.phase === 'active' ? (
-                          <span className="text-xs font-black bg-rose-100 text-rose-700 border border-rose-200 px-2.5 py-0.5 rounded-full">
+                          <span className="text-xs font-black bg-rose-50 text-rose-700 border border-rose-200 px-2.5 py-0.5 rounded-full">
                             🔥 密集調理期
                           </span>
                         ) : (
-                          <span className="text-xs font-black bg-emerald-100 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                          <span className="text-xs font-black bg-[#9aa486]/20 text-[#3f4a32] border border-[#9aa486]/45 px-2.5 py-0.5 rounded-full">
                             🌿 保養期
                           </span>
                         )}
-                        <span className="text-xs font-black bg-slate-800 text-[#e3b5a1] px-2.5 py-0.5 rounded-full">
+                        <span className="text-xs font-black bg-[#192039] text-[#e3b5a1] px-2.5 py-0.5 rounded-full tabular-nums">
                           已 {item.daysSince} 天未回訪
                         </span>
                         {item.remainingSessions > 0 && (
-                          <span className="text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-full">
+                          <span className="text-[11px] font-bold bg-[#e3b5a1]/25 text-[#8e5b46] border border-[#e3b5a1]/50 px-2 py-0.5 rounded-full tabular-nums">
                             套票剩 {item.remainingSessions} 堂
                           </span>
                         )}
                       </div>
-                      <div className="text-xs text-slate-500 flex items-center gap-3 flex-wrap">
+                      <div className="text-xs text-slate-500 flex items-center gap-3 flex-wrap tabular-nums">
                         <span>上次到店：{item.lastVisitDate}</span>
                         {item.lastService && <span>項目：{item.lastService}</span>}
                         {item.lastAdvisorName && <span>顧問：{item.lastAdvisorName}</span>}
@@ -537,8 +537,8 @@ export default function RetentionRadarView({
                         onClick={() => handleCopyMessage(copyId, buildFollowupMessage(item))}
                         className={`text-xs px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 border transition-all ${
                           isCopied
-                            ? 'bg-emerald-500 text-white border-emerald-500'
-                            : 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
+                            ? 'bg-[#9aa486] text-white border-[#9aa486]'
+                            : 'bg-[#f6f5f0] text-[#192039] border-stone-200/80 hover:border-[#192039] hover:bg-[#192039] hover:text-[#e3b5a1]'
                         }`}
                       >
                         {isCopied ? <Check size={14} /> : <Copy size={14} />}
@@ -555,7 +555,7 @@ export default function RetentionRadarView({
                             advisorId: item.lastAdvisorId || currentUser?.id || ''
                           })
                         }
-                        className="text-xs bg-[#9aa486] hover:bg-[#868f74] text-white px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 shadow-sm transition-all"
+                        className="text-xs bg-[#9aa486] hover:bg-[#849070] text-white px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 shadow-sm transition-all"
                       >
                         <CalendarPlus size={14} /> 幫客預約
                       </button>
@@ -564,7 +564,7 @@ export default function RetentionRadarView({
                         href={buildMedicalUrl(item.phone)}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-xs bg-[#151b2b] hover:bg-[#202942] text-[#e2bba9] px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 shadow-sm transition-all"
+                        className="text-xs bg-[#192039] hover:bg-[#151b2b] text-[#e3b5a1] px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 shadow-sm transition-all"
                       >
                         <Activity size={14} /> 查看服務紀錄
                       </a>

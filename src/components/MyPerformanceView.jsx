@@ -112,23 +112,23 @@ export default function MyPerformanceView({
         subtext: myStats.paidAt
           ? `發薪時間：${String(myStats.paidAt).slice(0, 10)}`
           : '財務系統已標記發薪完成',
-        badgeClass: 'bg-emerald-100 text-emerald-700 border-emerald-200',
-        cardClass: 'bg-emerald-50 border-emerald-200',
+        badgeClass: 'bg-[#9aa486]/20 text-[#3f4a32] border-[#9aa486]/50',
+        cardClass: 'bg-[#9aa486]/10 border-[#9aa486]/40',
         icon: CheckCircle
       }
     : myStats.isLocked
       ? {
           label: '已鎖定核對',
           subtext: '本月薪資快照已鎖定，等待財務撥款',
-          badgeClass: 'bg-indigo-100 text-indigo-700 border-indigo-200',
-          cardClass: 'bg-indigo-50 border-indigo-200',
+          badgeClass: 'bg-[#192039] text-[#e3b5a1] border-[#192039]',
+          cardClass: 'bg-[#f6f5f0] border-[#192039]/20',
           icon: Lock
         }
       : {
           label: '本月計算中',
           subtext: '即時試算中，月底結算鎖定後為準',
-          badgeClass: 'bg-amber-100 text-amber-700 border-amber-200',
-          cardClass: 'bg-amber-50 border-amber-200',
+          badgeClass: 'bg-[#e3b5a1]/25 text-[#8e5b46] border-[#e3b5a1]/60',
+          cardClass: 'bg-[#faf9f6] border-[#e3b5a1]/50',
           icon: Clock
         };
 
@@ -137,9 +137,9 @@ export default function MyPerformanceView({
   return (
     <div className="space-y-6 animate-in fade-in p-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b pb-4">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-stone-200/80 pb-4">
         <div>
-          <h3 className="text-xl font-bold flex items-center gap-2 text-[#192039]">
+          <h3 className="text-xl font-bold flex items-center gap-2 text-[#192039] tracking-tight">
             <Award className="text-[#9aa486]" /> 我的業績分潤
           </h3>
           <p className="text-xs text-slate-500 mt-1">
@@ -159,8 +159,8 @@ export default function MyPerformanceView({
               onClick={onToggleLoadAllHistory}
               className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
                 loadAllHistory
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                  : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'
+                  ? 'bg-[#9aa486]/15 text-[#3f4a32] border-[#9aa486]/45 hover:bg-[#9aa486]/25'
+                  : 'bg-[#f6f5f0] text-[#192039] border-stone-200/80 hover:border-[#e3b5a1]'
               }`}
             >
               {loadAllHistory ? '已載入全部歷史・切回近 6 個月' : '近 6 個月・載入全部歷史'}
@@ -170,13 +170,13 @@ export default function MyPerformanceView({
       </div>
 
       {/* Month selector */}
-      <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between bg-white p-4 rounded-2xl shadow-sm border">
+      <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between bg-white p-4 rounded-2xl shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] border border-stone-200/80">
         <div className="flex items-center gap-3">
           <span className="text-xs font-bold text-slate-500">查詢月份</span>
           <select
             value={selectedMonth}
             onChange={(e) => setSelectedMonth(e.target.value)}
-            className="p-2 border rounded-lg font-bold text-sm text-[#192039] bg-slate-50"
+            className="p-2 border border-stone-200/80 rounded-xl font-bold text-sm text-[#192039] bg-[#faf9f6] outline-none focus:ring-2 focus:ring-[#e3b5a1]/60 tabular-nums"
           >
             {availableMonths.map((m) => (
               <option key={m} value={m}>
@@ -185,9 +185,9 @@ export default function MyPerformanceView({
             ))}
           </select>
         </div>
-        <div className="text-xs text-slate-500">
+        <div className="text-xs text-slate-500 tabular-nums">
           個人創造營收：<span className="font-extrabold text-[#192039]">${(myStats.revenue || 0).toLocaleString()}</span>
-          <span className="mx-2 text-slate-300">|</span>
+          <span className="mx-2 text-stone-300">|</span>
           累積工時：<span className="font-extrabold text-[#192039]">{myStats.hours || 0} hr</span>
         </div>
       </div>
@@ -195,100 +195,100 @@ export default function MyPerformanceView({
       {/* Primary KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* 1. 本月服務堂數 */}
-        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+        <div className="bg-white p-5 rounded-2xl shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] border border-stone-200/80">
           <div className="flex items-center justify-between mb-1">
             <p className="text-slate-500 text-xs font-bold">本月服務堂數</p>
-            <TrendingUp size={16} className="text-blue-500" />
+            <TrendingUp size={16} className="text-[#9aa486]" />
           </div>
-          <h2 className="text-3xl font-extrabold text-[#192039]">
+          <h2 className="text-3xl font-extrabold text-[#192039] tabular-nums">
             {sessionCount} <span className="text-sm font-bold text-slate-400">堂</span>
           </h2>
-          <p className="text-[11px] text-slate-500 mt-1.5">
+          <p className="text-[11px] text-slate-500 mt-1.5 tabular-nums">
             總服務時數 {myStats.hours || 0} hr
           </p>
         </div>
 
         {/* 2. 預估實領分潤（勞務＋獎金） */}
-        <div className="bg-gradient-to-br from-[#192039] to-[#232d4e] p-5 rounded-2xl shadow-sm border border-[#192039] text-white">
+        <div className="bg-gradient-to-br from-[#151b2b] via-[#192039] to-[#232d4e] p-5 rounded-2xl shadow-[0_6px_20px_-6px_rgba(21,27,43,0.35)] border border-[#192039] text-white">
           <div className="flex items-center justify-between mb-1">
             <p className="text-[#e3b5a1] text-xs font-bold">預估實領分潤（勞務＋獎金）</p>
             <DollarSign size={16} className="text-[#e3b5a1]" />
           </div>
-          <h2 className="text-3xl font-extrabold text-white">
+          <h2 className="text-3xl font-extrabold text-white tabular-nums">
             ${(myStats.totalSalary || 0).toLocaleString()}
           </h2>
-          <p className="text-[11px] text-slate-300 mt-1.5">
+          <p className="text-[11px] text-white/70 mt-1.5 tabular-nums">
             勞務 ${(myStats.laborPay || 0).toLocaleString()} ＋ 獎金 ${(myStats.bonus || 0).toLocaleString()}
           </p>
         </div>
 
         {/* 3. 加購抽成 */}
-        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+        <div className="bg-white p-5 rounded-2xl shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] border border-stone-200/80">
           <div className="flex items-center justify-between mb-1">
             <p className="text-slate-500 text-xs font-bold">加購抽成</p>
-            <Sparkles size={16} className="text-amber-500" />
+            <Sparkles size={16} className="text-[#b87b62]" />
           </div>
-          <h2 className="text-3xl font-extrabold text-amber-600">
+          <h2 className="text-3xl font-extrabold text-[#9b664f] tabular-nums">
             ${(myStats.addonCommission || 0).toLocaleString()}
           </h2>
-          <p className="text-[11px] text-slate-500 mt-1.5">
+          <p className="text-[11px] text-slate-500 mt-1.5 tabular-nums">
             加購商品業績 ${(myStats.addonRevenue || 0).toLocaleString()}（已計入勞務）
           </p>
         </div>
 
         {/* 4. 薪資結算狀態 */}
-        <div className={`p-5 rounded-2xl shadow-sm border ${snapshotStatus.cardClass}`}>
+        <div className={`p-5 rounded-2xl shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] border ${snapshotStatus.cardClass}`}>
           <div className="flex items-center justify-between mb-1">
             <p className="text-slate-600 text-xs font-bold">本月結算狀態</p>
-            <StatusIcon size={16} className="text-slate-600" />
+            <StatusIcon size={16} className="text-[#192039]" />
           </div>
           <h2 className="text-xl font-black text-[#192039] mt-1">{snapshotStatus.label}</h2>
-          <p className="text-[11px] text-slate-600 mt-2">{snapshotStatus.subtext}</p>
+          <p className="text-[11px] text-slate-600 mt-2 tabular-nums">{snapshotStatus.subtext}</p>
         </div>
       </div>
 
       {/* Progress Cards: Commission Tier & New Client Bonus */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* 目前抽成級距 + 40堂進度條 */}
-        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3">
+        <div className="bg-white p-5 rounded-2xl shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] border border-stone-200/80 space-y-3">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <h4 className="font-bold text-sm text-[#192039] flex items-center gap-2">
-              <Award size={17} className="text-amber-500" /> 目前抽成級距
+              <Award size={17} className="text-[#b87b62]" /> 目前抽成級距
             </h4>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 tabular-nums">
               <span
-                className={`px-2.5 py-1 rounded-lg text-xs font-black ${
+                className={`px-2.5 py-1 rounded-lg text-xs font-black border ${
                   isBoostUnlocked
-                    ? 'bg-amber-100 text-amber-700 border border-amber-200'
-                    : 'bg-slate-100 text-slate-700'
+                    ? 'bg-[#9aa486]/20 text-[#3f4a32] border-[#9aa486]/45'
+                    : 'bg-[#f6f5f0] text-[#192039] border-stone-200/80'
                 }`}
               >
                 一般客 {Math.round((myStats.regularRate || 0) * 100)}%
               </span>
-              <span className="px-2.5 py-1 rounded-lg text-xs font-black bg-indigo-50 text-indigo-700 border border-indigo-100">
+              <span className="px-2.5 py-1 rounded-lg text-xs font-black bg-[#192039] text-[#e3b5a1] border border-[#192039]">
                 指定客 {Math.round((myStats.designatedRate || 0) * 100)}%
               </span>
             </div>
           </div>
 
           <div className="space-y-1.5">
-            <div className="flex justify-between text-xs font-bold">
+            <div className="flex justify-between text-xs font-bold tabular-nums">
               <span className="text-slate-600">
                 40 堂抽成加成 (+5%) 進度
               </span>
-              <span className={isBoostUnlocked ? 'text-emerald-600' : 'text-amber-600'}>
+              <span className={isBoostUnlocked ? 'text-[#556045]' : 'text-[#9b664f]'}>
                 {sessionCount} / {SESSION_BOOST_TARGET} 堂 ({sessionProgressPct}%)
               </span>
             </div>
-            <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
+            <div className="w-full h-3 bg-[#f6f5f0] rounded-full overflow-hidden border border-stone-200/60">
               <div
                 className={`h-full rounded-full transition-all duration-500 ${
-                  isBoostUnlocked ? 'bg-emerald-500' : 'bg-amber-400'
+                  isBoostUnlocked ? 'bg-[#9aa486]' : 'bg-gradient-to-r from-[#e3b5a1] to-[#d69e87]'
                 }`}
                 style={{ width: `${sessionProgressPct}%` }}
               />
             </div>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 tabular-nums">
               {isBoostUnlocked
                 ? '🎉 已達成 40 堂門檻！一般客抽成 +5% 加成已生效（上限 60%）。'
                 : `再完成 ${sessionsRemaining} 堂服務，一般客抽成即可自動提升 +5%！`}
@@ -297,25 +297,25 @@ export default function MyPerformanceView({
         </div>
 
         {/* 新客獎金進度 (5 / 10 / 20) */}
-        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3">
+        <div className="bg-white p-5 rounded-2xl shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] border border-stone-200/80 space-y-3">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <h4 className="font-bold text-sm text-[#192039] flex items-center gap-2">
-              <UserCheck size={17} className="text-indigo-500" /> 新客獎金進度
+              <UserCheck size={17} className="text-[#192039]" /> 新客獎金進度
             </h4>
-            <span className="px-2.5 py-1 rounded-lg text-xs font-black bg-indigo-50 text-indigo-700 border border-indigo-100">
+            <span className="px-2.5 py-1 rounded-lg text-xs font-black bg-[#192039] text-[#e3b5a1] border border-[#192039] tabular-nums">
               目前新客 {newClientCount} 位・獎金 +${(myStats.bonus || 0).toLocaleString()}
             </span>
           </div>
 
           <div className="space-y-2">
-            <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
+            <div className="w-full h-3 bg-[#f6f5f0] rounded-full overflow-hidden border border-stone-200/60">
               <div
-                className="h-full rounded-full bg-indigo-500 transition-all duration-500"
+                className="h-full rounded-full bg-gradient-to-r from-[#192039] to-[#9aa486] transition-all duration-500"
                 style={{ width: `${newClientProgressPct}%` }}
               />
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 gap-2 tabular-nums">
               {NEW_CLIENT_MILESTONES.map((ms) => {
                 const reached = newClientCount >= ms.count;
                 return (
@@ -323,8 +323,8 @@ export default function MyPerformanceView({
                     key={ms.count}
                     className={`p-2 rounded-xl border text-center text-xs font-bold transition-colors ${
                       reached
-                        ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
-                        : 'bg-slate-50 border-slate-200 text-slate-400'
+                        ? 'bg-[#192039] border-[#192039] text-[#e3b5a1] shadow-sm'
+                        : 'bg-[#faf9f6] border-stone-200/80 text-slate-400'
                     }`}
                   >
                     <div>{reached ? '✅ ' : ''}{ms.count} 位新客</div>
@@ -334,7 +334,7 @@ export default function MyPerformanceView({
               })}
             </div>
 
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 tabular-nums">
               {nextMilestone
                 ? `距離下一階（${nextMilestone.count} 位新客・獎金 $${nextMilestone.bonus.toLocaleString()}）還差 ${nextMilestone.count - newClientCount} 位新客。`
                 : '🎉 已達成最高 20 位新客門檻，獲得滿額 $2,000 獎金！'}
@@ -344,10 +344,10 @@ export default function MyPerformanceView({
       </div>
 
       {/* Personal Revenue Records Verification Table */}
-      <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 overflow-x-auto">
+      <div className="bg-white p-6 rounded-2xl shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] border border-stone-200/80 overflow-x-auto">
         <div className="flex items-center justify-between flex-wrap gap-2 mb-4">
-          <h4 className="font-bold text-base text-[#192039] flex items-center gap-2">
-            <FileText size={18} className="text-emerald-600" /> 本月個人入帳明細核對（共 {myMonthlyRecords.length} 筆）
+          <h4 className="font-bold text-base text-[#192039] flex items-center gap-2 tabular-nums">
+            <FileText size={18} className="text-[#9aa486]" /> 本月個人入帳明細核對（共 {myMonthlyRecords.length} 筆）
           </h4>
           <span className="text-xs text-slate-400">
             僅列出歸屬您的收款與核銷紀錄，供核對業績使用
@@ -355,20 +355,20 @@ export default function MyPerformanceView({
         </div>
 
         {myMonthlyRecords.length === 0 ? (
-          <div className="text-center py-10 text-slate-400 border border-dashed rounded-xl border-slate-200 text-sm">
+          <div className="text-center py-10 text-slate-400 border border-dashed rounded-xl border-stone-200/80 bg-[#faf9f6] text-sm tabular-nums">
             {selectedMonth} 月份尚無歸屬您的入帳明細
           </div>
         ) : (
           <table className="w-full text-left text-sm min-w-[680px]">
             <thead>
-              <tr className="border-b text-slate-500 bg-slate-50 text-xs">
-                <th className="p-3 font-bold rounded-tl-lg">日期</th>
+              <tr className="border-b border-stone-200/80 text-[#192039] bg-[#f6f5f0] text-xs">
+                <th className="p-3 font-bold rounded-tl-xl">日期</th>
                 <th className="p-3 font-bold">客戶</th>
                 <th className="p-3 font-bold">消費項目</th>
                 <th className="p-3 font-bold text-center">屬性</th>
                 <th className="p-3 font-bold text-center">付款方式</th>
                 <th className="p-3 font-bold text-right">實收金額</th>
-                <th className="p-3 font-bold text-right rounded-tr-lg">加購抽成</th>
+                <th className="p-3 font-bold text-right rounded-tr-xl">加購抽成</th>
               </tr>
             </thead>
             <tbody>
@@ -391,27 +391,27 @@ export default function MyPerformanceView({
                   : 0;
 
                 return (
-                  <tr key={rec.id} className="border-b border-slate-100 hover:bg-slate-50/70 transition-colors">
-                    <td className="p-3 font-mono text-xs text-slate-600 whitespace-nowrap">{dateStr}</td>
-                    <td className="p-3 font-bold text-slate-800 whitespace-nowrap">
+                  <tr key={rec.id} className="border-b border-stone-200/60 hover:bg-[#faf9f6] transition-colors">
+                    <td className="p-3 font-mono text-xs text-slate-600 whitespace-nowrap tabular-nums">{dateStr}</td>
+                    <td className="p-3 font-bold text-[#192039] whitespace-nowrap">
                       {rec.customerName || '現場客'}
                     </td>
                     <td className="p-3 text-slate-600 text-xs max-w-[260px]">{itemsText}</td>
                     <td className="p-3 text-center whitespace-nowrap">
                       {rec.isPackageDeduction ? (
-                        <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600">
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#f6f5f0] text-slate-600 border border-stone-200/80">
                           套票核銷
                         </span>
                       ) : rec.isDeposit ? (
-                        <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#9aa486]/20 text-[#3f4a32] border border-[#9aa486]/45">
                           儲值套票
                         </span>
                       ) : rec.isDesignated ? (
-                        <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#192039] text-[#e3b5a1] border border-[#192039]">
                           指定客
                         </span>
                       ) : (
-                        <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#e3b5a1]/25 text-[#8e5b46] border border-[#e3b5a1]/50">
                           一般客
                         </span>
                       )}
@@ -419,10 +419,10 @@ export default function MyPerformanceView({
                     <td className="p-3 text-center text-xs text-slate-500 whitespace-nowrap">
                       {rec.isPackageDeduction ? '套票扣抵' : rec.paymentMethod || '-'}
                     </td>
-                    <td className="p-3 text-right font-bold text-[#192039] whitespace-nowrap">
+                    <td className="p-3 text-right font-bold text-[#192039] whitespace-nowrap tabular-nums">
                       ${amount.toLocaleString()}
                     </td>
-                    <td className="p-3 text-right font-bold text-amber-600 whitespace-nowrap">
+                    <td className="p-3 text-right font-bold text-[#9b664f] whitespace-nowrap tabular-nums">
                       {addonComm > 0 ? `+$${addonComm.toLocaleString()}` : '-'}
                     </td>
                   </tr>

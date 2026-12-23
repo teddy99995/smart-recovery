@@ -28,36 +28,39 @@ export default function RebookModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-60 flex justify-center items-center z-[240] p-4">
-      <div className="bg-[#1E293B] text-white p-6 rounded-2xl w-full max-w-md shadow-2xl relative max-h-[92vh] overflow-y-auto">
-        <button
-          type="button"
-          onClick={onClose}
-          className="absolute top-4 right-4 text-slate-400 hover:text-white"
-        >
-          ✕
-        </button>
-        <h2 className="text-xl font-bold mb-4 border-b border-gray-600 pb-4 flex items-center gap-2">
-          <CalendarPlus className="text-[#9aa486]" /> 內部代客預約
-        </h2>
+    <div className="fixed inset-0 bg-[#151b2b]/75 backdrop-blur-sm flex justify-center items-center z-[240] p-4">
+      <div className="bg-[#f6f5f0] text-[#192039] rounded-2xl w-full max-w-md shadow-2xl border border-stone-200/80 relative max-h-[92vh] flex flex-col overflow-hidden">
+        <div className="bg-[#192039] text-white px-6 py-4 flex items-center justify-between border-b border-[#e3b5a1]/20 shrink-0">
+          <h2 className="text-lg font-bold flex items-center gap-2 tracking-tight">
+            <CalendarPlus size={18} className="text-[#e3b5a1]" /> 內部代客預約
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-white/80 hover:text-[#e3b5a1] flex items-center justify-center transition-colors"
+            aria-label="關閉"
+          >
+            ✕
+          </button>
+        </div>
 
-        <div className="space-y-4">
+        <div className="p-6 overflow-y-auto custom-scrollbar space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-sm mb-1.5 text-slate-300">客人姓名 *</label>
+              <label className="block text-xs font-bold mb-1.5 text-[#192039]">客人姓名 *</label>
               <input
                 type="text"
-                className="w-full p-2.5 rounded-lg bg-gray-700 text-white outline-none focus:ring-2 focus:ring-[#9aa486] border border-gray-600"
+                className="w-full p-2.5 rounded-xl bg-white text-[#192039] text-sm font-semibold outline-none focus:ring-2 focus:ring-[#e3b5a1]/60 focus:border-[#192039] border border-stone-200/80 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.06)]"
                 value={rebookCustomer.name}
                 onChange={(e) => setRebookCustomer({ ...rebookCustomer, name: e.target.value })}
                 placeholder="例如: 王大明"
               />
             </div>
             <div>
-              <label className="block text-sm mb-1.5 text-slate-300">聯絡電話</label>
+              <label className="block text-xs font-bold mb-1.5 text-[#192039]">聯絡電話</label>
               <input
                 type="text"
-                className="w-full p-2.5 rounded-lg bg-gray-700 text-white outline-none focus:ring-2 focus:ring-[#9aa486] border border-gray-600"
+                className="w-full p-2.5 rounded-xl bg-white text-[#192039] text-sm font-semibold outline-none focus:ring-2 focus:ring-[#e3b5a1]/60 focus:border-[#192039] border border-stone-200/80 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.06)] tabular-nums"
                 value={rebookCustomer.phone}
                 onChange={(e) => setRebookCustomer({ ...rebookCustomer, phone: e.target.value })}
                 placeholder="09XX... 或 LINE"
@@ -66,9 +69,9 @@ export default function RebookModal({
           </div>
 
           <div>
-            <label className="block text-sm mb-1.5 text-slate-300">指定顧問 (已為您帶入)</label>
+            <label className="block text-xs font-bold mb-1.5 text-[#192039]">指定顧問 (已為您帶入)</label>
             <select
-              className="w-full p-2.5 rounded-lg bg-gray-700 text-white outline-none focus:ring-2 focus:ring-[#9aa486] border border-gray-600"
+              className="w-full p-2.5 rounded-xl bg-white text-[#192039] text-sm font-semibold outline-none focus:ring-2 focus:ring-[#e3b5a1]/60 focus:border-[#192039] border border-stone-200/80 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.06)]"
               value={rebookFormData.consultant}
               onChange={(e) => setRebookFormData({ ...rebookFormData, consultant: e.target.value, timeSlots: [] })}
             >
@@ -80,31 +83,31 @@ export default function RebookModal({
           </div>
 
           <div>
-            <label className="block text-sm mb-1.5 text-slate-300">選擇日期</label>
+            <label className="block text-xs font-bold mb-1.5 text-[#192039]">選擇日期</label>
             <input
               type="date"
               min={getLocalDateStr()}
-              className="w-full p-2.5 rounded-lg bg-gray-700 text-white outline-none focus:ring-2 focus:ring-[#9aa486] border border-gray-600"
+              className="w-full p-2.5 rounded-xl bg-white text-[#192039] text-sm font-semibold outline-none focus:ring-2 focus:ring-[#e3b5a1]/60 focus:border-[#192039] border border-stone-200/80 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.06)] tabular-nums"
               value={rebookFormData.date}
               onChange={(e) => setRebookFormData({ ...rebookFormData, date: e.target.value, timeSlots: [] })}
             />
           </div>
 
           <div>
-            <div className="flex justify-between items-center mb-1.5">
-              <label className="block text-sm text-slate-300">選擇時段 (可複選) *</label>
+            <div className="flex justify-between items-center mb-1.5 gap-2">
+              <label className="block text-xs font-bold text-[#192039]">選擇時段 (可複選) *</label>
               {selectedSlots.length > 0 && (
-                <span className="text-xs text-[#e3b5a1] font-bold">
+                <span className="text-[11px] bg-[#192039] text-[#e3b5a1] px-2 py-0.5 rounded-full font-bold tabular-nums">
                   已選 {selectedSlots.length} 節 ({selectedSlots.length * 0.5} hr): {formatTimeSlots(selectedSlots)}
                 </span>
               )}
             </div>
             {!rebookFormData.date || !rebookFormData.consultant ? (
-              <div className="text-[13px] text-gray-400 bg-gray-800 p-3 rounded-lg text-center border-dashed border border-gray-600">
+              <div className="text-[13px] text-slate-400 bg-white p-3.5 rounded-xl text-center border border-dashed border-stone-200/80">
                 請先確認上方「顧問」與「日期」
               </div>
             ) : rebookAvailableSlots.length === 0 ? (
-              <div className="text-[13px] text-rose-400 bg-rose-900/20 p-3 rounded-lg text-center border border-rose-900/50">
+              <div className="text-[13px] text-rose-600 bg-rose-50 p-3.5 rounded-xl text-center border border-rose-200 font-semibold">
                 該顧問此日無空檔或未排班
               </div>
             ) : (
@@ -116,10 +119,10 @@ export default function RebookModal({
                       key={slot}
                       type="button"
                       onClick={() => handleToggleSlot(slot)}
-                      className={`py-2 text-xs rounded-lg border font-bold transition-colors ${
+                      className={`py-2 text-xs rounded-xl border font-bold transition-all tabular-nums ${
                         active
-                          ? 'bg-[#9aa486] text-[#192039] border-[#9aa486] shadow-md'
-                          : 'bg-gray-700 text-slate-300 border-gray-600 hover:bg-gray-600'
+                          ? 'bg-[#192039] text-[#e3b5a1] border-[#192039] shadow-sm'
+                          : 'bg-white text-slate-600 border-stone-200/80 hover:border-[#e3b5a1] hover:bg-[#faf9f6]'
                       }`}
                     >
                       {slot}
@@ -131,9 +134,9 @@ export default function RebookModal({
           </div>
 
           <div>
-            <label className="block text-sm mb-1.5 text-slate-300">預約項目 (已為您帶入上次項目)</label>
+            <label className="block text-xs font-bold mb-1.5 text-[#192039]">預約項目 (已為您帶入上次項目)</label>
             <select
-              className="w-full p-2.5 rounded-lg bg-gray-700 text-white outline-none focus:ring-2 focus:ring-[#9aa486] border border-gray-600"
+              className="w-full p-2.5 rounded-xl bg-white text-[#192039] text-sm font-semibold outline-none focus:ring-2 focus:ring-[#e3b5a1]/60 focus:border-[#192039] border border-stone-200/80 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.06)]"
               value={rebookFormData.service}
               onChange={(e) => setRebookFormData({ ...rebookFormData, service: e.target.value })}
             >
@@ -143,24 +146,24 @@ export default function RebookModal({
               ))}
             </select>
           </div>
-        </div>
 
-        <div className="mt-8 flex justify-end space-x-3">
-          <button
-            type="button"
-            className="px-4 py-2.5 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors text-sm font-bold"
-            onClick={onClose}
-          >
-            取消
-          </button>
-          <button
-            type="button"
-            disabled={isRebooking}
-            className="px-6 py-2.5 bg-[#9aa486] hover:bg-[#868f74] disabled:opacity-60 rounded-lg text-[#192039] font-bold transition-colors shadow-lg"
-            onClick={onSubmit}
-          >
-            {isRebooking ? '送出中...' : '確認送出預約'}
-          </button>
+          <div className="pt-4 border-t border-stone-200/80 flex justify-end gap-3">
+            <button
+              type="button"
+              className="px-4 py-2.5 bg-white border border-stone-200/80 text-slate-600 rounded-xl hover:bg-stone-100 transition-colors text-sm font-bold"
+              onClick={onClose}
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              disabled={isRebooking}
+              className="px-6 py-2.5 bg-[#192039] hover:bg-[#151b2b] disabled:opacity-60 rounded-xl text-[#e3b5a1] font-bold text-sm transition-colors shadow-md border border-[#e3b5a1]/25"
+              onClick={onSubmit}
+            >
+              {isRebooking ? '送出中...' : '確認送出預約'}
+            </button>
+          </div>
         </div>
       </div>
     </div>
