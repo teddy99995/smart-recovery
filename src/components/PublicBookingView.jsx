@@ -106,7 +106,7 @@ export default function PublicBookingView({
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
-      <div className="flex bg-[#12182c] p-1.5 rounded-2xl max-w-sm mx-auto mb-8 border border-white/10">
+      <div className="flex bg-[#12182c] p-1.5 rounded-2xl max-w-md mx-auto mb-8 border border-white/10 gap-1">
         <button
           type="button"
           onClick={() => setAppMode('booking')}
@@ -125,6 +125,15 @@ export default function PublicBookingView({
         >
           我的預約查詢
         </button>
+        <a
+          href={`${SUITE_URLS.medical}/intake`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex-1 py-2 rounded-xl text-sm font-bold text-center text-white/50 hover:text-white/85 hover:bg-white/5 transition-all"
+          title="首次到店報到與服務同意書"
+        >
+          首次報到
+        </a>
       </div>
 
       {appMode === 'booking' && (

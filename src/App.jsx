@@ -1272,18 +1272,16 @@ export default function App() {
     );
     const hasNonDepositItem = cart.some((item) => (Number(item.sessions) || 0) === 0);
     const cleanPhone = normalizeContact(posCustomer.phone);
+    const matchedCust = cleanPhone ? customerByNormPhone[cleanPhone] : null;
+    const trimmedInputName = (posCustomer.name || '').trim();
+    const resolvedName = trimmedInputName || (matchedCust?.name || '').trim();
 
-    if (totalAddedSessions > 0 && !cleanPhone) {
-      return alert('⚠️ 購物車內包含儲值套票，請先填寫「客戶手機號碼 / ID」，系統才能自動增加堂數喔！');
+    if (!cleanPhone || !resolvedName) {
+      return alert('⚠️ 請先選擇今日預約個案，或填寫完整的「客戶手機號碼」與「客戶姓名」後才能結帳喔！');
     }
 
     const advisorName = teamMembers.find((m) => m.id === calcAdvisor)?.name || '未知';
-    const matchedCust = cleanPhone ? customerByNormPhone[cleanPhone] : null;
-    const trimmedInputName = (posCustomer.name || '').trim();
-    const finalCustName =
-      trimmedInputName ||
-      (matchedCust?.name || '').trim() ||
-      (cleanPhone ? cleanPhone : '一般現場客');
+    const finalCustName = resolvedName;
     const todayStr = getLocalDateStr();
     const nowDate = new Date();
     const nowIso = nowDate.toISOString();

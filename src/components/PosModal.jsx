@@ -38,7 +38,9 @@ export default function PosModal({
 
   if (!isOpen) return null;
 
-  const hasDepositItem = cart.some((item) => (Number(item.sessions) || 0) > 0);
+  const isCustomerReady = Boolean(
+    normalizeContact(posCustomer.phone) && (posCustomer.name || '').trim()
+  );
   const linkedTodayAppt = posApptId
     ? todayAppointments.find((a) => a.id === posApptId)
     : null;
@@ -74,7 +76,7 @@ export default function PosModal({
             <div className="bg-indigo-50/70 p-3.5 rounded-xl border border-indigo-200 space-y-2.5">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <label className="block text-xs font-bold text-indigo-800">
-                  👤 關聯今日個案 / 綁定客戶（對帳＆執行紀錄）
+                  👤 關聯今日個案 / 綁定客戶 <span className="text-rose-600">*必填</span>
                 </label>
                 {linkedTodayAppt && (
                   <span className="inline-flex items-center gap-1.5 bg-indigo-600 text-white text-[11px] font-bold px-2 py-0.5 rounded-full">
@@ -110,7 +112,8 @@ export default function PosModal({
               <div className="grid grid-cols-2 gap-2">
                 <input
                   type="text"
-                  placeholder="手機號碼 / 客戶ID"
+                  required
+                  placeholder="手機號碼 / 客戶ID *"
                   value={posCustomer.phone}
                   onChange={(e) => {
                     const raw = e.target.value;
@@ -125,20 +128,25 @@ export default function PosModal({
                       name: found ? found.name || prev.name : prev.name
                     }));
                   }}
-                  className="min-w-0 p-2 bg-white border border-indigo-200 rounded-lg text-sm font-bold outline-none focus:ring-2 focus:ring-indigo-300"
+                  className={`min-w-0 p-2 bg-white border rounded-lg text-sm font-bold outline-none focus:ring-2 focus:ring-indigo-300 ${
+                    !normalizeContact(posCustomer.phone) ? 'border-rose-300' : 'border-indigo-200'
+                  }`}
                 />
                 <input
                   type="text"
-                  placeholder="客戶姓名"
+                  required
+                  placeholder="客戶姓名 *"
                   value={posCustomer.name}
                   onChange={(e) => setPosCustomer((prev) => ({ ...prev, name: e.target.value }))}
-                  className="min-w-0 p-2 bg-white border border-indigo-200 rounded-lg text-sm font-bold outline-none focus:ring-2 focus:ring-indigo-300"
+                  className={`min-w-0 p-2 bg-white border rounded-lg text-sm font-bold outline-none focus:ring-2 focus:ring-indigo-300 ${
+                    !(posCustomer.name || '').trim() ? 'border-rose-300' : 'border-indigo-200'
+                  }`}
                 />
               </div>
 
-              {hasDepositItem && !normalizeContact(posCustomer.phone) && (
+              {(!normalizeContact(posCustomer.phone) || !(posCustomer.name || '').trim()) && (
                 <p className="text-xs font-bold text-rose-600">
-                  ⚠️ 購物車包含儲值套票，請務必填寫手機號碼 / 客戶ID 才能自動增加堂數
+                  ⚠️ 請先選擇今日預約個案，或填寫完整的「手機號碼」與「客戶姓名」後才能結帳
                 </p>
               )}
             </div>
@@ -464,16 +472,25 @@ export default function PosModal({
                 <span className="text-slate-600 font-bold text-xl">最終應收：</span>
                 <span className="text-5xl font-bold text-rose-600">${calcFinalAmount.toLocaleString()}</span>
               </div>
+              {!isCustomerReady && (
+                <p className="text-xs font-bold text-rose-600 text-center mb-3">
+                  請先關聯今日個案或填寫客戶手機與姓名後才能結帳
+                </p>
+              )}
               <button
                 type="button"
-                disabled={isSubmittingPos}
+                disabled={isSubmittingPos || !isCustomerReady}
                 onClick={() => {
                   setCashReceived('');
                   handleConfirmPayment();
                 }}
-                className="w-full bg-[#9aa486] hover:bg-[#868f74] disabled:opacity-60 text-white text-3xl font-bold py-6 rounded-2xl shadow-lg transition-all active:scale-95 flex justify-center items-center gap-3"
+                className="w-full bg-[#9aa486] hover:bg-[#868f74] disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-3xl font-bold py-6 rounded-2xl shadow-lg transition-all active:scale-95 flex justify-center items-center gap-3"
               >
-                {isSubmittingPos ? '結帳處理中...' : '💵 確認收款'}
+                {isSubmittingPos
+                  ? '結帳處理中...'
+                  : !isCustomerReady
+                  ? '請先填寫客戶資料'
+                  : '💵 確認收款'}
               </button>
             </div>
           </div>
