@@ -25,8 +25,8 @@ export default function SuiteNav({
 
   if (variant === 'sidebar') {
     return (
-      <div className="space-y-2 pt-3 mt-3 border-t border-white/10">
-        <div className="text-[11px] font-bold tracking-wider text-white/40 px-2 uppercase">
+      <div className="space-y-2 pt-4 mt-4 border-t border-white/10">
+        <div className="text-[11px] font-bold tracking-[0.14em] text-white/40 px-2 uppercase">
           三系統快速切換
         </div>
         {currentApp !== 'recovery' && (
@@ -34,27 +34,27 @@ export default function SuiteNav({
             href={recoveryUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="w-full text-left px-4 py-3 rounded-xl text-[14px] font-bold flex items-center gap-3 transition-colors bg-white/5 text-white hover:bg-white/10 border border-white/10"
+            className="w-full text-left px-4 py-2.5 rounded-xl text-[13px] font-bold flex items-center gap-3 transition-all duration-200 bg-white/[0.06] text-white/90 hover:bg-white/[0.12] border border-white/10 shadow-sm"
           >
-            <Calendar size={18} /> 預約戰情室
+            <Calendar size={17} className="shrink-0" /> 預約戰情室
           </a>
         )}
         <a
           href={medicalUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="w-full text-left px-4 py-3 rounded-xl text-[14px] font-bold flex items-center gap-3 transition-colors bg-[#151b2b] text-[#e2bba9] hover:bg-[#202942] border border-[#e2bba9]/30 shadow-sm"
+          className="w-full text-left px-4 py-2.5 rounded-xl text-[13px] font-bold flex items-center gap-3 transition-all duration-200 bg-white/[0.06] text-[#e3b5a1] hover:bg-white/[0.12] border border-[#e3b5a1]/25 shadow-sm"
         >
-          <Activity size={18} /> 開啟專屬評估戰情室
+          <Activity size={17} className="shrink-0" /> 開啟專屬評估戰情室
         </a>
         {isBossOrAdmin && (
           <a
             href={ledgerUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="w-full text-left px-4 py-3 rounded-xl text-[14px] font-bold flex items-center gap-3 transition-colors bg-[#e3b5a1]/15 text-[#e3b5a1] hover:bg-[#e3b5a1]/25 border border-[#e3b5a1]/30"
+            className="w-full text-left px-4 py-2.5 rounded-xl text-[13px] font-bold flex items-center gap-3 transition-all duration-200 bg-[#e3b5a1]/15 text-[#e3b5a1] hover:bg-[#e3b5a1]/25 border border-[#e3b5a1]/30 shadow-sm"
           >
-            <DollarSign size={18} /> 財務大腦 (Boss Ledger)
+            <DollarSign size={17} className="shrink-0" /> 財務大腦 (Boss Ledger)
           </a>
         )}
       </div>
@@ -68,9 +68,9 @@ export default function SuiteNav({
           href={recoveryUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="bg-[#12182c] text-white hover:bg-[#202942] border border-white/20 font-bold py-2 sm:py-2.5 px-3 sm:px-4 rounded-full shadow-md flex items-center gap-1.5 sm:gap-2 transition-all active:scale-95 text-xs sm:text-sm whitespace-nowrap"
+          className="bg-[#151b2b]/90 backdrop-blur-md text-white/90 hover:bg-[#202942] border border-white/15 font-bold py-2 sm:py-2.5 px-3.5 sm:px-4 rounded-full shadow-[0_4px_16px_-4px_rgba(0,0,0,0.35)] flex items-center gap-1.5 sm:gap-2 transition-all duration-200 active:scale-[0.98] text-xs sm:text-sm whitespace-nowrap"
         >
-          <Calendar size={16} className="sm:w-[18px] sm:h-[18px] shrink-0" />
+          <Calendar size={15} className="sm:w-[17px] sm:h-[17px] shrink-0" />
           預約戰情室
         </a>
       )}
@@ -79,9 +79,9 @@ export default function SuiteNav({
         href={medicalUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className="bg-[#151b2b] text-[#e2bba9] hover:bg-[#202942] border border-[#e2bba9]/30 font-bold py-2 sm:py-2.5 px-3 sm:px-4 rounded-full shadow-md flex items-center gap-1.5 sm:gap-2 transition-all active:scale-95 text-xs sm:text-sm whitespace-nowrap"
+        className="bg-[#151b2b]/90 backdrop-blur-md text-[#e3b5a1] hover:bg-[#202942] border border-[#e3b5a1]/30 font-bold py-2 sm:py-2.5 px-3.5 sm:px-4 rounded-full shadow-[0_4px_16px_-4px_rgba(0,0,0,0.35)] flex items-center gap-1.5 sm:gap-2 transition-all duration-200 active:scale-[0.98] text-xs sm:text-sm whitespace-nowrap"
       >
-        <Activity size={16} className="sm:w-[18px] sm:h-[18px] shrink-0" />
+        <Activity size={15} className="sm:w-[17px] sm:h-[17px] shrink-0" />
         開啟專屬評估戰情室
       </a>
 
@@ -90,9 +90,9 @@ export default function SuiteNav({
           href={ledgerUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="bg-amber-400 hover:bg-amber-300 text-[#192039] font-black py-2 sm:py-2.5 px-3 sm:px-4 rounded-full shadow-md flex items-center gap-1.5 sm:gap-2 transition-all active:scale-95 text-xs sm:text-sm whitespace-nowrap"
+          className="bg-[#e3b5a1] hover:bg-[#d9a690] text-[#192039] border border-[#e3b5a1]/40 font-extrabold py-2 sm:py-2.5 px-3.5 sm:px-4 rounded-full shadow-[0_4px_16px_-4px_rgba(0,0,0,0.35)] flex items-center gap-1.5 sm:gap-2 transition-all duration-200 active:scale-[0.98] text-xs sm:text-sm whitespace-nowrap"
         >
-          <DollarSign size={16} className="sm:w-[18px] sm:h-[18px] shrink-0" />
+          <DollarSign size={15} className="sm:w-[17px] sm:h-[17px] shrink-0" />
           財務大腦
         </a>
       )}

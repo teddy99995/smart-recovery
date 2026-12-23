@@ -2636,7 +2636,7 @@ export default function App() {
   // Render
   // ==============================================
   return (
-    <div className="min-h-screen bg-[#192039] px-3 sm:px-4 md:px-8 pt-16 sm:pt-20 pb-[max(2rem,env(safe-area-inset-bottom))] font-sans text-slate-800 selection:bg-[#e3b5a1] selection:text-[#192039] flex flex-col relative">
+    <div className="min-h-screen bg-gradient-to-b from-[#192039] via-[#151c33] to-[#12182b] px-3 sm:px-4 md:px-8 pt-16 sm:pt-20 pb-[max(2rem,env(safe-area-inset-bottom))] font-sans text-slate-800 selection:bg-[#e3b5a1] selection:text-[#192039] flex flex-col relative">
       {/* 手機字體放大防護罩 */}
       <style
         dangerouslySetInnerHTML={{
@@ -2668,10 +2668,10 @@ export default function App() {
           <button
             type="button"
             onClick={() => (!currentUser ? setShowLoginModal(true) : handleLogout())}
-            className="p-2.5 bg-[#12182c]/80 backdrop-blur-md rounded-full text-white/50 hover:text-[#e3b5a1] border border-white/10 transition-all shadow-md shrink-0"
+            className="p-2.5 bg-[#151b2b]/90 backdrop-blur-md rounded-full text-white/60 hover:text-[#e3b5a1] hover:bg-[#202942] border border-white/15 transition-all duration-200 shadow-[0_4px_16px_-4px_rgba(0,0,0,0.35)] shrink-0"
             title={currentUser ? '登出' : '管理員入口'}
           >
-            <Settings size={20} />
+            <Settings size={19} />
           </button>
 
           {currentUser && (
@@ -2679,7 +2679,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowPOS(true)}
-                className="bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-2 sm:py-2.5 px-3 sm:px-4 rounded-full shadow-md flex items-center gap-1.5 sm:gap-2 transition-all active:scale-95 text-xs sm:text-sm whitespace-nowrap"
+                className="bg-emerald-600/95 hover:bg-emerald-500 text-white border border-emerald-400/30 font-bold py-2 sm:py-2.5 px-3.5 sm:px-4 rounded-full shadow-[0_4px_16px_-4px_rgba(0,0,0,0.35)] backdrop-blur-md flex items-center gap-1.5 sm:gap-2 transition-all duration-200 active:scale-[0.98] text-xs sm:text-sm whitespace-nowrap"
               >
                 💰 收銀機
               </button>
@@ -2728,23 +2728,23 @@ export default function App() {
 
       {/* 登入彈窗 */}
       {showLoginModal && (
-        <div className="fixed inset-0 bg-[#192039]/80 backdrop-blur-md flex items-center justify-center z-[100] p-4">
-          <div className="bg-white rounded-3xl p-8 w-full max-w-sm shadow-2xl relative">
+        <div className="fixed inset-0 bg-[#12182b]/80 backdrop-blur-md flex items-center justify-center z-[100] p-4">
+          <div className="bg-white rounded-3xl p-8 w-full max-w-sm border border-stone-200/80 shadow-[0_24px_48px_-12px_rgba(0,0,0,0.4)] relative animate-fade-up">
             <button
               type="button"
               onClick={() => setShowLoginModal(false)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600"
+              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 transition-colors"
             >
               ✕
             </button>
-            <h2 className="text-xl font-bold text-center text-[#192039] mb-6">管理員入口</h2>
+            <h2 className="text-xl font-bold text-center text-[#192039] mb-6 tracking-tight">管理員入口</h2>
             <form onSubmit={handleLogin} className="space-y-4">
               <div className="flex justify-between items-center mb-1">
                 <label className="text-sm font-bold text-slate-600">選擇帳號</label>
                 <button
                   type="button"
                   onClick={() => setIsManualLogin(!isManualLogin)}
-                  className="text-xs text-indigo-500 hover:underline font-bold"
+                  className="text-xs text-[#192039] hover:text-[#9aa486] hover:underline font-bold transition-colors"
                 >
                   {isManualLogin ? '切換為下拉選單' : '手動輸入帳號'}
                 </button>
@@ -2755,7 +2755,7 @@ export default function App() {
                   type="text"
                   value={loginForm.account}
                   onChange={(e) => setLoginForm({ ...loginForm, account: e.target.value })}
-                  className="w-full px-4 py-3 bg-slate-50 border rounded-xl outline-none font-bold text-slate-700 focus:ring-2 focus:ring-[#9aa486]"
+                  className="w-full px-4 py-3 bg-[#f6f5f0] border border-stone-200/80 rounded-xl outline-none font-bold text-slate-700 focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] transition-all"
                   required
                   placeholder="輸入帳號 ID (如: ted)"
                 />
@@ -2763,7 +2763,7 @@ export default function App() {
                 <select
                   value={loginForm.account}
                   onChange={(e) => setLoginForm({ ...loginForm, account: e.target.value })}
-                  className="w-full px-4 py-3 bg-slate-50 border rounded-xl outline-none font-bold"
+                  className="w-full px-4 py-3 bg-[#f6f5f0] border border-stone-200/80 rounded-xl outline-none font-bold focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] transition-all"
                 >
                   {displayTeam.map((m) => (
                     <option key={m.id} value={m.id}>{m.name}</option>
@@ -2775,13 +2775,13 @@ export default function App() {
                 type="password"
                 value={loginForm.password}
                 onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })}
-                className="w-full px-4 py-3 bg-slate-50 border rounded-xl outline-none"
+                className="w-full px-4 py-3 bg-[#f6f5f0] border border-stone-200/80 rounded-xl outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] transition-all"
                 required
                 placeholder="輸入密碼"
               />
               <button
                 type="submit"
-                className="w-full bg-[#192039] text-[#e3b5a1] font-bold py-3.5 rounded-xl shadow-md mt-4"
+                className="w-full bg-gradient-to-b from-[#192039] to-[#12182b] hover:from-[#232d48] hover:to-[#192039] text-[#e3b5a1] font-bold py-3.5 rounded-xl shadow-md mt-4 transition-all duration-200"
               >
                 登入系統
               </button>
@@ -2795,16 +2795,16 @@ export default function App() {
 
       {/* 修改個人密碼彈窗 */}
       {showPwdModal && currentUser && (
-        <div className="fixed inset-0 bg-[#192039]/80 backdrop-blur-md flex items-center justify-center z-[120] p-4">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl relative">
+        <div className="fixed inset-0 bg-[#12182b]/80 backdrop-blur-md flex items-center justify-center z-[120] p-4">
+          <div className="bg-white rounded-2xl p-6 w-full max-w-sm border border-stone-200/80 shadow-[0_24px_48px_-12px_rgba(0,0,0,0.4)] relative animate-fade-up">
             <button
               type="button"
               onClick={() => setShowPwdModal(false)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600"
+              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 transition-colors"
             >
               ✕
             </button>
-            <h3 className="font-bold text-lg mb-4 flex items-center gap-2 text-slate-800">
+            <h3 className="font-bold text-lg mb-4 flex items-center gap-2 text-[#192039]">
               <Key className="text-[#9aa486]" /> 更改我的密碼
             </h3>
             <p className="text-xs text-slate-500 mb-4">輸入您的新密碼，這將會立即生效並同步至系統。</p>
@@ -2813,12 +2813,12 @@ export default function App() {
               value={userNewPwd}
               onChange={(e) => setUserNewPwd(e.target.value)}
               placeholder="請輸入新密碼..."
-              className="w-full p-3 border border-slate-200 rounded-xl mb-4 outline-none focus:ring-2 focus:ring-[#9aa486]"
+              className="w-full p-3 bg-[#f6f5f0] border border-stone-200/80 rounded-xl mb-4 outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] transition-all"
             />
             <button
               type="button"
               onClick={() => handleUpdatePassword(currentUser.id, userNewPwd)}
-              className="w-full bg-[#192039] text-[#e3b5a1] font-bold py-3 rounded-xl shadow-md hover:bg-slate-800 transition-colors"
+              className="w-full bg-gradient-to-b from-[#192039] to-[#12182b] hover:from-[#232d48] hover:to-[#192039] text-[#e3b5a1] font-bold py-3 rounded-xl shadow-md transition-all duration-200"
             >
               確認修改
             </button>
@@ -2892,20 +2892,20 @@ export default function App() {
             handleSearchAppt={handleSearchAppt}
           />
         ) : (
-          <div className="bg-white/95 rounded-3xl shadow-xl flex flex-col lg:flex-row min-h-[750px] overflow-hidden">
+          <div className="bg-[#f6f5f0] rounded-3xl shadow-[0_20px_50px_-15px_rgba(0,0,0,0.45)] border border-white/10 flex flex-col lg:flex-row min-h-[750px] overflow-hidden">
             {/* 左側 Sidebar（< lg 轉為上方緊湊帳號列 + 可橫向滑動膠囊分頁，讓 iPad 直立與手機獲得完整寬度） */}
-            <div className="w-full lg:w-64 bg-[#192039] p-4 sm:p-5 lg:p-6 flex flex-col shrink-0 z-10">
+            <div className="w-full lg:w-64 bg-gradient-to-b from-[#192039] to-[#12182b] border-b lg:border-b-0 lg:border-r border-white/10 p-4 sm:p-5 lg:p-6 flex flex-col shrink-0 z-10">
               <div className="flex items-center justify-between gap-3 mb-4 lg:mb-8 border-b border-white/10 pb-4 lg:pb-6">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="bg-[#e3b5a1] p-2 rounded-full shrink-0">
+                  <div className="bg-[#e3b5a1] p-2 rounded-full shrink-0 shadow-sm">
                     <User size={20} className="text-[#192039]" />
                   </div>
                   <div className="min-w-0">
-                    <h2 className="text-white font-bold flex items-center gap-2 truncate">{currentUser.name}</h2>
+                    <h2 className="text-white font-bold flex items-center gap-2 truncate tracking-tight">{currentUser.name}</h2>
                     <button
                       type="button"
                       onClick={() => setShowPwdModal(true)}
-                      className="mt-1 text-[11px] bg-white/10 hover:bg-white/20 px-2 py-1 rounded-md text-white/70 transition-colors flex items-center gap-1 font-normal border border-white/10"
+                      className="mt-1 text-[11px] bg-white/[0.08] hover:bg-white/[0.16] px-2.5 py-1 rounded-md text-white/75 transition-colors flex items-center gap-1 font-normal border border-white/10"
                     >
                       <Key size={10} /> 修改密碼
                     </button>
@@ -2917,7 +2917,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={exportToGoogleSheets}
-                    className="bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500 hover:text-white font-bold px-3 py-2 rounded-xl text-xs flex items-center gap-1.5 transition-all border border-emerald-500/30"
+                    className="bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500 hover:text-white font-bold px-3 py-2 rounded-xl text-xs flex items-center gap-1.5 transition-all border border-emerald-500/30"
                     title="匯出至 Google Sheets"
                   >
                     <Download size={14} /> <span className="hidden sm:inline">匯出</span>
@@ -2925,7 +2925,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleLogout}
-                    className="text-slate-300 hover:text-white bg-white/5 hover:bg-white/10 px-3 py-2 rounded-xl text-xs flex items-center gap-1.5 transition-colors border border-white/10"
+                    className="text-slate-300 hover:text-white bg-white/[0.06] hover:bg-white/[0.12] px-3 py-2 rounded-xl text-xs flex items-center gap-1.5 transition-colors border border-white/10"
                     title="登出系統"
                   >
                     <LogOut size={14} /> <span className="hidden sm:inline">登出</span>
@@ -2933,12 +2933,14 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="flex flex-row lg:flex-col gap-2 overflow-x-auto lg:overflow-visible pb-1 lg:pb-0 lg:space-y-2 lg:flex-1 no-scrollbar">
+              <div className="flex flex-row lg:flex-col gap-2 overflow-x-auto lg:overflow-visible pb-1 lg:pb-0 lg:space-y-1.5 lg:flex-1 no-scrollbar">
                 <button
                   type="button"
                   onClick={() => setAdminTab('appointments')}
-                  className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center gap-2 lg:gap-3 transition-colors ${
-                    adminTab === 'appointments' ? 'bg-[#e3b5a1] text-[#192039]' : 'text-slate-300 hover:bg-white/5 bg-white/5 lg:bg-transparent'
+                  className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center gap-2 lg:gap-3 transition-all duration-200 ${
+                    adminTab === 'appointments'
+                      ? 'bg-[#e3b5a1] text-[#192039] shadow-sm'
+                      : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
                   }`}
                 >
                   <Clipboard size={17} className="shrink-0" /> 預約戰情室
@@ -2946,8 +2948,10 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setAdminTab('calendar')}
-                  className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center gap-2 lg:gap-3 transition-colors ${
-                    adminTab === 'calendar' ? 'bg-[#e3b5a1] text-[#192039]' : 'text-slate-300 hover:bg-white/5 bg-white/5 lg:bg-transparent'
+                  className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center gap-2 lg:gap-3 transition-all duration-200 ${
+                    adminTab === 'calendar'
+                      ? 'bg-[#e3b5a1] text-[#192039] shadow-sm'
+                      : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
                   }`}
                 >
                   <Calendar size={17} className="shrink-0" /> 日曆檢視模式
@@ -2955,8 +2959,10 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setAdminTab('schedule')}
-                  className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center gap-2 lg:gap-3 transition-colors ${
-                    adminTab === 'schedule' ? 'bg-[#e3b5a1] text-[#192039]' : 'text-slate-300 hover:bg-white/5 bg-white/5 lg:bg-transparent'
+                  className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center gap-2 lg:gap-3 transition-all duration-200 ${
+                    adminTab === 'schedule'
+                      ? 'bg-[#e3b5a1] text-[#192039] shadow-sm'
+                      : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
                   }`}
                 >
                   <Clock size={17} className="shrink-0" /> 排班系統
@@ -2964,8 +2970,10 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setAdminTab('crm')}
-                  className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center gap-2 lg:gap-3 transition-colors ${
-                    adminTab === 'crm' ? 'bg-[#e3b5a1] text-[#192039]' : 'text-slate-300 hover:bg-white/5 bg-white/5 lg:bg-transparent'
+                  className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center gap-2 lg:gap-3 transition-all duration-200 ${
+                    adminTab === 'crm'
+                      ? 'bg-[#e3b5a1] text-[#192039] shadow-sm'
+                      : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
                   }`}
                 >
                   <Radar size={17} className="shrink-0" /> 留存雷達
@@ -2973,8 +2981,10 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setAdminTab('my-performance')}
-                  className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center gap-2 lg:gap-3 transition-colors ${
-                    adminTab === 'my-performance' ? 'bg-[#e3b5a1] text-[#192039]' : 'text-slate-300 hover:bg-white/5 bg-white/5 lg:bg-transparent'
+                  className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center gap-2 lg:gap-3 transition-all duration-200 ${
+                    adminTab === 'my-performance'
+                      ? 'bg-[#e3b5a1] text-[#192039] shadow-sm'
+                      : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
                   }`}
                 >
                   <Award size={17} className="shrink-0" /> 我的業績分潤
@@ -2985,8 +2995,10 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setAdminTab('analytics')}
-                      className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center gap-2 lg:gap-3 transition-colors ${
-                        adminTab === 'analytics' ? 'bg-[#e3b5a1] text-[#192039]' : 'text-slate-300 hover:bg-white/5 bg-white/5 lg:bg-transparent'
+                      className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center gap-2 lg:gap-3 transition-all duration-200 ${
+                        adminTab === 'analytics'
+                          ? 'bg-[#e3b5a1] text-[#192039] shadow-sm'
+                          : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
                       }`}
                     >
                       <BarChart size={17} className="shrink-0" /> 營業營收
@@ -2994,8 +3006,10 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setAdminTab('team')}
-                      className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center gap-2 lg:gap-3 transition-colors ${
-                        adminTab === 'team' ? 'bg-[#e3b5a1] text-[#192039]' : 'text-slate-300 hover:bg-white/5 bg-white/5 lg:bg-transparent'
+                      className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center gap-2 lg:gap-3 transition-all duration-200 ${
+                        adminTab === 'team'
+                          ? 'bg-[#e3b5a1] text-[#192039] shadow-sm'
+                          : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
                       }`}
                     >
                       <UserPlus size={17} className="shrink-0" /> 團隊管理
@@ -3003,8 +3017,10 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setAdminTab('prices')}
-                      className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center gap-2 lg:gap-3 transition-colors ${
-                        adminTab === 'prices' ? 'bg-[#e3b5a1] text-[#192039]' : 'text-slate-300 hover:bg-white/5 bg-white/5 lg:bg-transparent'
+                      className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center gap-2 lg:gap-3 transition-all duration-200 ${
+                        adminTab === 'prices'
+                          ? 'bg-[#e3b5a1] text-[#192039] shadow-sm'
+                          : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
                       }`}
                     >
                       <Package size={17} className="shrink-0" /> 商業邏輯設定
@@ -3012,10 +3028,10 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setAdminTab('blacklist')}
-                      className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center gap-2 lg:gap-3 transition-colors ${
+                      className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center gap-2 lg:gap-3 transition-all duration-200 ${
                         adminTab === 'blacklist'
-                          ? 'bg-rose-500 text-white shadow-md'
-                          : 'text-slate-300 hover:bg-white/5 hover:text-rose-400 bg-white/5 lg:bg-transparent'
+                          ? 'bg-rose-500 text-white shadow-sm'
+                          : 'text-slate-300 hover:bg-white/[0.06] hover:text-rose-300 bg-white/[0.05] lg:bg-transparent'
                       }`}
                     >
                       <ShieldAlert size={17} className="shrink-0" /> 黑名單管理
@@ -3041,7 +3057,7 @@ export default function App() {
                   className={`w-full px-3 py-2 rounded-full text-[11px] font-bold border transition-all text-center ${
                     loadAllHistory
                       ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30 hover:bg-emerald-500/25'
-                      : 'bg-amber-400/15 text-amber-200 border-amber-400/30 hover:bg-amber-400/25'
+                      : 'bg-[#e3b5a1]/15 text-[#e3b5a1] border-[#e3b5a1]/30 hover:bg-[#e3b5a1]/25'
                   }`}
                 >
                   {loadAllHistory ? '已載入全部歷史資料・切回近 6 個月' : '目前顯示近 6 個月資料・載入全部歷史'}
@@ -3049,7 +3065,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={exportToGoogleSheets}
-                  className="w-full bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500 hover:text-white font-bold py-3 rounded-xl text-[13px] flex items-center justify-center gap-2 transition-all border border-emerald-500/30"
+                  className="w-full bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500 hover:text-white font-bold py-3 rounded-xl text-[13px] flex items-center justify-center gap-2 transition-all border border-emerald-500/30"
                 >
                   <Download size={16} /> 匯出至 Google Sheets
                 </button>
@@ -3074,10 +3090,10 @@ export default function App() {
             </div>
 
             {/* 右側主控台內容區 */}
-            <div className="flex-1 min-w-0 bg-slate-50 relative overflow-y-auto min-h-[600px] lg:h-auto custom-scrollbar">
+            <div className="flex-1 min-w-0 bg-[#f6f5f0] relative overflow-y-auto min-h-[600px] lg:h-auto custom-scrollbar">
               {/* 商業邏輯設定 (Prices & Deposit Plans) */}
               {adminTab === 'prices' && isBossOrAdmin && (
-                <div className="bg-white rounded-[24px] p-6 md:p-8 shadow-sm m-6 animate-in fade-in">
+                <div className="bg-white rounded-[24px] p-6 md:p-8 border border-stone-200/80 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] m-6 animate-fade-up">
                   <div className="flex items-center gap-3 mb-8 border-b border-slate-100 pb-5">
                     <div className="bg-[#192039] p-2 rounded-xl">
                       <Package className="text-[#e3b5a1]" size={24} />
@@ -3087,21 +3103,21 @@ export default function App() {
 
                   <div className="grid grid-cols-1 xl:grid-cols-2 gap-8 mb-10">
                     {/* 單次服務與周邊 */}
-                    <div className="flex flex-col h-full bg-slate-50 p-6 rounded-3xl border border-slate-100 shadow-sm">
-                      <h3 className="text-[15px] font-bold text-slate-800 mb-4 flex items-center gap-2">
+                    <div className="flex flex-col h-full bg-[#f6f5f0] p-6 rounded-3xl border border-stone-200/80">
+                      <h3 className="text-[15px] font-bold text-[#192039] mb-4 flex items-center gap-2">
                         <Zap size={18} className="text-[#9aa486]" /> 單次服務與周邊 (連動收銀機)
                       </h3>
 
-                      <div className="space-y-3 flex-1 mb-6 overflow-y-auto pr-2 max-h-[350px]">
+                      <div className="space-y-3 flex-1 mb-6 overflow-y-auto pr-2 max-h-[350px] custom-scrollbar">
                         <div className="text-xs font-bold text-slate-400 mb-2">主打基礎服務</div>
                         {(priceList.services || []).map((item, index) => (
                           <div
                             key={`s-${index}`}
-                            className="flex justify-between items-center bg-white border border-slate-100 p-3.5 rounded-2xl shadow-sm"
+                            className="flex justify-between items-center bg-white border border-stone-200/80 p-3.5 rounded-2xl shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] hover:shadow-[0_8px_24px_-8px_rgba(25,32,57,0.12)] transition-all duration-200"
                           >
-                            <span className="font-bold text-sm text-slate-700">{item.name}</span>
+                            <span className="font-bold text-sm text-[#192039]">{item.name}</span>
                             <div className="flex items-center gap-4">
-                              <span className="font-black text-[#9aa486]">${item.price}</span>
+                              <span className="font-black text-[#7e8a69] tabular-nums">${item.price}</span>
                               <button
                                 type="button"
                                 onClick={() => handleDeleteProduct('services', index)}
@@ -3117,18 +3133,18 @@ export default function App() {
                         {(priceList.addons || []).map((item, index) => (
                           <div
                             key={`a-${index}`}
-                            className="flex justify-between items-center bg-white border border-slate-100 p-3.5 rounded-2xl shadow-sm"
+                            className="flex justify-between items-center bg-white border border-stone-200/80 p-3.5 rounded-2xl shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] hover:shadow-[0_8px_24px_-8px_rgba(25,32,57,0.12)] transition-all duration-200"
                           >
                             <div>
-                              <span className="font-bold text-sm text-slate-700">{item.name}</span>
+                              <span className="font-bold text-sm text-[#192039]">{item.name}</span>
                               {item.commission > 0 && (
-                                <span className="ml-2 text-[11px] text-amber-600 font-bold">
+                                <span className="ml-2 text-[11px] text-amber-700 font-bold tabular-nums">
                                   (抽成 ${item.commission})
                                 </span>
                               )}
                             </div>
                             <div className="flex items-center gap-4">
-                              <span className="font-black text-indigo-400">${item.price}</span>
+                              <span className="font-black text-[#192039] tabular-nums">${item.price}</span>
                               <button
                                 type="button"
                                 onClick={() => handleDeleteProduct('addons', index)}
@@ -3143,13 +3159,13 @@ export default function App() {
 
                       <form
                         onSubmit={handleAddProduct}
-                        className="bg-[#9aa486]/10 border border-[#9aa486]/20 rounded-2xl p-3 flex flex-col gap-3"
+                        className="bg-[#9aa486]/10 border border-[#9aa486]/25 rounded-2xl p-3 flex flex-col gap-3"
                       >
                         <div className="flex gap-2">
                           <select
                             value={newProduct.type}
                             onChange={(e) => setNewProduct({ ...newProduct, type: e.target.value })}
-                            className="w-1/3 px-3 py-2.5 bg-white rounded-xl text-sm outline-none font-bold text-slate-700 focus:ring-2 focus:ring-[#9aa486]/50 shrink-0"
+                            className="w-1/3 px-3 py-2.5 bg-white border border-stone-200/80 rounded-xl text-sm outline-none font-bold text-slate-700 focus:ring-2 focus:ring-[#9aa486]/50 shrink-0"
                           >
                             <option value="services">基礎服務</option>
                             <option value="addons">加價購/周邊</option>
@@ -3160,7 +3176,7 @@ export default function App() {
                             placeholder="新增項目名稱..."
                             value={newProduct.name}
                             onChange={(e) => setNewProduct({ ...newProduct, name: e.target.value })}
-                            className="flex-1 min-w-0 px-3 py-2.5 bg-white rounded-xl text-sm outline-none font-bold text-slate-700 focus:ring-2 focus:ring-[#9aa486]/50"
+                            className="flex-1 min-w-0 px-3 py-2.5 bg-white border border-stone-200/80 rounded-xl text-sm outline-none font-bold text-slate-700 focus:ring-2 focus:ring-[#9aa486]/50"
                           />
                         </div>
                         <div className="flex gap-2">
@@ -3170,7 +3186,7 @@ export default function App() {
                             placeholder="$ 價格"
                             value={newProduct.price}
                             onChange={(e) => setNewProduct({ ...newProduct, price: e.target.value })}
-                            className="flex-1 px-3 py-2.5 bg-white rounded-xl text-sm outline-none font-bold text-slate-700 focus:ring-2 focus:ring-[#9aa486]/50"
+                            className="flex-1 px-3 py-2.5 bg-white border border-stone-200/80 rounded-xl text-sm outline-none font-bold text-slate-700 focus:ring-2 focus:ring-[#9aa486]/50 tabular-nums"
                           />
                           {newProduct.type === 'addons' && (
                             <input
@@ -3178,13 +3194,13 @@ export default function App() {
                               placeholder="$ 顧問抽成"
                               value={newProduct.commission}
                               onChange={(e) => setNewProduct({ ...newProduct, commission: e.target.value })}
-                              className="flex-1 px-3 py-2.5 bg-white rounded-xl text-sm outline-none font-bold text-amber-600 focus:ring-2 focus:ring-amber-300"
+                              className="flex-1 px-3 py-2.5 bg-white border border-stone-200/80 rounded-xl text-sm outline-none font-bold text-amber-700 focus:ring-2 focus:ring-amber-300 tabular-nums"
                               title="若賣出此商品，顧問可獲得的固定獎金"
                             />
                           )}
                           <button
                             type="submit"
-                            className="bg-[#9aa486] hover:bg-[#868f74] text-white px-5 py-2.5 rounded-xl transition-colors shadow-sm flex items-center justify-center shrink-0"
+                            className="bg-[#9aa486] hover:bg-[#868f74] text-white px-5 py-2.5 rounded-xl transition-colors shadow-sm flex items-center justify-center shrink-0 font-bold"
                           >
                             <Plus size={18} /> 新增
                           </button>
@@ -3193,18 +3209,18 @@ export default function App() {
                     </div>
 
                     {/* 儲值套票方案 (支援 inline 編輯) */}
-                    <div className="flex flex-col h-full bg-slate-50 p-6 rounded-3xl border border-slate-100 shadow-sm">
-                      <h3 className="text-[15px] font-bold text-slate-800 mb-4 flex items-center gap-2">
-                        <Ticket size={18} className="text-[#e2bba9]" /> 儲值套票方案 (連動前台)
+                    <div className="flex flex-col h-full bg-[#f6f5f0] p-6 rounded-3xl border border-stone-200/80">
+                      <h3 className="text-[15px] font-bold text-[#192039] mb-4 flex items-center gap-2">
+                        <Ticket size={18} className="text-[#c58e75]" /> 儲值套票方案 (連動前台)
                       </h3>
-                      <div className="space-y-3 flex-1 mb-6 overflow-y-auto pr-2 max-h-[350px]">
+                      <div className="space-y-3 flex-1 mb-6 overflow-y-auto pr-2 max-h-[350px] custom-scrollbar">
                         {depositPlans.length === 0 && (
                           <p className="text-slate-400 text-sm text-center py-10">尚無套票方案</p>
                         )}
                         {depositPlans.map((plan) => (
                           <div
                             key={plan.id}
-                            className="bg-white border border-slate-100 p-3.5 rounded-2xl hover:border-[#192039]/30 transition-colors shadow-sm"
+                            className="bg-white border border-stone-200/80 p-3.5 rounded-2xl hover:border-[#192039]/30 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] hover:shadow-[0_8px_24px_-8px_rgba(25,32,57,0.12)] transition-all duration-200"
                           >
                             {editingPlanId === plan.id ? (
                               <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
@@ -3212,21 +3228,21 @@ export default function App() {
                                   type="text"
                                   value={editPlanForm.label}
                                   onChange={(e) => setEditPlanForm({ ...editPlanForm, label: e.target.value })}
-                                  className="flex-1 min-w-[100px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold outline-none"
+                                  className="flex-1 min-w-[100px] px-2.5 py-1.5 bg-[#f6f5f0] border border-stone-200/80 rounded-lg text-sm font-bold outline-none"
                                   placeholder="方案名稱"
                                 />
                                 <input
                                   type="number"
                                   value={editPlanForm.sessions}
                                   onChange={(e) => setEditPlanForm({ ...editPlanForm, sessions: e.target.value })}
-                                  className="w-16 px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold outline-none"
+                                  className="w-16 px-2 py-1.5 bg-[#f6f5f0] border border-stone-200/80 rounded-lg text-sm font-bold outline-none tabular-nums"
                                   placeholder="堂數"
                                 />
                                 <input
                                   type="number"
                                   value={editPlanForm.defaultPrice}
                                   onChange={(e) => setEditPlanForm({ ...editPlanForm, defaultPrice: e.target.value })}
-                                  className="w-24 px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold outline-none"
+                                  className="w-24 px-2 py-1.5 bg-[#f6f5f0] border border-stone-200/80 rounded-lg text-sm font-bold outline-none tabular-nums"
                                   placeholder="價格"
                                 />
                                 <button
@@ -3240,7 +3256,7 @@ export default function App() {
                                 <button
                                   type="button"
                                   onClick={() => setEditingPlanId(null)}
-                                  className="p-1.5 bg-slate-200 text-slate-600 rounded-lg hover:bg-slate-300"
+                                  className="p-1.5 bg-stone-200 text-slate-600 rounded-lg hover:bg-stone-300"
                                   title="取消"
                                 >
                                   <X size={16} />
@@ -3248,18 +3264,18 @@ export default function App() {
                               </div>
                             ) : (
                               <div className="flex justify-between items-center">
-                                <span className="font-bold text-sm text-slate-700">
+                                <span className="font-bold text-sm text-[#192039]">
                                   {plan.label}{' '}
-                                  <span className="text-[#e2bba9] ml-1">({plan.sessions}堂)</span>
+                                  <span className="text-[#c58e75] ml-1 tabular-nums">({plan.sessions}堂)</span>
                                 </span>
                                 <div className="flex items-center gap-3">
-                                  <span className="font-black text-[#192039]">
+                                  <span className="font-black text-[#192039] tabular-nums">
                                     ${Number(plan.defaultPrice || 0).toLocaleString()}
                                   </span>
                                   <button
                                     type="button"
                                     onClick={() => handleStartEditPlan(plan)}
-                                    className="text-slate-400 hover:text-indigo-500 transition-colors"
+                                    className="text-slate-400 hover:text-[#192039] transition-colors"
                                     title="編輯方案"
                                   >
                                     <Edit2 size={15} />
@@ -3281,7 +3297,7 @@ export default function App() {
 
                       <form
                         onSubmit={handleAddPlan}
-                        className="bg-[#192039]/5 border border-[#192039]/10 rounded-2xl p-2.5 flex items-center gap-2 flex-wrap sm:flex-nowrap"
+                        className="bg-[#192039]/[0.04] border border-[#192039]/10 rounded-2xl p-2.5 flex items-center gap-2 flex-wrap sm:flex-nowrap"
                       >
                         <input
                           type="text"
@@ -3289,7 +3305,7 @@ export default function App() {
                           placeholder="方案名稱..."
                           value={newPlan.label}
                           onChange={(e) => setNewPlan({ ...newPlan, label: e.target.value })}
-                          className="flex-1 min-w-0 px-3 py-2.5 bg-white rounded-xl text-sm outline-none font-bold text-slate-700 focus:ring-2 focus:ring-[#192039]/30"
+                          className="flex-1 min-w-0 px-3 py-2.5 bg-white border border-stone-200/80 rounded-xl text-sm outline-none font-bold text-slate-700 focus:ring-2 focus:ring-[#192039]/30"
                         />
                         <input
                           type="number"
@@ -3297,7 +3313,7 @@ export default function App() {
                           placeholder="堂數"
                           value={newPlan.sessions}
                           onChange={(e) => setNewPlan({ ...newPlan, sessions: e.target.value })}
-                          className="w-20 px-3 py-2.5 bg-white rounded-xl text-sm outline-none font-bold text-slate-700 focus:ring-2 focus:ring-[#192039]/30"
+                          className="w-20 px-3 py-2.5 bg-white border border-stone-200/80 rounded-xl text-sm outline-none font-bold text-slate-700 focus:ring-2 focus:ring-[#192039]/30 tabular-nums"
                           title="輸入增加的堂數"
                         />
                         <input
@@ -3306,7 +3322,7 @@ export default function App() {
                           placeholder="$ 價格"
                           value={newPlan.defaultPrice}
                           onChange={(e) => setNewPlan({ ...newPlan, defaultPrice: e.target.value })}
-                          className="w-24 px-3 py-2.5 bg-white rounded-xl text-sm outline-none font-bold text-slate-700 focus:ring-2 focus:ring-[#192039]/30"
+                          className="w-24 px-3 py-2.5 bg-white border border-stone-200/80 rounded-xl text-sm outline-none font-bold text-slate-700 focus:ring-2 focus:ring-[#192039]/30 tabular-nums"
                         />
                         <button
                           type="submit"
@@ -3319,8 +3335,8 @@ export default function App() {
                   </div>
 
                   {/* 底部抽成與獎金規則 */}
-                  <div className="pt-6 border-t border-slate-200">
-                    <h3 className="text-sm font-bold text-slate-800 mb-4 flex items-center gap-2">
+                  <div className="pt-6 border-t border-stone-200/80">
+                    <h3 className="text-sm font-bold text-[#192039] mb-4 flex items-center gap-2">
                       <span className="w-1.5 h-4 bg-[#192039] rounded-full"></span>
                       內部抽成與激勵獎金規則 (全自動套用至薪資結算)
                     </h3>
@@ -3336,10 +3352,10 @@ export default function App() {
                       ].map((rule) => (
                         <div
                           key={rule.id}
-                          className="flex justify-between items-center bg-slate-50 border border-slate-100 p-3.5 rounded-xl shadow-sm"
+                          className="flex justify-between items-center bg-[#f6f5f0] border border-stone-200/80 p-3.5 rounded-xl"
                         >
                           <span className="font-bold text-xs text-slate-500">{rule.name}</span>
-                          <span className="font-black text-[13px] text-[#192039]">{rule.value}</span>
+                          <span className="font-black text-[13px] text-[#192039] tabular-nums">{rule.value}</span>
                         </div>
                       ))}
                     </div>
@@ -3349,19 +3365,19 @@ export default function App() {
 
               {/* 黑名單管理 */}
               {adminTab === 'blacklist' && isBossOrAdmin && (
-                <div className="space-y-6 animate-in fade-in p-6">
-                  <div className="flex justify-between items-center border-b pb-4">
-                    <h3 className="text-xl font-bold flex items-center gap-2 text-slate-800">
+                <div className="space-y-6 animate-fade-up p-6">
+                  <div className="flex justify-between items-center border-b border-stone-200/80 pb-4">
+                    <h3 className="text-xl font-bold flex items-center gap-2 text-[#192039] tracking-tight">
                       <ShieldAlert className="text-rose-500" /> 系統黑名單管理
                     </h3>
                   </div>
-                  <div className="bg-white p-6 rounded-2xl shadow-sm border">
+                  <div className="bg-white p-6 rounded-2xl border border-stone-200/80 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)]">
                     <p className="text-sm text-slate-500 mb-4">
                       被列入黑名單的客戶，將無法透過前台系統進行線上預約。您可以在此集中管理這些名單。
                     </p>
 
                     {blacklistedList.length === 0 ? (
-                      <div className="text-center py-10 text-slate-400 bg-slate-50 rounded-xl border border-dashed">
+                      <div className="text-center py-10 text-slate-400 bg-[#f6f5f0] rounded-xl border border-dashed border-stone-300/80">
                         目前系統中沒有任何黑名單客戶。
                       </div>
                     ) : (
@@ -3369,16 +3385,16 @@ export default function App() {
                         {blacklistedList.map((client, idx) => (
                           <div
                             key={idx}
-                            className="flex flex-col sm:flex-row sm:items-center justify-between p-4 bg-rose-50/50 rounded-xl border border-rose-100 gap-4"
+                            className="flex flex-col sm:flex-row sm:items-center justify-between p-4 bg-rose-50/50 rounded-xl border border-rose-200/70 gap-4"
                           >
                             <div>
                               <div className="flex items-center gap-2 mb-1">
-                                <span className="font-bold text-slate-800">{client.name}</span>
-                                <span className="text-xs bg-rose-100 text-rose-600 px-2 py-0.5 rounded font-bold">
+                                <span className="font-bold text-[#192039]">{client.name}</span>
+                                <span className="text-xs bg-rose-100 text-rose-600 px-2 py-0.5 rounded font-bold tabular-nums">
                                   {client.phone}
                                 </span>
                               </div>
-                              <p className="text-sm text-slate-600 mt-2 bg-white p-2 rounded border border-rose-100 inline-block w-full sm:w-auto">
+                              <p className="text-sm text-slate-600 mt-2 bg-white p-2.5 rounded-lg border border-rose-100 inline-block w-full sm:w-auto">
                                 <strong>備註原因：</strong>
                                 {client.memo}
                               </p>
@@ -3387,7 +3403,7 @@ export default function App() {
                               <button
                                 type="button"
                                 onClick={() => handleOpenHistoryModal(client.phone)}
-                                className="text-xs bg-white border border-slate-300 text-slate-600 hover:bg-slate-100 px-3 py-2 rounded-lg font-bold transition-all shadow-sm"
+                                className="text-xs bg-white border border-stone-200/80 text-slate-600 hover:bg-[#f6f5f0] px-3 py-2 rounded-lg font-bold transition-all shadow-sm"
                               >
                                 查看歷史紀錄
                               </button>
@@ -3409,23 +3425,23 @@ export default function App() {
 
               {/* 團隊管理 */}
               {adminTab === 'team' && isBossOrAdmin && (
-                <div className="space-y-6 animate-in fade-in p-6">
-                  <div className="flex justify-between items-center border-b pb-4">
-                    <h3 className="text-xl font-bold flex items-center gap-2 text-slate-800">
+                <div className="space-y-6 animate-fade-up p-6">
+                  <div className="flex justify-between items-center border-b border-stone-200/80 pb-4">
+                    <h3 className="text-xl font-bold flex items-center gap-2 text-[#192039] tracking-tight">
                       <UserPlus className="text-[#9aa486]" /> 顧問與團隊管理
                     </h3>
                     <button
                       type="button"
                       onClick={handleToggleAdminVisibility}
-                      className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold py-2 px-4 rounded-lg flex items-center gap-2 transition-colors border border-slate-300 shadow-sm"
+                      className="text-xs bg-white hover:bg-[#f6f5f0] text-slate-700 font-bold py-2 px-4 rounded-xl flex items-center gap-2 transition-colors border border-stone-200/80 shadow-sm"
                     >
                       {isAdminHidden ? '👁️ 顯示 admin 帳號' : '🛡️ 隱藏 admin 帳號'}
                     </button>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                    <div className="bg-white p-6 rounded-2xl shadow-sm border md:col-span-1 h-fit">
-                      <h4 className="font-bold text-slate-800 mb-4 border-b pb-2 flex items-center gap-2">
-                        <PlusCircle size={18} /> 新增團隊成員
+                    <div className="bg-white p-6 rounded-2xl border border-stone-200/80 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] md:col-span-1 h-fit">
+                      <h4 className="font-bold text-[#192039] mb-4 border-b border-stone-200/80 pb-2 flex items-center gap-2">
+                        <PlusCircle size={18} className="text-[#9aa486]" /> 新增團隊成員
                       </h4>
                       <form onSubmit={handleAddAdvisor} className="space-y-4">
                         <div>
@@ -3435,7 +3451,7 @@ export default function App() {
                             required
                             value={newAdvisor.id}
                             onChange={(e) => setNewAdvisor({ ...newAdvisor, id: e.target.value.toLowerCase() })}
-                            className="w-full p-2.5 bg-slate-50 border rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#9aa486]"
+                            className="w-full p-2.5 bg-[#f6f5f0] border border-stone-200/80 rounded-xl text-sm outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] transition-all"
                             placeholder="例如: kevin"
                           />
                         </div>
@@ -3446,7 +3462,7 @@ export default function App() {
                             required
                             value={newAdvisor.name}
                             onChange={(e) => setNewAdvisor({ ...newAdvisor, name: e.target.value })}
-                            className="w-full p-2.5 bg-slate-50 border rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#9aa486]"
+                            className="w-full p-2.5 bg-[#f6f5f0] border border-stone-200/80 rounded-xl text-sm outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] transition-all"
                             placeholder="例如: Kevin"
                           />
                         </div>
@@ -3457,7 +3473,7 @@ export default function App() {
                             required
                             value={newAdvisor.pwd}
                             onChange={(e) => setNewAdvisor({ ...newAdvisor, pwd: e.target.value })}
-                            className="w-full p-2.5 bg-slate-50 border rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#9aa486]"
+                            className="w-full p-2.5 bg-[#f6f5f0] border border-stone-200/80 rounded-xl text-sm outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] transition-all"
                             placeholder="設定初始密碼"
                           />
                         </div>
@@ -3468,7 +3484,7 @@ export default function App() {
                             required
                             value={newAdvisor.commissionRate}
                             onChange={(e) => setNewAdvisor({ ...newAdvisor, commissionRate: e.target.value })}
-                            className="w-full p-2.5 bg-slate-50 border rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#9aa486]"
+                            className="w-full p-2.5 bg-[#f6f5f0] border border-stone-200/80 rounded-xl text-sm outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] transition-all tabular-nums"
                             placeholder="例如: 50"
                           />
                         </div>
@@ -3477,7 +3493,7 @@ export default function App() {
                           <select
                             value={newAdvisor.role}
                             onChange={(e) => setNewAdvisor({ ...newAdvisor, role: e.target.value })}
-                            className="w-full p-2.5 bg-slate-50 border rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#9aa486]"
+                            className="w-full p-2.5 bg-[#f6f5f0] border border-stone-200/80 rounded-xl text-sm outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] transition-all"
                           >
                             <option value="advisor">一般顧問</option>
                             <option value="admin">管理員</option>
@@ -3485,17 +3501,17 @@ export default function App() {
                         </div>
                         <button
                           type="submit"
-                          className="w-full bg-[#192039] text-[#e3b5a1] font-bold py-3 rounded-xl shadow-md mt-2 flex justify-center items-center gap-2 hover:bg-slate-800 transition-colors"
+                          className="w-full bg-gradient-to-b from-[#192039] to-[#12182b] hover:from-[#232d48] hover:to-[#192039] text-[#e3b5a1] font-bold py-3 rounded-xl shadow-md mt-2 flex justify-center items-center gap-2 transition-all duration-200"
                         >
                           <Plus size={16} /> 確認新增
                         </button>
                       </form>
                     </div>
 
-                    <div className="bg-white p-6 rounded-2xl shadow-sm border md:col-span-2 overflow-x-auto h-fit">
-                      <div className="flex flex-wrap items-center justify-between gap-2 mb-4 border-b pb-2">
-                        <h4 className="font-bold text-slate-800 flex items-center gap-2">
-                          <Users size={18} /> 目前團隊帳號名單
+                    <div className="bg-white p-6 rounded-2xl border border-stone-200/80 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] md:col-span-2 overflow-x-auto h-fit">
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-4 border-b border-stone-200/80 pb-2">
+                        <h4 className="font-bold text-[#192039] flex items-center gap-2">
+                          <Users size={18} className="text-[#9aa486]" /> 目前團隊帳號名單
                         </h4>
                         <span className="text-[11px] font-bold text-slate-400">
                           順序調整將即時同步至預約、調理紀錄、財務三系統登入選單
@@ -3503,7 +3519,7 @@ export default function App() {
                       </div>
                       <table className="w-full text-left text-sm min-w-[580px]">
                         <thead>
-                          <tr className="border-b text-slate-500 bg-slate-50">
+                          <tr className="border-b border-stone-200/80 text-slate-500 bg-[#f6f5f0]">
                             <th className="p-3 font-bold rounded-tl-lg w-24 text-center">排序</th>
                             <th className="p-3 font-bold">顯示名稱</th>
                             <th className="p-3 font-bold">帳號</th>
@@ -3515,10 +3531,10 @@ export default function App() {
                         </thead>
                         <tbody>
                           {teamMembers.map((m, idx) => (
-                            <tr key={m.id} className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
+                            <tr key={m.id} className="border-b border-stone-100 hover:bg-[#f6f5f0]/70 transition-colors">
                               <td className="p-3">
                                 <div className="flex items-center justify-center gap-1">
-                                  <span className="text-xs font-black text-slate-400 w-5 text-center">
+                                  <span className="text-xs font-black text-slate-400 w-5 text-center tabular-nums">
                                     {idx + 1}
                                   </span>
                                   {isBossOrAdmin && (
@@ -3527,7 +3543,7 @@ export default function App() {
                                         type="button"
                                         disabled={idx === 0 || isReorderingTeam}
                                         onClick={() => handleMoveAdvisorOrder(idx, -1)}
-                                        className="p-1 rounded-md border border-slate-200 text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                                        className="p-1 rounded-md border border-stone-200/80 text-slate-500 hover:bg-stone-100 hover:text-slate-800 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
                                         title="往上移"
                                       >
                                         <ArrowUp size={13} />
@@ -3536,7 +3552,7 @@ export default function App() {
                                         type="button"
                                         disabled={idx === teamMembers.length - 1 || isReorderingTeam}
                                         onClick={() => handleMoveAdvisorOrder(idx, 1)}
-                                        className="p-1 rounded-md border border-slate-200 text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                                        className="p-1 rounded-md border border-stone-200/80 text-slate-500 hover:bg-stone-100 hover:text-slate-800 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
                                         title="往下移"
                                       >
                                         <ArrowDown size={13} />
@@ -3545,7 +3561,7 @@ export default function App() {
                                   )}
                                 </div>
                               </td>
-                              <td className="p-3 font-bold text-slate-800 text-[14px]">{m.name}</td>
+                              <td className="p-3 font-bold text-[#192039] text-[14px]">{m.name}</td>
                               <td className="p-3 text-slate-600">{m.id}</td>
                               <td className="p-3 text-slate-600">
                                 <div className="flex items-center gap-2">
@@ -3559,7 +3575,7 @@ export default function App() {
                                           handleUpdatePassword(m.id, newPwd);
                                         }
                                       }}
-                                      className="text-slate-400 hover:text-indigo-500 transition-colors"
+                                      className="text-slate-400 hover:text-[#192039] transition-colors"
                                       title="重設密碼"
                                     >
                                       <Edit2 size={14} />
@@ -3574,7 +3590,7 @@ export default function App() {
                               </td>
                               <td className="p-3 text-slate-600">
                                 <div className="flex items-center gap-2">
-                                  <span className="font-bold text-amber-600">
+                                  <span className="font-bold text-amber-700 tabular-nums">
                                     {m.commissionRate !== undefined ? m.commissionRate : 50}%
                                   </span>
                                   {isBossOrAdmin && m.id !== 'admin' && (
@@ -3589,7 +3605,7 @@ export default function App() {
                                           handleUpdateCommission(m.id, newRate);
                                         }
                                       }}
-                                      className="text-slate-400 hover:text-amber-500 transition-colors"
+                                      className="text-slate-400 hover:text-amber-600 transition-colors"
                                       title="修改抽成比例"
                                     >
                                       <Edit2 size={14} />
@@ -3599,11 +3615,11 @@ export default function App() {
                               </td>
                               <td className="p-3 text-center">
                                 {m.role === 'admin' ? (
-                                  <span className="bg-amber-100 text-amber-700 px-2 py-1 rounded text-xs font-bold">
+                                  <span className="bg-[#e3b5a1]/30 text-[#192039] px-2.5 py-1 rounded-md text-xs font-bold">
                                     管理員
                                   </span>
                                 ) : (
-                                  <span className="bg-indigo-50 text-indigo-600 px-2 py-1 rounded text-xs font-bold">
+                                  <span className="bg-[#f6f5f0] border border-stone-200/80 text-slate-600 px-2.5 py-1 rounded-md text-xs font-bold">
                                     顧問
                                   </span>
                                 )}
@@ -3615,7 +3631,7 @@ export default function App() {
                                   disabled={m.id === 'ted' || m.id === 'admin'}
                                   className={`p-1.5 rounded-lg border transition-colors shadow-sm ${
                                     m.id === 'ted' || m.id === 'admin'
-                                      ? 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed'
+                                      ? 'bg-stone-100 text-stone-300 border-stone-200 cursor-not-allowed'
                                       : 'bg-white text-rose-500 border-rose-200 hover:bg-rose-50'
                                   }`}
                                   title="刪除帳號"
@@ -3676,9 +3692,9 @@ export default function App() {
 
               {/* 預約戰情室 (Appointments) */}
               {adminTab === 'appointments' && (
-                <div className="space-y-4 p-6">
-                  <div className="flex justify-between items-center mb-4 border-b pb-4 gap-4 flex-wrap">
-                    <h3 className="text-lg font-bold flex items-center gap-2">
+                <div className="space-y-4 p-6 animate-fade-up">
+                  <div className="flex justify-between items-center mb-4 border-b border-stone-200/80 pb-4 gap-4 flex-wrap">
+                    <h3 className="text-lg font-bold flex items-center gap-2 text-[#192039] tracking-tight">
                       <Clipboard className="text-[#9aa486]" /> 預約戰情室
                     </h3>
                     <div className="flex items-center gap-3 flex-wrap">
@@ -3686,7 +3702,7 @@ export default function App() {
                         <select
                           value={adminViewAdvisor}
                           onChange={(e) => setAdminViewAdvisor(e.target.value)}
-                          className="px-3 py-1.5 text-[13px] font-bold bg-white border border-slate-200 rounded-xl shadow-sm outline-none text-slate-700"
+                          className="px-3.5 py-2 text-[13px] font-bold bg-white border border-stone-200/80 rounded-xl shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] outline-none text-[#192039] focus:ring-2 focus:ring-[#e3b5a1]"
                         >
                           <option value="all">👥 全部顧問</option>
                           {teamMembers.map((m) => (
@@ -3694,12 +3710,12 @@ export default function App() {
                           ))}
                         </select>
                       )}
-                      <div className="flex bg-slate-200 p-1 rounded-xl">
+                      <div className="flex bg-stone-200/75 p-1 rounded-xl border border-stone-200/80">
                         <button
                           type="button"
                           onClick={() => setApptFilter('today')}
-                          className={`px-4 py-1.5 rounded-lg text-[13px] font-bold ${
-                            apptFilter === 'today' ? 'bg-white shadow' : 'text-slate-500'
+                          className={`px-4 py-1.5 rounded-lg text-[13px] font-bold transition-all duration-200 ${
+                            apptFilter === 'today' ? 'bg-white text-[#192039] shadow-sm' : 'text-slate-500 hover:text-slate-700'
                           }`}
                         >
                           今日
@@ -3707,8 +3723,8 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => setApptFilter('upcoming')}
-                          className={`px-4 py-1.5 rounded-lg text-[13px] font-bold ${
-                            apptFilter === 'upcoming' ? 'bg-white shadow' : 'text-slate-500'
+                          className={`px-4 py-1.5 rounded-lg text-[13px] font-bold transition-all duration-200 ${
+                            apptFilter === 'upcoming' ? 'bg-white text-[#192039] shadow-sm' : 'text-slate-500 hover:text-slate-700'
                           }`}
                         >
                           未來
@@ -3716,8 +3732,8 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => setApptFilter('past')}
-                          className={`px-4 py-1.5 rounded-lg text-[13px] font-bold ${
-                            apptFilter === 'past' ? 'bg-white shadow' : 'text-slate-500'
+                          className={`px-4 py-1.5 rounded-lg text-[13px] font-bold transition-all duration-200 ${
+                            apptFilter === 'past' ? 'bg-white text-[#192039] shadow-sm' : 'text-slate-500 hover:text-slate-700'
                           }`}
                         >
                           歷史 (已完成)
@@ -3727,7 +3743,7 @@ export default function App() {
                   </div>
 
                   {displayAppointments.length === 0 && (
-                    <div className="bg-white p-10 rounded-2xl border border-dashed border-slate-200 text-center text-slate-400 font-bold">
+                    <div className="bg-white p-10 rounded-2xl border border-dashed border-stone-300/80 text-center text-slate-400 font-bold">
                       目前此篩選條件下沒有預約
                     </div>
                   )}
@@ -3747,54 +3763,54 @@ export default function App() {
                     return (
                       <div
                         key={appt.id}
-                        className="border p-5 bg-white rounded-2xl shadow-sm flex flex-col gap-3 relative overflow-hidden"
+                        className="border border-stone-200/80 p-5 bg-white rounded-2xl shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] hover:shadow-[0_8px_24px_-8px_rgba(25,32,57,0.12)] transition-all duration-200 flex flex-col gap-3 relative overflow-hidden"
                       >
                         <div
                           className={`absolute left-0 top-0 bottom-0 w-1.5 ${
-                            appt.customerType === '首次評估' ? 'bg-amber-400' : 'bg-[#9aa486]'
+                            appt.customerType === '首次評估' ? 'bg-[#e3b5a1]' : 'bg-[#9aa486]'
                           }`}
                         ></div>
                         <div className="pl-2">
                           <div className="flex items-center gap-2 mb-2 flex-wrap">
-                            <span className="font-bold text-lg">{appt.name}</span>
-                            <span className="text-[11px] bg-slate-100 px-2 py-0.5 rounded font-bold text-slate-600">
+                            <span className="font-bold text-lg text-[#192039] tracking-tight">{appt.name}</span>
+                            <span className="text-[11px] bg-[#f6f5f0] border border-stone-200/80 px-2 py-0.5 rounded-md font-bold text-slate-600">
                               {appt.customerType}
                             </span>
 
                             {memoObj?.status === 'maintenance' && (
-                              <span className="text-[11px] bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded font-bold border border-emerald-200">
+                              <span className="text-[11px] bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-md font-bold border border-emerald-200/80">
                                 🌿 保養期
                               </span>
                             )}
 
                             {/* Live Medical / Signature Status Badges */}
                             <span
-                              className={`text-[11px] px-2 py-0.5 rounded font-bold border ${
+                              className={`text-[11px] px-2 py-0.5 rounded-md font-bold border ${
                                 hasSignature
-                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                  : 'bg-slate-100 text-slate-500 border-slate-200'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
+                                  : 'bg-[#f6f5f0] text-slate-500 border-stone-200/80'
                               }`}
                             >
                               {hasSignature ? '✍️ 已填首次同意書簽名' : '⚠️ 未簽同意書'}
                             </span>
 
                             <span
-                              className={`text-[11px] px-2 py-0.5 rounded font-bold border ${
+                              className={`text-[11px] px-2 py-0.5 rounded-md font-bold border ${
                                 isRecordDone
-                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                  : 'bg-rose-50 text-rose-600 border-rose-200'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
+                                  : 'bg-rose-50 text-rose-600 border-rose-200/80'
                               }`}
                             >
                               {isRecordDone ? '📋 服務紀錄已完成' : '📝 待補服務紀錄'}
                             </span>
 
                             {cust && cust.remainingSessions > 0 && (
-                              <span className="text-[11px] bg-amber-100 text-amber-700 px-2 py-0.5 rounded font-black border border-amber-200 animate-pulse">
+                              <span className="text-[11px] bg-amber-50 text-amber-800 px-2.5 py-0.5 rounded-md font-black border border-amber-200/80 tabular-nums">
                                 套票剩 {cust.remainingSessions} 堂
                               </span>
                             )}
 
-                            <span className="bg-[#192039] text-[#e3b5a1] px-2 py-0.5 rounded text-xs font-bold tracking-wider">
+                            <span className="bg-[#192039] text-[#e3b5a1] px-2.5 py-0.5 rounded-md text-xs font-bold tracking-wider tabular-nums">
                               {appt.date} {appt.exactDisplayTime}
                             </span>
                           </div>
@@ -3802,14 +3818,14 @@ export default function App() {
                           <div className="text-[13px] font-bold text-slate-500 mb-2">
                             {appt.serviceType} | 顧問: {appt.advisorName}
                             {appt.wasAutoAssigned && (
-                              <span className="ml-1.5 text-[11px] bg-indigo-50 text-indigo-600 px-1.5 py-0.5 rounded">
+                              <span className="ml-1.5 text-[11px] bg-[#f6f5f0] border border-stone-200/80 text-slate-600 px-1.5 py-0.5 rounded">
                                 自動指派
                               </span>
                             )}
                           </div>
 
                           {memoObj?.text && (
-                            <div className="text-xs bg-amber-50 text-amber-700 p-3 rounded-lg border border-amber-200 mb-2 leading-relaxed flex items-start gap-1.5 shadow-sm">
+                            <div className="text-xs bg-amber-50/80 text-amber-800 p-3 rounded-xl border border-amber-200/80 mb-2 leading-relaxed flex items-start gap-1.5">
                               <AlertTriangle size={15} className="mt-0.5 shrink-0" />
                               <span>
                                 <strong className="font-bold">內部備忘錄：</strong>
@@ -3823,7 +3839,7 @@ export default function App() {
                               <button
                                 type="button"
                                 onClick={() => handleQuickCheckout(appt)}
-                                className="text-xs bg-emerald-50 border border-emerald-200 text-emerald-600 hover:bg-emerald-500 hover:text-white px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-all shadow-sm w-fit"
+                                className="text-xs bg-emerald-50 border border-emerald-200/80 text-emerald-700 hover:bg-emerald-600 hover:text-white px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-all shadow-sm w-fit"
                               >
                                 <DollarSign size={12} /> 單次收銀結帳
                               </button>
@@ -3834,7 +3850,7 @@ export default function App() {
                                     type="button"
                                     disabled={isProcessingPkg}
                                     onClick={() => handleDeductPackage(appt, cust)}
-                                    className="text-xs bg-amber-100 border border-amber-300 text-amber-700 hover:bg-amber-500 hover:text-white disabled:opacity-50 px-3 py-1.5 rounded-lg font-black flex items-center gap-1 transition-all shadow-sm w-fit animate-pulse"
+                                    className="text-xs bg-amber-50 border border-amber-300/80 text-amber-800 hover:bg-amber-500 hover:text-white disabled:opacity-50 px-3 py-1.5 rounded-lg font-black flex items-center gap-1 transition-all shadow-sm w-fit tabular-nums"
                                   >
                                     <Ticket size={12} /> 本人扣抵 (剩 {cust.remainingSessions} 堂)
                                   </button>
@@ -3844,7 +3860,7 @@ export default function App() {
                                   type="button"
                                   disabled={isProcessingPkg}
                                   onClick={() => handleDeductFamilyPackage(appt)}
-                                  className="text-xs bg-indigo-50 border border-indigo-200 text-indigo-600 hover:bg-indigo-500 hover:text-white disabled:opacity-50 px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-all shadow-sm w-fit"
+                                  className="text-xs bg-[#f6f5f0] border border-stone-200/80 text-[#192039] hover:bg-[#192039] hover:text-[#e3b5a1] disabled:opacity-50 px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-all shadow-sm w-fit"
                                 >
                                   <Users size={12} /> 親友代扣套票
                                 </button>
@@ -3853,23 +3869,23 @@ export default function App() {
                           )}
 
                           {appt.needs && (
-                            <div className="text-xs bg-slate-50 p-2.5 rounded border text-slate-600 mb-2 leading-relaxed">
+                            <div className="text-xs bg-[#f6f5f0] p-2.5 rounded-xl border border-stone-200/80 text-slate-600 mb-2 leading-relaxed">
                               預約備註：{appt.needs}
                             </div>
                           )}
 
-                          <div className="flex gap-2 border-t border-slate-100 pt-3 mt-3 flex-wrap items-center justify-between">
+                          <div className="flex gap-2 border-t border-stone-100 pt-3 mt-3 flex-wrap items-center justify-between">
                             <div className="flex gap-2 flex-wrap">
                               <a
                                 href={`tel:${appt.phone}`}
-                                className="text-xs bg-green-50 border border-green-200 text-green-600 hover:bg-green-600 hover:text-white px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-all"
+                                className="text-xs bg-emerald-50 border border-emerald-200/80 text-emerald-700 hover:bg-emerald-600 hover:text-white px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-all"
                               >
                                 <Phone size={12} /> 撥打
                               </a>
                               <button
                                 type="button"
                                 onClick={() => handleOpenHistoryModal(appt.phone)}
-                                className="text-xs bg-slate-100 border border-slate-300 text-slate-600 hover:bg-slate-200 px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-all"
+                                className="text-xs bg-[#f6f5f0] border border-stone-200/80 text-slate-700 hover:bg-stone-200/70 px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-all"
                               >
                                 <Clipboard size={12} /> 查看歷史 & 備註
                               </button>
@@ -3877,7 +3893,7 @@ export default function App() {
                                 href={medicalJumpUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="text-xs bg-[#151b2b] text-[#e2bba9] hover:bg-[#202942] px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-all shadow-sm"
+                                className="text-xs bg-[#151b2b] text-[#e3b5a1] hover:bg-[#202942] border border-[#e3b5a1]/25 px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-all shadow-sm"
                               >
                                 <Activity size={12} /> {isRecordDone ? '檢視紀錄／同意書' : '撰寫服務紀錄'}
                               </a>
@@ -3887,7 +3903,7 @@ export default function App() {
                                   type="button"
                                   disabled={isUpdatingStatus}
                                   onClick={() => handleUpdateApptStatus(appt, '已報到')}
-                                  className="text-xs bg-blue-50 border border-blue-200 text-blue-600 hover:bg-blue-500 hover:text-white disabled:opacity-50 px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-all"
+                                  className="text-xs bg-blue-50 border border-blue-200/80 text-blue-700 hover:bg-blue-600 hover:text-white disabled:opacity-50 px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-all"
                                 >
                                   📍 報到
                                 </button>
@@ -3897,7 +3913,7 @@ export default function App() {
                                 <button
                                   type="button"
                                   onClick={() => handleOpenEditModal(appt)}
-                                  className="text-xs bg-amber-50 border border-amber-200 text-amber-600 hover:bg-amber-500 hover:text-white px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-all shadow-sm"
+                                  className="text-xs bg-amber-50 border border-amber-200/80 text-amber-700 hover:bg-amber-500 hover:text-white px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-all shadow-sm"
                                 >
                                   <Edit2 size={12} /> 改期
                                 </button>
@@ -3906,7 +3922,7 @@ export default function App() {
                                 <button
                                   type="button"
                                   onClick={() => handleDelete(appt)}
-                                  className="text-xs bg-rose-50 border border-rose-200 text-rose-500 hover:bg-rose-500 hover:text-white px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-all"
+                                  className="text-xs bg-rose-50 border border-rose-200/80 text-rose-600 hover:bg-rose-500 hover:text-white px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-all"
                                 >
                                   <Trash size={12} /> 取消
                                 </button>
@@ -3919,7 +3935,7 @@ export default function App() {
                                 onClick={() =>
                                   generatePostSessionAdvice(appt.id, appt.name, appt.serviceType, appt.needs)
                                 }
-                                className="text-xs bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-600 hover:text-white px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-all shadow-sm"
+                                className="text-xs bg-[#192039] text-[#e3b5a1] hover:bg-[#232d48] px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-all shadow-sm"
                               >
                                 <Sparkles size={12} /> ✨ 產生課後溫馨建議
                               </button>
@@ -3927,14 +3943,14 @@ export default function App() {
                           </div>
 
                           {adviceMap[appt.id] && (
-                            <div className="mt-3 p-4 bg-indigo-50/50 border border-indigo-100 rounded-xl relative group animate-in fade-in">
-                              <p className="text-[13px] text-indigo-900 font-medium whitespace-pre-line leading-relaxed pb-6">
+                            <div className="mt-3 p-4 bg-[#f6f5f0] border border-[#e3b5a1]/50 rounded-xl relative group animate-fade-up">
+                              <p className="text-[13px] text-[#192039] font-medium whitespace-pre-line leading-relaxed pb-6">
                                 {adviceMap[appt.id]}
                               </p>
                               <button
                                 type="button"
                                 onClick={() => copyAdvice(appt.id)}
-                                className="absolute bottom-3 right-3 text-xs bg-white text-indigo-600 border border-indigo-200 px-3 py-1.5 rounded-lg font-bold hover:bg-indigo-50 flex items-center gap-1 shadow-sm transition-all"
+                                className="absolute bottom-3 right-3 text-xs bg-white text-[#192039] border border-[#e3b5a1] px-3 py-1.5 rounded-lg font-bold hover:bg-[#e3b5a1]/20 flex items-center gap-1 shadow-sm transition-all"
                               >
                                 <Copy size={12} /> 複製訊息
                               </button>
@@ -3946,8 +3962,8 @@ export default function App() {
                   })}
 
                   {/* 本月預約訂單管理 (已套用角色與顧問篩選) */}
-                  <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 mt-6">
-                    <h3 className="text-lg font-bold text-slate-800 mb-4 border-b pb-2">
+                  <div className="bg-white p-6 rounded-2xl border border-stone-200/80 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] mt-6">
+                    <h3 className="text-lg font-bold text-[#192039] mb-4 border-b border-stone-200/80 pb-2 tabular-nums">
                       📅 預約訂單管理 ({selectedMonth})
                     </h3>
                     <div className="space-y-3">
@@ -3957,40 +3973,40 @@ export default function App() {
                         monthlyFilteredOrders.map((appt) => (
                           <div
                             key={appt.id}
-                            className="flex flex-col sm:flex-row sm:items-center justify-between p-4 bg-slate-50 rounded-xl border border-slate-100 hover:border-[#9aa486] transition-colors gap-3"
+                            className="flex flex-col sm:flex-row sm:items-center justify-between p-4 bg-[#f6f5f0] rounded-xl border border-stone-200/80 hover:border-[#9aa486]/70 transition-all duration-200 gap-3"
                           >
                             <button
                               type="button"
                               onClick={() => handleOpenRebookModal(appt)}
-                              className="text-xs bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-600 hover:text-white px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-all shadow-sm w-fit"
+                              className="text-xs bg-white border border-stone-200/80 text-[#192039] hover:bg-[#192039] hover:text-[#e3b5a1] px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-all shadow-sm w-fit"
                             >
                               <CalendarPlus size={12} /> 現場預約下次
                             </button>
                             <div className="flex-1 sm:ml-2">
                               <div className="flex items-center gap-2 mb-1 flex-wrap">
-                                <span className="font-bold text-[#192039]">{appt.date}</span>
-                                <span className="text-sm bg-slate-200 text-slate-700 px-2 py-0.5 rounded-md font-medium">
+                                <span className="font-bold text-[#192039] tabular-nums">{appt.date}</span>
+                                <span className="text-sm bg-white border border-stone-200/80 text-slate-700 px-2 py-0.5 rounded-md font-medium tabular-nums">
                                   {appt.exactDisplayTime ||
                                     (Array.isArray(appt.timeSlots) ? appt.timeSlots.join(', ') : appt.timeSlots)}
                                 </span>
                                 <span
-                                  className={`text-xs px-2 py-0.5 rounded-full font-bold ${
+                                  className={`text-xs px-2.5 py-0.5 rounded-full font-bold ${
                                     appt.status === '已取消'
-                                      ? 'bg-red-100 text-red-600'
+                                      ? 'bg-rose-100 text-rose-600'
                                       : appt.status === '已完成'
-                                        ? 'bg-green-100 text-green-600'
+                                        ? 'bg-emerald-100 text-emerald-700'
                                         : appt.status === '已報到'
-                                          ? 'bg-amber-100 text-amber-700'
-                                          : 'bg-blue-100 text-blue-600'
+                                          ? 'bg-amber-100 text-amber-800'
+                                          : 'bg-blue-100 text-blue-700'
                                   }`}
                                 >
                                   {appt.status === 'confirmed' ? '已預約' : appt.status || '已預約'}
                                 </span>
                               </div>
                               <p className="text-sm font-medium text-slate-700">
-                                {appt.name} ({appt.phone}) -{' '}
-                                <span className="text-[#9aa486]">{appt.serviceType}</span>
-                                <span className="ml-2 text-[11px] bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded border border-indigo-100 font-bold">
+                                {appt.name} (<span className="tabular-nums">{appt.phone}</span>) -{' '}
+                                <span className="text-[#7e8a69] font-bold">{appt.serviceType}</span>
+                                <span className="ml-2 text-[11px] bg-white text-[#192039] px-2 py-0.5 rounded border border-stone-200/80 font-bold">
                                   指定：{appt.advisorName}
                                 </span>
                               </p>
@@ -4000,7 +4016,7 @@ export default function App() {
                                 type="button"
                                 onClick={() => handleUpdateApptStatus(appt, '已完成')}
                                 disabled={isUpdatingStatus || appt.status === '已完成' || appt.status === '已取消'}
-                                className="px-3 py-1.5 text-sm font-bold rounded-lg bg-[#9aa486] text-white hover:bg-[#868f74] disabled:opacity-50"
+                                className="px-3 py-1.5 text-sm font-bold rounded-lg bg-[#9aa486] text-white hover:bg-[#868f74] disabled:opacity-50 transition-colors"
                               >
                                 ✓ 完成
                               </button>
@@ -4008,7 +4024,7 @@ export default function App() {
                                 type="button"
                                 onClick={() => handleUpdateApptStatus(appt, '已取消')}
                                 disabled={isUpdatingStatus || appt.status === '已取消'}
-                                className="px-3 py-1.5 text-sm font-bold rounded-lg bg-red-100 text-red-600 hover:bg-red-200 disabled:opacity-50"
+                                className="px-3 py-1.5 text-sm font-bold rounded-lg bg-rose-100 text-rose-600 hover:bg-rose-200 disabled:opacity-50 transition-colors"
                               >
                                 ✕ 取消
                               </button>
@@ -4029,7 +4045,7 @@ export default function App() {
                                       }
                                     }
                                   }}
-                                  className="px-3 py-1.5 text-sm font-bold rounded-lg bg-slate-200 text-slate-600 hover:bg-slate-300 hover:text-rose-600 transition-colors shadow-sm"
+                                  className="px-3 py-1.5 text-sm font-bold rounded-lg bg-stone-200 text-slate-600 hover:bg-stone-300 hover:text-rose-600 transition-colors shadow-sm"
                                 >
                                   🗑️ 刪除
                                 </button>
@@ -4160,16 +4176,16 @@ export default function App() {
 
       {/* 修改營收明細彈窗 (修復時區偏移 + 同步 dateStr/amount) */}
       {editingRevenue && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[250] flex justify-center items-center p-4">
-          <div className="bg-white p-6 md:p-8 rounded-3xl w-full max-w-sm shadow-2xl relative animate-in fade-in zoom-in-95">
+        <div className="fixed inset-0 bg-[#12182b]/75 backdrop-blur-sm z-[250] flex justify-center items-center p-4">
+          <div className="bg-white p-6 md:p-8 rounded-3xl w-full max-w-sm border border-stone-200/80 shadow-[0_24px_48px_-12px_rgba(0,0,0,0.4)] relative animate-fade-up">
             <button
               type="button"
               onClick={() => setEditingRevenue(null)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600"
+              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 transition-colors"
             >
               ✕
             </button>
-            <h3 className="text-xl font-bold text-[#192039] mb-5 border-b border-slate-100 pb-3 flex items-center gap-2">
+            <h3 className="text-xl font-bold text-[#192039] mb-5 border-b border-stone-200/80 pb-3 flex items-center gap-2 tracking-tight">
               <Edit2 size={20} className="text-[#9aa486]" /> 修改營收明細
             </h3>
 
@@ -4189,7 +4205,7 @@ export default function App() {
                       setEditingRevenue({ ...editingRevenue, date: parsed.toISOString() });
                     }
                   }}
-                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-[14px] outline-none focus:ring-2 focus:ring-[#e3b5a1]"
+                  className="w-full p-3 bg-[#f6f5f0] border border-stone-200/80 rounded-xl text-[14px] outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] tabular-nums transition-all"
                   required
                 />
               </div>
@@ -4200,7 +4216,7 @@ export default function App() {
                 <select
                   value={editingRevenue.advisorId}
                   onChange={(e) => setEditingRevenue({ ...editingRevenue, advisorId: e.target.value })}
-                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-[14px] font-bold outline-none focus:ring-2 focus:ring-[#e3b5a1]"
+                  className="w-full p-3 bg-[#f6f5f0] border border-stone-200/80 rounded-xl text-[14px] font-bold outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] transition-all"
                 >
                   {teamMembers.map((m) => (
                     <option key={m.id} value={m.id}>{m.name}</option>
@@ -4213,7 +4229,7 @@ export default function App() {
                   type="number"
                   value={editingRevenue.finalAmount}
                   onChange={(e) => setEditingRevenue({ ...editingRevenue, finalAmount: e.target.value })}
-                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xl font-bold text-rose-600 outline-none focus:ring-2 focus:ring-rose-300"
+                  className="w-full p-3 bg-[#f6f5f0] border border-stone-200/80 rounded-xl text-xl font-bold text-rose-600 outline-none focus:bg-white focus:ring-2 focus:ring-rose-300 tabular-nums transition-all"
                   required
                 />
               </div>
@@ -4222,13 +4238,13 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setEditingRevenue(null)}
-                  className="flex-1 bg-slate-100 text-slate-600 font-bold py-3.5 rounded-xl hover:bg-slate-200 transition-colors"
+                  className="flex-1 bg-[#f6f5f0] border border-stone-200/80 text-slate-600 font-bold py-3.5 rounded-xl hover:bg-stone-200/70 transition-colors"
                 >
                   取消
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 bg-[#192039] text-[#e3b5a1] font-bold py-3.5 rounded-xl shadow-md hover:bg-slate-800 transition-colors"
+                  className="flex-1 bg-gradient-to-b from-[#192039] to-[#12182b] hover:from-[#232d48] hover:to-[#192039] text-[#e3b5a1] font-bold py-3.5 rounded-xl shadow-md transition-all duration-200"
                 >
                   儲存修改
                 </button>
@@ -4295,24 +4311,24 @@ export default function App() {
 
       {/* 更改客戶預約時間 (改期) 彈窗 */}
       {editingAppt && (
-        <div className="fixed inset-0 bg-black bg-opacity-60 flex justify-center items-center z-[300] p-4">
-          <div className="bg-[#1E293B] text-white p-6 rounded-2xl w-full max-w-md shadow-2xl relative animate-in zoom-in-95">
+        <div className="fixed inset-0 bg-[#12182b]/75 backdrop-blur-sm flex justify-center items-center z-[300] p-4">
+          <div className="bg-gradient-to-b from-[#192039] to-[#12182b] text-white p-6 rounded-2xl w-full max-w-md border border-white/15 shadow-[0_24px_48px_-12px_rgba(0,0,0,0.5)] relative animate-fade-up">
             <button
               type="button"
               onClick={() => setEditingAppt(null)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-white"
+              className="absolute top-4 right-4 text-slate-400 hover:text-white transition-colors"
             >
               ✕
             </button>
-            <h2 className="text-xl font-bold mb-4 border-b border-gray-600 pb-4 flex items-center gap-2 text-amber-400">
+            <h2 className="text-xl font-bold mb-4 border-b border-white/10 pb-4 flex items-center gap-2 text-[#e3b5a1] tracking-tight">
               <Edit2 size={20} /> 更改客戶預約時間
             </h2>
 
-            <div className="bg-gray-800 p-3 rounded-lg border border-gray-600 mb-5">
-              <p className="text-sm text-gray-400 mb-1">
+            <div className="bg-white/[0.06] p-3.5 rounded-xl border border-white/10 mb-5">
+              <p className="text-sm text-slate-300 mb-1">
                 正在為 <span className="text-white font-bold">{editingAppt.name}</span> 修改時間
               </p>
-              <p className="text-sm font-bold text-rose-400 line-through">
+              <p className="text-sm font-bold text-rose-300 line-through tabular-nums">
                 原預約：{editingAppt.date} {editingAppt.exactDisplayTime} ({editingAppt.advisorName})
               </p>
             </div>
@@ -4324,7 +4340,7 @@ export default function App() {
                   <input
                     type="date"
                     min={getLocalDateStr()}
-                    className="w-full p-2.5 rounded-lg bg-gray-700 text-white outline-none focus:ring-2 focus:ring-amber-400 border border-gray-600"
+                    className="w-full p-2.5 rounded-xl bg-white/[0.08] text-white outline-none focus:ring-2 focus:ring-[#e3b5a1] border border-white/15 tabular-nums"
                     value={editFormData.date}
                     onChange={(e) => setEditFormData({ ...editFormData, date: e.target.value, timeSlots: [] })}
                   />
@@ -4332,12 +4348,12 @@ export default function App() {
                 <div>
                   <label className="block text-sm mb-1.5 text-slate-300">負責顧問</label>
                   <select
-                    className="w-full p-2.5 rounded-lg bg-gray-700 text-white outline-none focus:ring-2 focus:ring-amber-400 border border-gray-600"
+                    className="w-full p-2.5 rounded-xl bg-white/[0.08] text-white outline-none focus:ring-2 focus:ring-[#e3b5a1] border border-white/15"
                     value={editFormData.advisorId}
                     onChange={(e) => setEditFormData({ ...editFormData, advisorId: e.target.value, timeSlots: [] })}
                   >
                     {teamMembers.map((m) => (
-                      <option key={m.id} value={m.id}>{m.name}</option>
+                      <option key={m.id} value={m.id} className="bg-[#192039] text-white">{m.name}</option>
                     ))}
                   </select>
                 </div>
@@ -4346,7 +4362,7 @@ export default function App() {
               <div>
                 <label className="block text-sm mb-1.5 text-slate-300">重新勾選時段 (可複選)</label>
                 {editAvailableSlots.length === 0 ? (
-                  <div className="text-[13px] text-gray-400 bg-gray-800 p-3 rounded-lg text-center border-dashed border border-gray-600">
+                  <div className="text-[13px] text-slate-400 bg-white/[0.05] p-3 rounded-xl text-center border-dashed border border-white/15">
                     該日無可預約時段，或顧問未排班
                   </div>
                 ) : (
@@ -4356,10 +4372,10 @@ export default function App() {
                         key={slot}
                         type="button"
                         onClick={() => handleToggleEditSlot(slot)}
-                        className={`py-2 text-xs rounded-lg border font-bold transition-colors ${
+                        className={`py-2 text-xs rounded-xl border font-bold tabular-nums transition-all duration-200 ${
                           editFormData.timeSlots.includes(slot)
-                            ? 'bg-amber-500 text-white border-amber-500 shadow-md'
-                            : 'bg-gray-700 text-slate-300 border-gray-600 hover:bg-gray-600'
+                            ? 'bg-[#e3b5a1] text-[#192039] border-[#e3b5a1] shadow-sm'
+                            : 'bg-white/[0.06] text-slate-300 border-white/15 hover:bg-white/[0.12]'
                         }`}
                       >
                         {slot}
@@ -4370,10 +4386,10 @@ export default function App() {
               </div>
             </div>
 
-            <div className="mt-8 flex justify-end space-x-3 border-t border-gray-600 pt-4">
+            <div className="mt-8 flex justify-end space-x-3 border-t border-white/10 pt-4">
               <button
                 type="button"
-                className="px-4 py-2 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors text-sm font-bold"
+                className="px-4 py-2 bg-white/[0.08] rounded-xl hover:bg-white/[0.15] transition-colors text-sm font-bold border border-white/10"
                 onClick={() => setEditingAppt(null)}
               >
                 取消
@@ -4381,7 +4397,7 @@ export default function App() {
               <button
                 type="button"
                 disabled={isSavingEditAppt}
-                className="px-5 py-2 bg-amber-500 rounded-lg hover:bg-amber-600 disabled:opacity-60 text-white font-bold transition-colors shadow-lg flex items-center gap-2"
+                className="px-5 py-2 bg-[#e3b5a1] rounded-xl hover:bg-[#d9a690] disabled:opacity-60 text-[#192039] font-extrabold transition-colors shadow-md flex items-center gap-2"
                 onClick={handleSaveEditAppt}
               >
                 <CheckCircle size={16} /> {isSavingEditAppt ? '儲存中...' : '儲存新時間'}

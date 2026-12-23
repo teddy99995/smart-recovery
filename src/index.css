@@ -1,15 +1,68 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-body {
-  /* 禁用左右滑動返回上一頁的瀏覽器原生行為 */
-  overscroll-behavior-x: none;
-  
-  /* 禁用上下滑動到底時的橡皮筋回彈效果 */
-  overscroll-behavior-y: none;
-  
-  /* 確保整體禁用觸控邊緣反彈，讓 Web App 具備原生軟體的封閉感 */
-  overscroll-behavior: none; 
+
+@layer base {
+  html,
+  body {
+    font-family: 'Plus Jakarta Sans', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    /* 禁用左右滑動返回上一頁的瀏覽器原生行為 */
+    overscroll-behavior-x: none;
+
+    /* 禁用上下滑動到底時的橡皮筋回彈效果 */
+    overscroll-behavior-y: none;
+
+    /* 確保整體禁用觸控邊緣反彈，讓 Web App 具備原生軟體的封閉感 */
+    overscroll-behavior: none;
+  }
+
+  ::selection {
+    background-color: #e3b5a1;
+    color: #192039;
+  }
+
+  :focus-visible {
+    outline: 2px solid rgba(227, 181, 161, 0.75);
+    outline-offset: 2px;
+  }
+}
+
+.font-sans {
+  font-family: 'Plus Jakarta Sans', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" on, "lnum" on;
+}
+
+/* Subtle refined scrollbars */
+.custom-scrollbar::-webkit-scrollbar,
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track,
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb,
+::-webkit-scrollbar-thumb {
+  background-color: rgba(25, 32, 57, 0.16);
+  border-radius: 9999px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(25, 32, 57, 0.3);
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -19,4 +72,19 @@ body {
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: fadeUp 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
