@@ -146,7 +146,7 @@ export default function PublicBookingView({
                         首次評估專屬・強烈建議
                       </span>
                       <h3 className="text-base sm:text-lg font-black text-[#192039] leading-snug">
-                        📝 到店前先填寫初診評估與免責同意書（現場免等待）
+                        📝 到店前先填寫首次諮詢與服務同意同意書（現場免等待）
                       </h3>
                       <p className="text-sm text-slate-600 mt-1">
                         已為您自動帶入姓名與電話，提前完成可讓顧問事先掌握您的身體狀況，把完整時間留給放鬆與評估！
@@ -160,7 +160,7 @@ export default function PublicBookingView({
                       rel="noopener noreferrer"
                       className="flex-1 bg-[#192039] hover:bg-[#232d48] text-[#e3b5a1] py-3.5 px-4 rounded-xl font-bold text-base flex items-center justify-center gap-2 shadow-md transition-all"
                     >
-                      <ExternalLink size={18} /> 立即填寫初診表單
+                      <ExternalLink size={18} /> 立即填寫首次報到表單
                     </a>
                     <button
                       type="button"

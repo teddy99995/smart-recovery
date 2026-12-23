@@ -32,7 +32,7 @@ export default function HistoryMemoModal({
           <Clipboard className="text-[#9aa486]" /> 專屬備忘錄與歷史紀錄 ({normPhone || phone})
         </h2>
 
-        {/* 客戶療程狀態切換 (急性治療期 / 常態保養期) */}
+        {/* 客戶調理階段切換 (密集調理期 / 常態保養期) */}
         <div className="flex gap-3 mb-3 shrink-0">
           <button
             type="button"
@@ -43,7 +43,7 @@ export default function HistoryMemoModal({
                 : 'bg-white border-slate-200 text-slate-400 hover:bg-slate-50'
             }`}
           >
-            🔥 急性治療期
+            🔥 密集調理期
           </button>
           <button
             type="button"

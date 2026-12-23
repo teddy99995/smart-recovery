@@ -162,7 +162,7 @@ export default function NotificationBell({
 
               {(!realtimeEvents || realtimeEvents.length === 0) ? (
                 <p className="text-xs text-slate-400 py-3 text-center bg-slate-50 rounded-xl">
-                  目前無新即時事件（有新預約、取消或初診填寫時將自動提醒）
+                  目前無新即時事件（有新預約、取消或首次報到填寫時將自動提醒）
                 </p>
               ) : (
                 <div className="space-y-2">
@@ -193,7 +193,7 @@ export default function NotificationBell({
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 text-[11px] font-bold text-[#192039] bg-white border border-slate-200 hover:border-[#192039] px-2.5 py-1 rounded-lg transition-colors"
                           >
-                            <Activity size={11} /> 開啟評估病歷 <ExternalLink size={10} />
+                            <Activity size={11} /> 開啟調理紀錄 <ExternalLink size={10} />
                           </a>
                         </div>
                       )}
@@ -207,13 +207,13 @@ export default function NotificationBell({
             <div className="p-3.5">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-black text-amber-700 uppercase tracking-wider flex items-center gap-1">
-                  📝 待處理初診表單 ({pendingIntakes.length})
+                  📝 待處理首次報到表單 ({pendingIntakes.length})
                 </span>
               </div>
 
               {pendingIntakes.length === 0 ? (
                 <p className="text-xs text-slate-400 py-2.5 text-center bg-slate-50 rounded-xl">
-                  目前沒有未檢視的新初診表單
+                  目前沒有未檢視的新首次報到表單
                 </p>
               ) : (
                 <div className="space-y-2">
@@ -226,7 +226,7 @@ export default function NotificationBell({
                       >
                         <div className="min-w-0">
                           <div className="font-bold text-xs text-slate-800 truncate">
-                            {c.name || '新初診客戶'}
+                            {c.name || '首次報到客戶'}
                           </div>
                           <div className="text-[11px] text-slate-500 font-mono truncate">{phone}</div>
                         </div>
@@ -236,14 +236,14 @@ export default function NotificationBell({
                           rel="noopener noreferrer"
                           className="shrink-0 text-[11px] font-bold bg-[#151b2b] text-[#e2bba9] hover:bg-[#202942] px-2.5 py-1.5 rounded-lg flex items-center gap-1 transition-colors"
                         >
-                          <Activity size={12} /> 查看病歷
+                          <Activity size={12} /> 查看服務紀錄
                         </a>
                       </div>
                     );
                   })}
                   {pendingIntakes.length > 8 && (
                     <p className="text-[11px] text-center text-amber-700 font-bold">
-                      還有 {pendingIntakes.length - 8} 筆待處理初診...
+                      還有 {pendingIntakes.length - 8} 筆待處理首次報到...
                     </p>
                   )}
                 </div>
@@ -254,13 +254,13 @@ export default function NotificationBell({
             <div className="p-3.5">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-black text-rose-600 uppercase tracking-wider flex items-center gap-1">
-                  <FileWarning size={13} /> 已完成待補病歷 ({missingRecords.length})
+                  <FileWarning size={13} /> 已完成待補服務紀錄 ({missingRecords.length})
                 </span>
               </div>
 
               {missingRecords.length === 0 ? (
                 <p className="text-xs text-slate-400 py-2.5 text-center bg-slate-50 rounded-xl">
-                  太棒了！所有已完成預約皆已撰寫病歷 ✨
+                  太棒了！所有已完成預約皆已撰寫服務紀錄 ✨
                 </p>
               ) : (
                 <div className="space-y-2">
@@ -286,13 +286,13 @@ export default function NotificationBell({
                         rel="noopener noreferrer"
                         className="shrink-0 text-[11px] font-bold bg-rose-600 hover:bg-rose-700 text-white px-2.5 py-1.5 rounded-lg flex items-center gap-1 transition-colors"
                       >
-                        <Activity size={12} /> 補寫病歷
+                        <Activity size={12} /> 補寫服務紀錄
                       </a>
                     </div>
                   ))}
                   {missingRecords.length > 8 && (
                     <p className="text-[11px] text-center text-rose-600 font-bold">
-                      還有 {missingRecords.length - 8} 筆待補病歷...
+                      還有 {missingRecords.length - 8} 筆待補服務紀錄...
                     </p>
                   )}
                 </div>

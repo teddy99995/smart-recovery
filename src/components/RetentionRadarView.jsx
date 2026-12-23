@@ -321,14 +321,14 @@ export default function RetentionRadarView({
         >
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-bold text-rose-700 bg-rose-100 px-2.5 py-1 rounded-full flex items-center gap-1">
-              <Flame size={13} /> 治療期逾期 (≥14天)
+              <Flame size={13} /> 密集調理期逾期 (≥14天)
             </span>
             <Clock size={18} className="text-rose-400" />
           </div>
           <div className="text-3xl font-black text-rose-600">
             {activeOverdueCount} <span className="text-sm font-bold text-slate-400">位</span>
           </div>
-          <p className="text-[11px] text-slate-500 mt-1">治療期超過 14 天未回訪且無未來預約</p>
+          <p className="text-[11px] text-slate-500 mt-1">密集調理期超過 14 天未回訪且無未來預約</p>
         </button>
 
         <button
@@ -457,7 +457,7 @@ export default function RetentionRadarView({
                         rel="noopener noreferrer"
                         className="text-xs bg-[#151b2b] hover:bg-[#202942] text-[#e2bba9] px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 shadow-sm transition-all"
                       >
-                        <Activity size={14} /> 查看病歷
+                        <Activity size={14} /> 查看服務紀錄
                       </a>
                     </div>
                   </div>
@@ -482,7 +482,7 @@ export default function RetentionRadarView({
               </span>
             </div>
             <span className="text-[11px] text-slate-400 font-bold hidden sm:inline">
-              無未來預約・治療期 ≥14天 / 保養期 ≥45天
+              無未來預約・密集調理期 ≥14天 / 保養期 ≥45天
             </span>
           </div>
 
@@ -508,7 +508,7 @@ export default function RetentionRadarView({
                         </span>
                         {item.phase === 'active' ? (
                           <span className="text-xs font-black bg-rose-100 text-rose-700 border border-rose-200 px-2.5 py-0.5 rounded-full">
-                            🔥 治療期
+                            🔥 密集調理期
                           </span>
                         ) : (
                           <span className="text-xs font-black bg-emerald-100 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full">
@@ -566,7 +566,7 @@ export default function RetentionRadarView({
                         rel="noopener noreferrer"
                         className="text-xs bg-[#151b2b] hover:bg-[#202942] text-[#e2bba9] px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 shadow-sm transition-all"
                       >
-                        <Activity size={14} /> 查看病歷
+                        <Activity size={14} /> 查看服務紀錄
                       </a>
                     </div>
                   </div>

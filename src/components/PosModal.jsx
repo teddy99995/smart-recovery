@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Trash } from 'lucide-react';
+import { Trash, Minus, Plus } from 'lucide-react';
 import { normalizeContact } from '../utils/shared';
 
 export default function PosModal({
@@ -14,6 +14,11 @@ export default function PosModal({
   posCustomer,
   setPosCustomer,
   customers,
+  todayAppointments = [],
+  posApptId,
+  onSelectTodayAppt,
+  paymentMethod,
+  setPaymentMethod,
   calcAdvisor,
   setCalcAdvisor,
   teamMembers,
@@ -29,8 +34,28 @@ export default function PosModal({
   isSubmittingPos
 }) {
   const [selectedPlanIdx, setSelectedPlanIdx] = useState('');
+  const [cashReceived, setCashReceived] = useState('');
 
   if (!isOpen) return null;
+
+  const hasDepositItem = cart.some((item) => (Number(item.sessions) || 0) > 0);
+  const linkedTodayAppt = posApptId
+    ? todayAppointments.find((a) => a.id === posApptId)
+    : null;
+
+  const handleUpdateCartQty = (id, delta) => {
+    setCart((prev) =>
+      prev
+        .map((item) =>
+          item.id === id ? { ...item, qty: (Number(item.qty) || 1) + delta } : item
+        )
+        .filter((item) => item.qty > 0)
+    );
+  };
+
+  const parsedCash = Number(cashReceived);
+  const hasCashInput = cashReceived !== '' && !Number.isNaN(parsedCash);
+  const cashChange = hasCashInput ? parsedCash - calcFinalAmount : 0;
 
   return (
     <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-[200] flex justify-center items-center p-4">
@@ -46,6 +71,78 @@ export default function PosModal({
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
           <div className="space-y-6">
+            <div className="bg-indigo-50/70 p-3.5 rounded-xl border border-indigo-200 space-y-2.5">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <label className="block text-xs font-bold text-indigo-800">
+                  👤 關聯今日個案 / 綁定客戶（對帳＆執行紀錄）
+                </label>
+                {linkedTodayAppt && (
+                  <span className="inline-flex items-center gap-1.5 bg-indigo-600 text-white text-[11px] font-bold px-2 py-0.5 rounded-full">
+                    <span>已關聯今日預約</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSelectTodayAppt?.('');
+                        setPosCustomer({ phone: '', name: '' });
+                      }}
+                      className="hover:text-indigo-200 leading-none"
+                      title="清除關聯"
+                    >
+                      ✕
+                    </button>
+                  </span>
+                )}
+              </div>
+
+              <select
+                value={posApptId || ''}
+                onChange={(e) => onSelectTodayAppt?.(e.target.value)}
+                className="w-full min-w-0 p-2 bg-white border border-indigo-200 rounded-lg text-sm font-bold text-slate-700 outline-none focus:ring-2 focus:ring-indigo-300"
+              >
+                <option value="">快速帶入今日預約個案...</option>
+                {todayAppointments.map((appt) => (
+                  <option key={appt.id} value={appt.id}>
+                    {`${appt.exactDisplayTime || appt.timeSlots?.[0] || ''} ${appt.name} (${appt.serviceType || '一般'}) — ${appt.status}`}
+                  </option>
+                ))}
+              </select>
+
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  placeholder="手機號碼 / 客戶ID"
+                  value={posCustomer.phone}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    const norm = normalizeContact(raw);
+                    const found = norm
+                      ? customers.find(
+                          (c) => normalizeContact(c.id) === norm || normalizeContact(c.phone) === norm
+                        )
+                      : null;
+                    setPosCustomer((prev) => ({
+                      phone: raw,
+                      name: found ? found.name || prev.name : prev.name
+                    }));
+                  }}
+                  className="min-w-0 p-2 bg-white border border-indigo-200 rounded-lg text-sm font-bold outline-none focus:ring-2 focus:ring-indigo-300"
+                />
+                <input
+                  type="text"
+                  placeholder="客戶姓名"
+                  value={posCustomer.name}
+                  onChange={(e) => setPosCustomer((prev) => ({ ...prev, name: e.target.value }))}
+                  className="min-w-0 p-2 bg-white border border-indigo-200 rounded-lg text-sm font-bold outline-none focus:ring-2 focus:ring-indigo-300"
+                />
+              </div>
+
+              {hasDepositItem && !normalizeContact(posCustomer.phone) && (
+                <p className="text-xs font-bold text-rose-600">
+                  ⚠️ 購物車包含儲值套票，請務必填寫手機號碼 / 客戶ID 才能自動增加堂數
+                </p>
+              )}
+            </div>
+
             <div>
               <label className="block text-sm font-bold text-slate-600 mb-2">服務快捷鍵 (點擊將自動覆蓋原服務)</label>
               <div className="flex flex-wrap gap-2 mb-4">
@@ -68,7 +165,7 @@ export default function PosModal({
                     <select
                       value={selectedPlanIdx}
                       onChange={(e) => setSelectedPlanIdx(e.target.value)}
-                      className="flex-1 p-2.5 bg-indigo-50/60 border border-indigo-200 rounded-lg text-sm font-bold text-indigo-900 outline-none"
+                      className="flex-1 min-w-0 p-2.5 bg-indigo-50/60 border border-indigo-200 rounded-lg text-sm font-bold text-indigo-900 outline-none"
                     >
                       <option value="">選擇套票方案...</option>
                       {depositPlans.map((plan, i) => (
@@ -97,38 +194,6 @@ export default function PosModal({
                     >
                       + 加套票
                     </button>
-                  </div>
-                </div>
-              )}
-
-              {cart.some((item) => (Number(item.sessions) || 0) > 0) && (
-                <div className="bg-indigo-50/70 p-3 rounded-xl border border-indigo-200 space-y-2 mb-4">
-                  <label className="block text-xs font-bold text-indigo-800">👤 儲值客戶綁定（必填）</label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      placeholder="手機號碼 / 客戶ID"
-                      value={posCustomer.phone}
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        const norm = normalizeContact(raw);
-                        const found = customers.find(
-                          (c) => normalizeContact(c.id) === norm || normalizeContact(c.phone) === norm
-                        );
-                        setPosCustomer((prev) => ({
-                          phone: raw,
-                          name: found ? found.name || prev.name : prev.name
-                        }));
-                      }}
-                      className="p-2 bg-white border border-indigo-200 rounded-lg text-sm font-bold outline-none"
-                    />
-                    <input
-                      type="text"
-                      placeholder="客戶姓名"
-                      value={posCustomer.name}
-                      onChange={(e) => setPosCustomer((prev) => ({ ...prev, name: e.target.value }))}
-                      className="p-2 bg-white border border-indigo-200 rounded-lg text-sm font-bold outline-none"
-                    />
                   </div>
                 </div>
               )}
@@ -222,13 +287,36 @@ export default function PosModal({
 
             <div>
               <label className="block text-sm font-bold text-slate-600 mb-2">折扣 (10 代表不打折，8.5 代表 85折)</label>
+              <div className="flex flex-wrap gap-1.5 mb-2.5">
+                {[
+                  { label: '原價', val: '10' },
+                  { label: '95折', val: '9.5' },
+                  { label: '9折', val: '9' },
+                  { label: '85折', val: '8.5' },
+                  { label: '8折', val: '8' }
+                ].map((opt) => (
+                  <button
+                    key={opt.val}
+                    type="button"
+                    onClick={() => setCalcDiscount(opt.val)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+                      String(calcDiscount) === opt.val
+                        ? 'bg-[#192039] text-[#e3b5a1] border-[#192039]'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
               <div className="flex items-center gap-3">
                 <input
                   type="number"
+                  inputMode="decimal"
                   step="0.1"
                   value={calcDiscount}
                   onChange={(e) => setCalcDiscount(e.target.value)}
-                  className="w-full text-2xl p-4 border border-slate-300 rounded-xl text-right font-bold text-slate-800 focus:ring-4 focus:ring-[#9aa486]/30 outline-none transition-all"
+                  className="w-full text-2xl p-3.5 border border-slate-300 rounded-xl text-right font-bold text-slate-800 focus:ring-4 focus:ring-[#9aa486]/30 outline-none transition-all"
                 />
                 <span className="text-2xl font-bold text-slate-600 whitespace-nowrap">折</span>
               </div>
@@ -247,23 +335,47 @@ export default function PosModal({
               </button>
             </h4>
 
-            <div className="flex-1 overflow-y-auto space-y-3 pr-2 mb-4">
+            <div className="flex-1 overflow-y-auto space-y-3 pr-1 mb-4">
               {cart.length === 0 && <p className="text-slate-400 text-sm text-center py-10">目前沒有加入任何項目</p>}
               {cart.map((item) => (
                 <div
                   key={item.id}
-                  className="flex justify-between items-center bg-white p-3 rounded-xl border border-slate-100 shadow-sm"
+                  className="flex justify-between items-center gap-2 bg-white p-3 rounded-xl border border-slate-100 shadow-sm"
                 >
-                  <div className="flex flex-col">
-                    <span className="font-bold text-sm text-slate-800">{item.name}</span>
-                    <span className="text-xs text-slate-500">${item.price} x {item.qty}</span>
+                  <div className="flex flex-col min-w-0">
+                    <span className="font-bold text-sm text-slate-800 truncate">{item.name}</span>
+                    <span className="text-xs text-slate-500">${Number(item.price).toLocaleString()} / 單價</span>
                   </div>
-                  <div className="flex items-center gap-3">
-                    <span className="font-bold text-slate-700">${item.price * item.qty}</span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center bg-slate-100 rounded-lg border border-slate-200">
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateCartQty(item.id, -1)}
+                        className="p-1.5 text-slate-600 hover:text-rose-600 hover:bg-white rounded-l-lg transition-colors"
+                        title="減少數量"
+                      >
+                        <Minus size={13} />
+                      </button>
+                      <span className="px-2 text-xs font-extrabold text-slate-800 min-w-[24px] text-center">
+                        {item.qty}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateCartQty(item.id, 1)}
+                        className="p-1.5 text-slate-600 hover:text-emerald-600 hover:bg-white rounded-r-lg transition-colors"
+                        title="增加數量"
+                      >
+                        <Plus size={13} />
+                      </button>
+                    </div>
+                    <span className="font-bold text-slate-700 text-sm min-w-[56px] text-right">
+                      ${(item.price * item.qty).toLocaleString()}
+                    </span>
                     <button
                       type="button"
                       onClick={() => setCart(cart.filter((c) => c.id !== item.id))}
-                      className="text-rose-400 hover:text-rose-600 p-1 bg-rose-50 rounded-md"
+                      className="text-rose-400 hover:text-rose-600 p-1.5 bg-rose-50 rounded-md"
+                      title="移除項目"
                     >
                       <Trash size={14} />
                     </button>
@@ -273,6 +385,77 @@ export default function PosModal({
             </div>
 
             <div className="border-t-2 border-slate-200 pt-5 mt-auto">
+              <div className="mb-4">
+                <label className="block text-xs font-bold text-slate-500 mb-2">💳 付款方式</label>
+                <div className="grid grid-cols-4 gap-2">
+                  {['現金', '轉帳', 'LINE Pay', 'TWQR'].map((method) => (
+                    <button
+                      key={method}
+                      type="button"
+                      onClick={() => {
+                        setPaymentMethod?.(method);
+                        if (method !== '現金') setCashReceived('');
+                      }}
+                      className={`py-2 px-1 rounded-xl text-xs sm:text-sm font-bold border transition-all ${
+                        paymentMethod === method
+                          ? 'bg-slate-800 text-white border-slate-800 shadow-sm'
+                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {method}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {paymentMethod === '現金' && calcFinalAmount > 0 && (
+                <div className="mb-4 p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-emerald-800">💵 現金找零速算</span>
+                    <div className="flex flex-wrap gap-1">
+                      {[
+                        { label: '剛好', val: calcFinalAmount },
+                        { label: '$1000', val: 1000 },
+                        { label: '$2000', val: 2000 },
+                        { label: '$3000', val: 3000 }
+                      ].map((b) => (
+                        <button
+                          key={b.label}
+                          type="button"
+                          onClick={() => setCashReceived(String(b.val))}
+                          className="px-2 py-0.5 rounded-md bg-white border border-emerald-200 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100"
+                        >
+                          {b.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      placeholder="輸入客人實付金額"
+                      value={cashReceived}
+                      onChange={(e) => setCashReceived(e.target.value)}
+                      className="flex-1 min-w-0 px-3 py-1.5 bg-white border border-emerald-200 rounded-lg text-sm font-bold text-slate-800 outline-none"
+                    />
+                    {hasCashInput && (
+                      <span
+                        className={`text-sm font-black whitespace-nowrap px-2.5 py-1 rounded-lg ${
+                          cashChange >= 0
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {cashChange >= 0
+                          ? `應找 $${cashChange.toLocaleString()}`
+                          : `尚缺 $${Math.abs(cashChange).toLocaleString()}`}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+
               <div className="flex justify-between items-center mb-3 text-slate-500 font-bold">
                 <span>小計 (原價總額)：</span>
                 <span className="text-lg">${cartTotal.toLocaleString()}</span>
@@ -284,7 +467,10 @@ export default function PosModal({
               <button
                 type="button"
                 disabled={isSubmittingPos}
-                onClick={handleConfirmPayment}
+                onClick={() => {
+                  setCashReceived('');
+                  handleConfirmPayment();
+                }}
                 className="w-full bg-[#9aa486] hover:bg-[#868f74] disabled:opacity-60 text-white text-3xl font-bold py-6 rounded-2xl shadow-lg transition-all active:scale-95 flex justify-center items-center gap-3"
               >
                 {isSubmittingPos ? '結帳處理中...' : '💵 確認收款'}

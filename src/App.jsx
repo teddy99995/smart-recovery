@@ -4,7 +4,7 @@ import {
   MessageCircle, Clipboard, Users, LogOut, Key, Copy, Plus, Settings,
   Phone, BarChart, Sparkles, DollarSign, Download, CalendarPlus,
   AlertTriangle, UserPlus, Edit2, ShieldAlert, Zap, Ticket, Package, Trash2,
-  Check, X, Radar, ArrowUp, ArrowDown
+  Check, X, Radar, ArrowUp, ArrowDown, Award
 } from 'lucide-react';
 
 import {
@@ -22,6 +22,7 @@ import {
 import { calculateTeamPayroll, buildPayrollSnapshotPayload } from './utils/payroll';
 import { callGeminiAPI } from './utils/gemini';
 import { sendWebhook } from './utils/webhook';
+import { logAuditEvent } from './utils/audit';
 
 import SuiteNav from './components/SuiteNav';
 import PublicBookingView from './components/PublicBookingView';
@@ -32,12 +33,16 @@ import { useAutoUpdate } from './hooks/useAutoUpdate';
 const CalendarView = lazy(() => import('./components/CalendarView'));
 const ScheduleView = lazy(() => import('./components/ScheduleView'));
 const AnalyticsView = lazy(() => import('./components/AnalyticsView'));
+const MyPerformanceView = lazy(() => import('./components/MyPerformanceView'));
 const RetentionRadarView = lazy(() => import('./components/RetentionRadarView'));
 const PosModal = lazy(() => import('./components/PosModal'));
 const HistoryMemoModal = lazy(() => import('./components/HistoryMemoModal'));
 const RebookModal = lazy(() => import('./components/RebookModal'));
 
 const LAZY_FALLBACK = <div className="p-8 text-center text-slate-400 font-bold">載入模組中...</div>;
+
+const buildLineReceiptMessage = ({ name, date, time, service, paymentSummary, remaining }) =>
+  `【智理運動恢復｜服務與堂數確認】\nHi ${name}，感謝您今日來訪！\n📅 日期：${date} ${time}\n💆 項目：${service}\n💰 紀錄：${paymentSummary}\n🎫 套票剩餘：${remaining} 堂\n若有任何問題隨時 LINE 告訴我們，祝您身體輕鬆舒暢！`;
 
 const BrandFooter = ({ children }) => (
   <footer className="w-full text-center px-4 py-8 text-xs text-white/40 relative z-10 space-y-1">
@@ -49,7 +54,7 @@ const BrandFooter = ({ children }) => (
 );
 
 const ALLOWED_TABS = new Set([
-  'appointments', 'calendar', 'schedule', 'crm', 'analytics', 'team', 'prices', 'blacklist'
+  'appointments', 'calendar', 'schedule', 'crm', 'my-performance', 'analytics', 'team', 'prices', 'blacklist'
 ]);
 const ADMIN_ONLY_TABS = new Set(['analytics', 'team', 'prices', 'blacklist']);
 
@@ -136,6 +141,8 @@ export default function App() {
   const [cart, setCart] = useState([]);
   const [customItem, setCustomItem] = useState({ name: '', price: '', qty: 1, sessions: '' });
   const [posCustomer, setPosCustomer] = useState({ phone: '', name: '' });
+  const [posApptId, setPosApptId] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('現金');
   const [calcDiscount, setCalcDiscount] = useState('10');
   const [calcAdvisor, setCalcAdvisor] = useState('');
   const [isDesignated, setIsDesignated] = useState(false);
@@ -143,6 +150,8 @@ export default function App() {
 
   const [isProcessingPkg, setIsProcessingPkg] = useState(false);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+  const [receiptCopyBanner, setReceiptCopyBanner] = useState(null);
+  const [receiptCopied, setReceiptCopied] = useState(false);
 
   // Schedule editor state
   const [scheduleDate, setScheduleDate] = useState('');
@@ -253,7 +262,7 @@ export default function App() {
           // ignore
         }
         new Notification('智理 Smart Recovery 通知已開啟', {
-          body: '有新預約、預約取消或客戶填寫初診表單時，將即時推播提醒您。'
+          body: '有新預約、預約取消或客戶填寫首次報到表單時，將即時推播提醒您。'
         });
       } else {
         alert('瀏覽器未授權推播通知，請至瀏覽器網站設定中允許通知權限。');
@@ -635,8 +644,8 @@ export default function App() {
               detected.push({
                 id: `new_intake_${c.id}_${Date.now()}`,
                 type: 'new_intake',
-                title: `新初診表單送出：${c.name || c.phone || '客戶'}`,
-                body: `客戶已完成初診評估與免責簽名，點擊開啟評估戰情室檢視`,
+                title: `新首次報到表單送出：${c.name || c.phone || '客戶'}`,
+                body: `客戶已完成首次諮詢與服務同意簽名，點擊開啟評估戰情室檢視`,
                 phone: c.phone || c.id,
                 createdAt: nowIso,
                 read: false
@@ -953,12 +962,21 @@ export default function App() {
     setEditingAppt(null);
     setEditingRevenue(null);
     setRealtimeEvents([]);
+    setReceiptCopyBanner(null);
+    setReceiptCopied(false);
   };
 
   const handleUpdatePassword = async (targetId, newPassword) => {
     if (!newPassword.trim()) return alert('密碼不能為空！');
     try {
       await setDoc(doc(db, 'users', targetId), { pwd: newPassword.trim() }, { merge: true });
+      logAuditEvent(db, {
+        actorId: currentUser?.id,
+        actorName: currentUser?.name,
+        action: 'update_password',
+        target: targetId,
+        detail: `更新帳號密碼 (${targetId})`
+      });
       alert('✅ 密碼更新成功！');
       if (currentUser?.id === targetId) {
         setCurrentUser((prev) => ({ ...prev, pwd: newPassword.trim() }));
@@ -975,6 +993,13 @@ export default function App() {
     if (isNaN(rate) || rate < 0 || rate > 100) return alert('請輸入 0 ~ 100 之間的有效數字！');
     try {
       await setDoc(doc(db, 'users', targetId), { commissionRate: rate }, { merge: true });
+      logAuditEvent(db, {
+        actorId: currentUser?.id,
+        actorName: currentUser?.name,
+        action: 'update_commission',
+        target: targetId,
+        detail: `調整顧問 ${targetId} 基礎抽成率為 ${rate}%`
+      });
       alert('✅ 抽成率更新成功！報表已自動重新計算薪資。');
     } catch (err) {
       alert('更新失敗：' + err.message);
@@ -1027,6 +1052,13 @@ export default function App() {
         },
         { merge: true }
       );
+      logAuditEvent(db, {
+        actorId: currentUser?.id,
+        actorName: currentUser?.name,
+        action: 'update_revenue',
+        target: editingRevenue.id,
+        detail: `修改營收紀錄：客戶 ${editingRevenue.customerName || '未填'}、金額 $${finalAmt}、歸屬 ${editingRevenue.advisorId}、日期 ${localDateStr}`
+      });
       setEditingRevenue(null);
       alert('✅ 營收紀錄修改成功！');
     } catch (err) {
@@ -1037,7 +1069,17 @@ export default function App() {
   const handleDeleteRevenue = async (id) => {
     if (window.confirm('⚠️ 確定要刪除這筆營收紀錄嗎？\n(刪除後將從本月報表中永久移除，無法復原)')) {
       try {
+        const targetRec = revenueRecords.find((r) => r.id === id);
         await deleteDoc(doc(db, 'revenueRecords', id));
+        logAuditEvent(db, {
+          actorId: currentUser?.id,
+          actorName: currentUser?.name,
+          action: 'delete_revenue',
+          target: id,
+          detail: targetRec
+            ? `刪除營收紀錄：客戶 ${targetRec.customerName || '未填'}、金額 $${Number(targetRec.finalAmount ?? targetRec.amount) || 0}、歸屬 ${targetRec.advisorId || '-'}`
+            : `刪除營收紀錄 (${id})`
+        });
         alert('🗑️ 已成功刪除！');
       } catch (err) {
         alert('刪除失敗：' + err.message);
@@ -1188,6 +1230,37 @@ export default function App() {
     setCustomItem({ name: '', price: '', qty: 1, sessions: '' });
   };
 
+  const todayAppointments = useMemo(() => {
+    const todayStr = getLocalDateStr();
+    return appointments
+      .filter((a) => a.date === todayStr && a.status !== '已取消')
+      .sort((a, b) =>
+        (a.exactDisplayTime || a.timeSlots?.[0] || '').localeCompare(
+          b.exactDisplayTime || b.timeSlots?.[0] || ''
+        )
+      );
+  }, [appointments]);
+
+  const handleClosePos = () => {
+    setShowPOS(false);
+    setPosApptId('');
+    setPaymentMethod('現金');
+  };
+
+  const handleSelectTodayAppt = (apptId) => {
+    setPosApptId(apptId);
+    if (!apptId) return;
+    const appt = todayAppointments.find((a) => a.id === apptId);
+    if (!appt) return;
+    setPosCustomer({
+      name: appt.name || '',
+      phone: normalizeContact(appt.phone || '')
+    });
+    if (appt.advisorId && appt.advisorId !== 'any') {
+      setCalcAdvisor(appt.advisorId);
+    }
+  };
+
   const handleConfirmPayment = async () => {
     if (isSubmittingPos) return;
     if (cart.length === 0 || cartTotal <= 0) return alert('請先加入商品或服務項目！');
@@ -1197,6 +1270,7 @@ export default function App() {
       (sum, item) => sum + (Number(item.sessions) || 0) * (Number(item.qty) || 1),
       0
     );
+    const hasNonDepositItem = cart.some((item) => (Number(item.sessions) || 0) === 0);
     const cleanPhone = normalizeContact(posCustomer.phone);
 
     if (totalAddedSessions > 0 && !cleanPhone) {
@@ -1205,38 +1279,50 @@ export default function App() {
 
     const advisorName = teamMembers.find((m) => m.id === calcAdvisor)?.name || '未知';
     const matchedCust = cleanPhone ? customerByNormPhone[cleanPhone] : null;
-    const finalCustName = (posCustomer.name || matchedCust?.name || '現場儲值客').trim();
+    const trimmedInputName = (posCustomer.name || '').trim();
+    const finalCustName =
+      trimmedInputName ||
+      (matchedCust?.name || '').trim() ||
+      (cleanPhone ? cleanPhone : '一般現場客');
     const todayStr = getLocalDateStr();
-    const nowIso = new Date().toISOString();
+    const nowDate = new Date();
+    const nowIso = nowDate.toISOString();
+    const nowTimeStr = nowDate.toLocaleTimeString('zh-TW', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    });
 
-    const newRecord = {
-      date: nowIso,
-      dateStr: todayStr,
-      timestamp: nowIso,
-      originalPrice: cartTotal,
-      discount: Number(calcDiscount),
-      finalAmount: calcFinalAmount,
-      amount: calcFinalAmount,
-      advisorId: calcAdvisor,
-      advisorName,
-      customerName: finalCustName,
-      customerPhone: cleanPhone || '',
-      addedSessions: totalAddedSessions,
-      isDeposit: totalAddedSessions > 0,
-      items: cart,
-      isDesignated,
-      isPackageDeduction: false
-    };
+    const nonDepositItems = cart.filter((item) => (Number(item.sessions) || 0) === 0);
+    const summaryServiceName =
+      (nonDepositItems.length > 0 ? nonDepositItems : cart)
+        .map((i) => i.name)
+        .join('、') || '現場結帳服務';
+    const summaryItemsStr =
+      cart
+        .map((i) => (Number(i.qty) > 1 ? `${i.name} x${i.qty}` : i.name))
+        .join('、') || 'POS 結帳';
 
-    const todayAppts = cleanPhone
-      ? appointments.filter(
-          (a) =>
-            a.date === todayStr &&
-            normalizeContact(a.phone) === cleanPhone &&
-            a.status !== '已完成' &&
-            a.status !== '已取消'
-        )
-      : [];
+    const linkedAppt =
+      (posApptId ? appointments.find((a) => a.id === posApptId && a.status !== '已取消') : null) ||
+      (cleanPhone
+        ? appointments.find(
+            (a) =>
+              a.date === todayStr &&
+              normalizeContact(a.phone) === cleanPhone &&
+              a.status !== '已完成' &&
+              a.status !== '已取消'
+          ) ||
+          appointments.find(
+            (a) =>
+              a.date === todayStr &&
+              normalizeContact(a.phone) === cleanPhone &&
+              a.status !== '已取消'
+          )
+        : null);
+
+    const shouldCreateWalkInAppt =
+      !linkedAppt && Boolean(cleanPhone) && (hasNonDepositItem || totalAddedSessions === 0);
 
     setIsSubmittingPos(true);
     try {
@@ -1244,8 +1330,31 @@ export default function App() {
 
       await runTransaction(db, async (transaction) => {
         const revRef = doc(collection(db, 'revenueRecords'));
+        const walkInApptRef = shouldCreateWalkInAppt ? doc(collection(db, 'appointments')) : null;
+        const resolvedApptId = linkedAppt?.id || walkInApptRef?.id || '';
 
-        if (totalAddedSessions > 0 && cleanPhone) {
+        const newRecord = {
+          date: nowIso,
+          dateStr: todayStr,
+          timestamp: nowIso,
+          originalPrice: cartTotal,
+          discount: Number(calcDiscount),
+          finalAmount: calcFinalAmount,
+          amount: calcFinalAmount,
+          advisorId: calcAdvisor,
+          advisorName,
+          customerName: finalCustName,
+          customerPhone: cleanPhone || '',
+          paymentMethod,
+          appointmentId: resolvedApptId,
+          addedSessions: totalAddedSessions,
+          isDeposit: totalAddedSessions > 0,
+          items: cart,
+          isDesignated,
+          isPackageDeduction: false
+        };
+
+        if (cleanPhone) {
           const targetDocId = matchedCust?.id || cleanPhone;
           const custRef = doc(db, 'customers', targetDocId);
           const custSnap = await transaction.get(custRef);
@@ -1253,16 +1362,13 @@ export default function App() {
 
           const currentTotal = Number(custData.totalSessions) || 0;
           const currentRemaining = Number(custData.remainingSessions) || 0;
-          updatedRemaining = currentRemaining + totalAddedSessions;
-          const nowTimeStr = new Date().toLocaleTimeString('zh-TW', {
-            hour: '2-digit',
-            minute: '2-digit',
-            hour12: false
-          });
+          const curRemaining = currentRemaining + totalAddedSessions;
+          updatedRemaining = curRemaining;
 
-          const nextLogs = [
-            ...(Array.isArray(custData.packageLogs) ? custData.packageLogs : []),
-            {
+          const nextLogs = [...(Array.isArray(custData.packageLogs) ? custData.packageLogs : [])];
+
+          if (totalAddedSessions > 0) {
+            nextLogs.push({
               type: 'deposit_add',
               date: todayStr,
               time: nowTimeStr,
@@ -1271,43 +1377,102 @@ export default function App() {
               holderPhone: cleanPhone,
               serviceType: `POS 儲值 +${totalAddedSessions} 堂`,
               advisorName,
-              remainingAfter: updatedRemaining
-            }
-          ].slice(-20);
+              remainingAfter: curRemaining
+            });
+          }
 
-          transaction.set(
-            custRef,
-            {
-              name: finalCustName,
-              phone: cleanPhone,
-              totalSessions: currentTotal + totalAddedSessions,
-              remainingSessions: updatedRemaining,
-              packageLogs: nextLogs
-            },
-            { merge: true }
-          );
+          if (hasNonDepositItem || totalAddedSessions === 0) {
+            nextLogs.push({
+              type: 'service_checkout',
+              date: todayStr,
+              time: nowTimeStr,
+              targetName: finalCustName,
+              holderName: finalCustName,
+              holderPhone: cleanPhone,
+              serviceType: summaryItemsStr,
+              amount: calcFinalAmount,
+              paymentMethod,
+              advisorName,
+              remainingAfter: curRemaining
+            });
+          }
+
+          const custUpdate = {
+            name: finalCustName,
+            phone: cleanPhone,
+            packageLogs: nextLogs.slice(-30)
+          };
+          if (totalAddedSessions > 0) {
+            custUpdate.totalSessions = currentTotal + totalAddedSessions;
+            custUpdate.remainingSessions = curRemaining;
+          }
+
+          transaction.set(custRef, custUpdate, { merge: true });
         }
 
         transaction.set(revRef, newRecord);
 
-        todayAppts.forEach((targetAppt) => {
+        if (linkedAppt) {
           transaction.set(
-            doc(db, 'appointments', targetAppt.id),
-            { status: '已完成' },
+            doc(db, 'appointments', linkedAppt.id),
+            {
+              status: '已完成',
+              ...(linkedAppt.isRecordWritten ? {} : { isRecordWritten: false })
+            },
             { merge: true }
           );
-        });
+        } else if (walkInApptRef) {
+          transaction.set(walkInApptRef, {
+            name: finalCustName,
+            phone: cleanPhone,
+            advisorId: calcAdvisor,
+            advisorName,
+            date: todayStr,
+            timeSlots: [],
+            exactDisplayTime: nowTimeStr,
+            serviceType: summaryServiceName,
+            customerType: matchedCust ? '舊客保養' : '首次評估',
+            status: '已完成',
+            isRecordWritten: false,
+            createdAt: nowIso
+          });
+        }
+      });
+
+      const receiptRemaining =
+        updatedRemaining !== null
+          ? updatedRemaining
+          : Number(matchedCust?.remainingSessions) || 0;
+      const receiptPaymentSummary =
+        totalAddedSessions > 0
+          ? `${paymentMethod} $${calcFinalAmount.toLocaleString()}（儲值 +${totalAddedSessions} 堂）`
+          : `${paymentMethod} $${calcFinalAmount.toLocaleString()}`;
+      const receiptDate = linkedAppt?.date || todayStr;
+      const receiptTime = linkedAppt?.exactDisplayTime || linkedAppt?.gasTime || nowTimeStr;
+      setReceiptCopied(false);
+      setReceiptCopyBanner({
+        text: buildLineReceiptMessage({
+          name: finalCustName,
+          date: receiptDate,
+          time: receiptTime,
+          service: summaryItemsStr,
+          paymentSummary: receiptPaymentSummary,
+          remaining: receiptRemaining
+        }),
+        summary: `${finalCustName}｜${receiptPaymentSummary}（套票剩餘 ${receiptRemaining} 堂）`
       });
 
       setCart([]);
       setCalcDiscount('10');
       setIsDesignated(false);
       setPosCustomer({ phone: '', name: '' });
+      setPosApptId('');
+      setPaymentMethod('現金');
 
       alert(
         totalAddedSessions > 0
-          ? `✅ 收款與儲值成功！\n經手人：${advisorName}\n入帳金額：$${calcFinalAmount} 元\n已為【${finalCustName}】增加 ${totalAddedSessions} 堂（目前剩餘 ${updatedRemaining} 堂）`
-          : `✅ 收款成功！已自動存入雲端\n經手人：${advisorName}\n入帳金額：$${calcFinalAmount} 元`
+          ? `✅ 收款與儲值成功！\n經手人：${advisorName}\n付款方式：${paymentMethod}\n入帳金額：$${calcFinalAmount} 元\n已為【${finalCustName}】增加 ${totalAddedSessions} 堂（目前剩餘 ${updatedRemaining} 堂）`
+          : `✅ 收款成功！已自動存入雲端\n經手人：${advisorName}\n付款方式：${paymentMethod}\n入帳金額：$${calcFinalAmount} 元`
       );
       setShowPOS(false);
     } catch (err) {
@@ -1331,6 +1496,8 @@ export default function App() {
     if (appt.customerType === '首次評估') basePrice = 2000;
     if (appt.timeSlots && appt.timeSlots.length > 2) basePrice += 800 * (appt.timeSlots.length - 2);
 
+    setPosApptId(appt.id || '');
+    setPaymentMethod('現金');
     setPosCustomer({
       phone: normalizeContact(appt.phone || ''),
       name: appt.name || ''
@@ -1350,6 +1517,8 @@ export default function App() {
   };
 
   const handleOpenPosForCustomer = ({ name = '', phone = '' } = {}) => {
+    setPosApptId('');
+    setPaymentMethod('現金');
     setPosCustomer({
       name: name || '',
       phone: normalizeContact(phone || '')
@@ -1377,6 +1546,9 @@ export default function App() {
 
     setIsProcessingPkg(true);
     try {
+      let finalRemaining = Math.max(0, (Number(cust.remainingSessions) || 0) - 1);
+      let receiptTimeStr = appt.exactDisplayTime || appt.gasTime || appt.time || '';
+
       await runTransaction(db, async (transaction) => {
         const custRef = doc(db, 'customers', cust.id);
         const apptRef = doc(db, 'appointments', appt.id);
@@ -1396,12 +1568,14 @@ export default function App() {
         if (currentRemaining <= 0) throw new Error('客戶套票餘額不足');
 
         const nextSessions = currentRemaining - 1;
+        finalRemaining = nextSessions;
         const nowTimeStr = new Date().toLocaleTimeString('zh-TW', {
           hour: '2-digit',
           minute: '2-digit',
           hour12: false
         });
         const apptTimeStr = appt.exactDisplayTime || appt.gasTime || appt.time || nowTimeStr;
+        receiptTimeStr = apptTimeStr;
         const nextLogs = [
           ...(Array.isArray(freshCust.packageLogs) ? freshCust.packageLogs : []),
           {
@@ -1451,6 +1625,22 @@ export default function App() {
         });
       });
 
+      const receiptName = appt.name || cust.name || '貴賓';
+      const receiptDate = appt.date || getLocalDateStr();
+      const receiptService = appt.serviceType || '運動恢復服務';
+      setReceiptCopied(false);
+      setReceiptCopyBanner({
+        text: buildLineReceiptMessage({
+          name: receiptName,
+          date: receiptDate,
+          time: receiptTimeStr,
+          service: receiptService,
+          paymentSummary: '套票核銷 1 堂',
+          remaining: finalRemaining
+        }),
+        summary: `${receiptName}｜套票核銷 1 堂（套票剩餘 ${finalRemaining} 堂）`
+      });
+
       alert('✅ 套票核銷成功！預約已自動結案。');
     } catch (e) {
       alert('核銷失敗：' + e.message);
@@ -1489,6 +1679,10 @@ export default function App() {
 
     setIsProcessingPkg(true);
     try {
+      let finalRemaining = Math.max(0, (Number(mainCust.remainingSessions) || 0) - 1);
+      let holderDisplayName = mainCust.name || '';
+      let receiptTimeStr = appt.exactDisplayTime || appt.gasTime || appt.time || '';
+
       await runTransaction(db, async (transaction) => {
         const mainRef = doc(db, 'customers', mainCust.id);
         const apptRef = doc(db, 'appointments', appt.id);
@@ -1509,18 +1703,21 @@ export default function App() {
         if (currentRemaining <= 0) throw new Error('持票人套票餘額不足');
 
         const nextSessions = currentRemaining - 1;
+        finalRemaining = nextSessions;
+        holderDisplayName = freshMain.name || mainCust.name || '';
         const nowTimeStr = new Date().toLocaleTimeString('zh-TW', {
           hour: '2-digit',
           minute: '2-digit',
           hour12: false
         });
         const apptTimeStr = appt.exactDisplayTime || appt.gasTime || appt.time || nowTimeStr;
+        receiptTimeStr = apptTimeStr;
         const deductEntry = {
           type: 'family_deduct',
           date: appt.date || getLocalDateStr(),
           time: apptTimeStr,
           targetName: appt.name,
-          holderName: freshMain.name || mainCust.name,
+          holderName: holderDisplayName,
           holderPhone: normalizeContact(freshMain.phone || mainCust.id),
           serviceType: appt.serviceType || '',
           advisorName: appt.advisorName || currentUser?.name || '',
@@ -1547,8 +1744,8 @@ export default function App() {
         }
 
         const updatedNeeds = appt.needs
-          ? `${appt.needs}\n[系統註記：由親友 ${freshMain.name || mainCust.name} 扣抵套票]`
-          : `[系統註記：由親友 ${freshMain.name || mainCust.name} 扣抵套票]`;
+          ? `${appt.needs}\n[系統註記：由親友 ${holderDisplayName} 扣抵套票]`
+          : `[系統註記：由親友 ${holderDisplayName} 扣抵套票]`;
 
         transaction.set(
           apptRef,
@@ -1557,7 +1754,7 @@ export default function App() {
             packageDeducted: true,
             deductedFromPhone: normalizeContact(freshMain.phone || mainCust.id),
             deductedFromDocId: mainCust.id,
-            deductedFromName: freshMain.name || mainCust.name,
+            deductedFromName: holderDisplayName,
             packageRevenueId: revRef.id,
             needs: updatedNeeds
           },
@@ -1576,7 +1773,7 @@ export default function App() {
           apptId: appt.id,
           items: [
             {
-              name: `[親友套票核銷] ${appt.serviceType} (由 ${freshMain.name || mainCust.name} 扣抵)`,
+              name: `[親友套票核銷] ${appt.serviceType} (由 ${holderDisplayName} 扣抵)`,
               price: 0,
               qty: 1,
               isBase: true
@@ -1585,6 +1782,23 @@ export default function App() {
           isDesignated: false,
           isPackageDeduction: true
         });
+      });
+
+      const receiptName = appt.name || holderDisplayName || '貴賓';
+      const receiptDate = appt.date || getLocalDateStr();
+      const receiptService = appt.serviceType || '運動恢復服務';
+      const receiptPaymentSummary = `親友套票核銷 1 堂（由 ${holderDisplayName} 扣抵）`;
+      setReceiptCopied(false);
+      setReceiptCopyBanner({
+        text: buildLineReceiptMessage({
+          name: receiptName,
+          date: receiptDate,
+          time: receiptTimeStr,
+          service: receiptService,
+          paymentSummary: receiptPaymentSummary,
+          remaining: finalRemaining
+        }),
+        summary: `${receiptName}｜親友套票核銷 1 堂（${holderDisplayName} 剩餘 ${finalRemaining} 堂）`
       });
 
       alert('✅ 親友套票核銷成功！預約已自動結案。');
@@ -1620,6 +1834,9 @@ export default function App() {
 
     setIsUpdatingStatus(true);
     try {
+      let refundedInTx = false;
+      let refundedHolderLabel = appt.deductedFromName || appt.deductedFromPhone || holderDocId || '';
+
       await runTransaction(db, async (transaction) => {
         const apptRef = doc(db, 'appointments', appt.id);
         const apptSnap = await transaction.get(apptRef);
@@ -1630,6 +1847,7 @@ export default function App() {
           const holderSnap = await transaction.get(holderRef);
           if (holderSnap.exists()) {
             const freshHolder = holderSnap.data();
+            refundedHolderLabel = freshHolder.name || refundedHolderLabel;
             const nextRemaining = (Number(freshHolder.remainingSessions) || 0) + 1;
             const nowTimeStr = new Date().toLocaleTimeString('zh-TW', {
               hour: '2-digit',
@@ -1655,6 +1873,7 @@ export default function App() {
               remainingSessions: nextRemaining,
               packageLogs: nextLogs
             });
+            refundedInTx = true;
           }
 
           // Clean up linked $0 package deduction revenue record if tracked
@@ -1673,6 +1892,16 @@ export default function App() {
           { merge: true }
         );
       });
+
+      if (refundedInTx) {
+        logAuditEvent(db, {
+          actorId: currentUser?.id,
+          actorName: currentUser?.name,
+          action: 'refund_package_session',
+          target: appt.id,
+          detail: `取消預約並回沖 1 堂套票：客戶 ${appt.name || '-'}、持票人 ${refundedHolderLabel}、預約日期 ${appt.date || '-'}`
+        });
+      }
 
       if (newStatus === '已取消') {
         sendWebhook({
@@ -1808,7 +2037,7 @@ export default function App() {
         },
         { merge: true }
       );
-      alert('✅ 客戶備忘錄與療程狀態已成功儲存！ 下次預約時將會跳出提醒。');
+      alert('✅ 客戶備忘錄與調理階段已成功儲存！ 下次預約時將會跳出提醒。');
     } catch (e) {
       alert('儲存失敗：' + e.message);
     }
@@ -2195,6 +2424,13 @@ export default function App() {
         batch.set(doc(db, 'users', member.id), { sortOrder: idx }, { merge: true });
       });
       await batch.commit();
+      logAuditEvent(db, {
+        actorId: currentUser?.id,
+        actorName: currentUser?.name,
+        action: 'reorder_advisors',
+        target: moved.id,
+        detail: `調整顧問排序：${moved.name || moved.id}（位置 ${index + 1} → ${targetIndex + 1}）`
+      });
     } catch (err) {
       alert('調整順序失敗：' + err.message);
     } finally {
@@ -2235,6 +2471,13 @@ export default function App() {
     }
     try {
       await deleteDoc(doc(db, 'users', id));
+      logAuditEvent(db, {
+        actorId: currentUser?.id,
+        actorName: currentUser?.name,
+        action: 'delete_advisor',
+        target: id,
+        detail: `刪除團隊成員：${name} (${id})`
+      });
       alert('🗑️ 團隊成員已刪除！');
     } catch (err) {
       alert('刪除失敗：' + err.message);
@@ -2585,7 +2828,7 @@ export default function App() {
         </div>
       )}
 
-      {/* 歷史紀錄 & 備忘錄彈窗 (含療程狀態切換) */}
+      {/* 歷史紀錄 & 備忘錄彈窗 (含調理階段切換) */}
       {showHistoryModal && (
         <Suspense fallback={LAZY_FALLBACK}>
           <HistoryMemoModal
@@ -2728,6 +2971,15 @@ export default function App() {
                   }`}
                 >
                   <Radar size={17} className="shrink-0" /> 留存雷達
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAdminTab('my-performance')}
+                  className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center gap-2 lg:gap-3 transition-colors ${
+                    adminTab === 'my-performance' ? 'bg-[#e3b5a1] text-[#192039]' : 'text-slate-300 hover:bg-white/5 bg-white/5 lg:bg-transparent'
+                  }`}
+                >
+                  <Award size={17} className="shrink-0" /> 我的業績分潤
                 </button>
 
                 {isBossOrAdmin && (
@@ -3248,7 +3500,7 @@ export default function App() {
                           <Users size={18} /> 目前團隊帳號名單
                         </h4>
                         <span className="text-[11px] font-bold text-slate-400">
-                          順序調整將即時同步至預約、病歷、財務三系統登入選單
+                          順序調整將即時同步至預約、調理紀錄、財務三系統登入選單
                         </span>
                       </div>
                       <table className="w-full text-left text-sm min-w-[580px]">
@@ -3382,6 +3634,24 @@ export default function App() {
                 </div>
               )}
 
+              {/* 我的業績分潤 (全體顧問/管理員可見，僅顯示個人資料) */}
+              {adminTab === 'my-performance' && currentUser && (
+                <Suspense fallback={LAZY_FALLBACK}>
+                  <MyPerformanceView
+                    currentUser={currentUser}
+                    selectedMonth={selectedMonth}
+                    setSelectedMonth={setSelectedMonth}
+                    availableMonths={availableMonths}
+                    appointments={appointments}
+                    revenueRecords={revenueRecords}
+                    teamMembers={teamMembers}
+                    payrollSnapshots={payrollSnapshots}
+                    loadAllHistory={loadAllHistory}
+                    onToggleLoadAllHistory={handleToggleLoadAllHistory}
+                  />
+                </Suspense>
+              )}
+
               {/* 營業營收儀表板 */}
               {adminTab === 'analytics' && isBossOrAdmin && (
                 <Suspense fallback={LAZY_FALLBACK}>
@@ -3507,7 +3777,7 @@ export default function App() {
                                   : 'bg-slate-100 text-slate-500 border-slate-200'
                               }`}
                             >
-                              {hasSignature ? '✍️ 已填初診簽名' : '⚠️ 未簽初診'}
+                              {hasSignature ? '✍️ 已填首次同意書簽名' : '⚠️ 未簽同意書'}
                             </span>
 
                             <span
@@ -3517,7 +3787,7 @@ export default function App() {
                                   : 'bg-rose-50 text-rose-600 border-rose-200'
                               }`}
                             >
-                              {isRecordDone ? '📋 病歷已完成' : '📝 待補病歷'}
+                              {isRecordDone ? '📋 服務紀錄已完成' : '📝 待補服務紀錄'}
                             </span>
 
                             {cust && cust.remainingSessions > 0 && (
@@ -3611,7 +3881,7 @@ export default function App() {
                                 rel="noopener noreferrer"
                                 className="text-xs bg-[#151b2b] text-[#e2bba9] hover:bg-[#202942] px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-all shadow-sm"
                               >
-                                <Activity size={12} /> {isRecordDone ? '檢視病歷／簽名' : '撰寫病歷／評估'}
+                                <Activity size={12} /> {isRecordDone ? '檢視紀錄／同意書' : '撰寫服務紀錄'}
                               </a>
 
                               {apptFilter !== 'past' && appt.status !== '已報到' && appt.status !== '已完成' && (
@@ -3975,7 +4245,7 @@ export default function App() {
         <Suspense fallback={LAZY_FALLBACK}>
           <PosModal
             isOpen={showPOS}
-            onClose={() => setShowPOS(false)}
+            onClose={handleClosePos}
             priceList={priceList}
             depositPlans={depositPlans}
             cart={cart}
@@ -3985,6 +4255,11 @@ export default function App() {
             posCustomer={posCustomer}
             setPosCustomer={setPosCustomer}
             customers={customers}
+            todayAppointments={todayAppointments}
+            posApptId={posApptId}
+            onSelectTodayAppt={handleSelectTodayAppt}
+            paymentMethod={paymentMethod}
+            setPaymentMethod={setPaymentMethod}
             calcAdvisor={calcAdvisor}
             setCalcAdvisor={setCalcAdvisor}
             teamMembers={teamMembers}
@@ -4114,6 +4389,59 @@ export default function App() {
                 <CheckCircle size={16} /> {isSavingEditAppt ? '儲存中...' : '儲存新時間'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {receiptCopyBanner && (
+        <div
+          role="status"
+          className="fixed bottom-5 right-5 z-50 max-w-md w-[calc(100vw-2.5rem)] bg-[#192039] text-white border border-[#e3b5a1]/40 rounded-2xl shadow-2xl p-4 space-y-3 animate-in fade-in"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold text-[#e3b5a1] tracking-wide">
+                ✅ 結帳／核銷完成・可傳送 LINE 確認
+              </p>
+              <p className="text-xs text-slate-200 mt-1 break-words">{receiptCopyBanner.summary}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setReceiptCopyBanner(null);
+                setReceiptCopied(false);
+              }}
+              aria-label="關閉通知"
+              className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-white/10 transition-colors shrink-0"
+            >
+              <X size={16} />
+            </button>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                const ok = await copyToClipboard(receiptCopyBanner.text);
+                if (ok) {
+                  setReceiptCopied(true);
+                } else {
+                  alert('無法自動複製，請手動複製內容。');
+                }
+              }}
+              className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 shadow-sm ${
+                receiptCopied
+                  ? 'bg-emerald-500 text-white'
+                  : 'bg-[#e3b5a1] hover:bg-[#d8a38c] text-[#192039]'
+              }`}
+            >
+              {receiptCopied ? (
+                <>
+                  <Check size={14} /> 已複製！可直接貼上 LINE 傳送
+                </>
+              ) : (
+                '📋 一鍵複製 LINE 消費／餘額確認'
+              )}
+            </button>
           </div>
         </div>
       )}
