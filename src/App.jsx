@@ -2907,9 +2907,14 @@ export default function App() {
             </div>
           </div>
           <h1 className="text-3xl md:text-4xl font-extrabold tracking-[0.26em] text-white">智理運動恢復</h1>
-          <p className="text-xs md:text-sm tracking-[0.38em] font-semibold text-[#e3b5a1] uppercase">
-            Smart Recovery · Movement &amp; Recovery
-          </p>
+          <div className="space-y-1">
+            <p className="text-xs sm:text-sm tracking-[0.36em] font-bold text-[#e3b5a1] uppercase">
+              Smart Recovery
+            </p>
+            <p className="text-[10px] sm:text-xs tracking-[0.26em] font-semibold text-[#9aa486] uppercase">
+              Movement &amp; Recovery
+            </p>
+          </div>
           {!currentUser && (
             <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] sm:text-xs font-medium text-white/55 tracking-wider">
               <span>動作評估與體態優化</span>
