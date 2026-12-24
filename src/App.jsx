@@ -2907,11 +2907,11 @@ export default function App() {
             </div>
           </div>
           <h1 className="text-3xl md:text-4xl font-extrabold tracking-[0.26em] text-white">智理運動恢復</h1>
-          <div className="space-y-1">
-            <p className="text-xs sm:text-sm tracking-[0.36em] font-bold text-[#e3b5a1] uppercase">
+          <div className="space-y-1.5">
+            <p className="text-base sm:text-lg tracking-[0.26em] font-extrabold text-[#e3b5a1] uppercase">
               Smart Recovery
             </p>
-            <p className="text-[10px] sm:text-xs tracking-[0.26em] font-semibold text-[#9aa486] uppercase">
+            <p className="text-xs sm:text-sm tracking-[0.2em] font-bold text-[#9aa486] uppercase">
               Movement &amp; Recovery
             </p>
           </div>
