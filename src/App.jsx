@@ -2906,14 +2906,20 @@ export default function App() {
               />
             </div>
           </div>
-          <h1 className="text-3xl md:text-4xl font-extrabold tracking-[0.26em] text-white">智理運動恢復</h1>
-          <div className="space-y-1.5">
-            <p className="text-base sm:text-lg tracking-[0.26em] font-extrabold text-[#e3b5a1] uppercase">
+          <div className="space-y-1">
+            <h1 className="text-3xl md:text-4xl font-extrabold tracking-[0.26em] text-white">
+              智理運動恢復
+            </h1>
+            <p className="text-lg sm:text-xl tracking-[0.24em] font-extrabold text-[#e3b5a1] uppercase">
               Smart Recovery
             </p>
-            <p className="text-xs sm:text-sm tracking-[0.2em] font-bold text-[#9aa486] uppercase">
+          </div>
+          <div className="flex items-center justify-center gap-3 pt-0.5">
+            <span className="h-px w-6 bg-white/15" />
+            <p className="text-xs sm:text-sm tracking-[0.24em] font-semibold text-[#9aa486] uppercase">
               Movement &amp; Recovery
             </p>
+            <span className="h-px w-6 bg-white/15" />
           </div>
           {!currentUser && (
             <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] sm:text-xs font-medium text-white/55 tracking-wider">
