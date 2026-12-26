@@ -4,7 +4,7 @@ import {
   MessageCircle, Clipboard, Users, LogOut, Key, Copy, Plus, Settings,
   Phone, BarChart, Sparkles, DollarSign, Download, CalendarPlus,
   AlertTriangle, UserPlus, Edit2, ShieldAlert, Zap, Ticket, Package, Trash2,
-  Check, X, Radar, ArrowUp, ArrowDown, Award, QrCode
+  Check, X, Radar, ArrowUp, ArrowDown, Award, QrCode, ShieldCheck
 } from 'lucide-react';
 
 import {
@@ -29,6 +29,8 @@ import SuiteNav from './components/SuiteNav';
 import PublicBookingView from './components/PublicBookingView';
 import NotificationBell from './components/NotificationBell';
 import TomorrowRemindersCard from './components/TomorrowRemindersCard';
+import FollowUpCareCard from './components/FollowUpCareCard';
+import WaitlistRadarCard from './components/WaitlistRadarCard';
 import { UpdateBanner, VersionBadgeButton } from './components/UpdateBanner';
 import { useAutoUpdate } from './hooks/useAutoUpdate';
 
@@ -41,6 +43,7 @@ const PosModal = lazy(() => import('./components/PosModal'));
 const HistoryMemoModal = lazy(() => import('./components/HistoryMemoModal'));
 const RebookModal = lazy(() => import('./components/RebookModal'));
 const CheckinQrModal = lazy(() => import('./components/CheckinQrModal'));
+const DailyClosingModal = lazy(() => import('./components/DailyClosingModal'));
 
 const LAZY_FALLBACK = (
   <div className="bg-[#faf8f5] border border-stone-200/80 rounded-3xl shadow-[0_12px_36px_-10px_rgba(25,32,57,0.12)] overflow-hidden">
@@ -116,15 +119,29 @@ export default function App() {
   const [studioConfig, setStudioConfig] = useState({
     lineOaBasicId: '',
     lineOaInviteUrl: 'https://lin.ee/SaYoB3y',
-    inStoreCheckinKey: 'SR-INSTORE-2026'
+    inStoreCheckinKey: 'SR-INSTORE-2026',
+    studioMapsUrl: '',
+    googleReviewUrl: '',
+    telegramBotToken: '',
+    telegramChatId: '',
+    discordWebhookUrl: '',
+    internalLinePushEnabled: true
   });
   const [studioConfigDraft, setStudioConfigDraft] = useState({
     lineOaBasicId: '',
-    lineOaInviteUrl: 'https://lin.ee/SaYoB3y'
+    lineOaInviteUrl: 'https://lin.ee/SaYoB3y',
+    studioMapsUrl: '',
+    googleReviewUrl: '',
+    telegramBotToken: '',
+    telegramChatId: '',
+    discordWebhookUrl: '',
+    internalLinePushEnabled: true
   });
   const [isSavingStudioConfig, setIsSavingStudioConfig] = useState(false);
   const [studioConfigSaved, setStudioConfigSaved] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
+  const [showDailyClosingModal, setShowDailyClosingModal] = useState(false);
+  const [waitlist, setWaitlist] = useState([]);
   const [isRotatingStoreKey, setIsRotatingStoreKey] = useState(false);
   const [payrollSnapshots, setPayrollSnapshots] = useState({});
   const [activeAdvisors, setActiveAdvisors] = useState([]);
@@ -767,12 +784,23 @@ export default function App() {
       (err) => console.error('payroll_snapshots 監聽失敗：', err)
     );
 
+    const unsubWaitlist = onSnapshot(
+      collection(db, 'waitlist'),
+      (snapshot) => {
+        const list = [];
+        snapshot.forEach((docSnap) => list.push({ id: docSnap.id, ...docSnap.data() }));
+        setWaitlist(list);
+      },
+      (err) => console.error('waitlist 監聽失敗：', err)
+    );
+
     return () => {
       unsubAppt();
       unsubMemos();
       unsubRevenue();
       unsubCustomers();
       unsubSnapshots();
+      unsubWaitlist();
     };
   }, [currentUser, loadAllHistory, sixMonthsAgoStr]);
 
@@ -1219,12 +1247,18 @@ export default function App() {
     }
   };
 
-  // Studio LINE OA & In-Store Check-in Config
+  // Studio Flagship Notification, LINE OA & Links Config
   const handleSaveStudioConfig = async (e) => {
     e.preventDefault();
     const rawId = (studioConfigDraft.lineOaBasicId || '').trim();
     const formattedId = rawId ? (rawId.startsWith('@') ? rawId : `@${rawId}`) : '';
     const cleanInviteUrl = (studioConfigDraft.lineOaInviteUrl || '').trim() || 'https://lin.ee/SaYoB3y';
+    const cleanMapsUrl = (studioConfigDraft.studioMapsUrl || '').trim();
+    const cleanReviewUrl = (studioConfigDraft.googleReviewUrl || '').trim();
+    const cleanTgToken = (studioConfigDraft.telegramBotToken || '').trim();
+    const cleanTgChat = (studioConfigDraft.telegramChatId || '').trim();
+    const cleanDiscord = (studioConfigDraft.discordWebhookUrl || '').trim();
+    const nextInternalLine = studioConfigDraft.internalLinePushEnabled !== false;
 
     setIsSavingStudioConfig(true);
     try {
@@ -1232,20 +1266,64 @@ export default function App() {
         doc(db, 'settings', 'studioConfig'),
         {
           lineOaBasicId: formattedId,
-          lineOaInviteUrl: cleanInviteUrl
+          lineOaInviteUrl: cleanInviteUrl,
+          studioMapsUrl: cleanMapsUrl,
+          googleReviewUrl: cleanReviewUrl,
+          telegramBotToken: cleanTgToken,
+          telegramChatId: cleanTgChat,
+          discordWebhookUrl: cleanDiscord,
+          internalLinePushEnabled: nextInternalLine
         },
         { merge: true }
       );
-      setStudioConfigDraft({
+      setStudioConfigDraft((prev) => ({
+        ...prev,
         lineOaBasicId: formattedId,
-        lineOaInviteUrl: cleanInviteUrl
-      });
+        lineOaInviteUrl: cleanInviteUrl,
+        studioMapsUrl: cleanMapsUrl,
+        googleReviewUrl: cleanReviewUrl,
+        telegramBotToken: cleanTgToken,
+        telegramChatId: cleanTgChat,
+        discordWebhookUrl: cleanDiscord,
+        internalLinePushEnabled: nextInternalLine
+      }));
       setStudioConfigSaved(true);
       setTimeout(() => setStudioConfigSaved(false), 3500);
     } catch (err) {
-      alert('儲存 LINE OA 設定失敗：' + err.message);
+      alert('儲存設定失敗：' + err.message);
     } finally {
       setIsSavingStudioConfig(false);
+    }
+  };
+
+  const handleMarkCareDone = async (appt, updates) => {
+    if (!appt?.id) return;
+    try {
+      await updateDoc(doc(db, 'appointments', appt.id), updates);
+    } catch (err) {
+      alert('更新關懷狀態失敗：' + err.message);
+    }
+  };
+
+  const handleResolveWaitlist = async (item) => {
+    if (!item?.id) return;
+    try {
+      await updateDoc(doc(db, 'waitlist', item.id), {
+        status: 'resolved',
+        resolvedAt: new Date().toISOString()
+      });
+    } catch (err) {
+      alert('更新候補狀態失敗：' + err.message);
+    }
+  };
+
+  const handleDeleteWaitlist = async (item) => {
+    if (!item?.id) return;
+    if (!window.confirm(`確定要刪除 ${item.name || ''} 的候補登記嗎？`)) return;
+    try {
+      await deleteDoc(doc(db, 'waitlist', item.id));
+    } catch (err) {
+      alert('刪除候補失敗：' + err.message);
     }
   };
 
@@ -1871,7 +1949,16 @@ export default function App() {
     if (isProcessingPkg) return;
     if (appt.packageDeducted) return alert('此預約已經扣抵過套票了！');
 
-    const familyPhone = window.prompt('請輸入「持有套票的家人」手機號碼 (10碼)：');
+    const normApptPhone = normalizeContact(appt.phone || '');
+    const targetCust = normApptPhone ? customerByNormPhone[normApptPhone] : null;
+    const prelinkedHolderPhone = normalizeContact(targetCust?.sharedPackageHolderPhone || '');
+
+    const familyPhone = window.prompt(
+      prelinkedHolderPhone
+        ? `已自動帶入授權共用主卡人（${targetCust?.sharedPackageHolderName || prelinkedHolderPhone}）手機號碼，按確定即可核銷（或改輸入其他家人號碼）：`
+        : '請輸入「持有套票的家人」手機號碼 (10碼)：',
+      prelinkedHolderPhone
+    );
     if (!familyPhone || familyPhone.trim() === '') return;
 
     const searchPhone = normalizeContact(familyPhone);
@@ -1890,9 +1977,6 @@ export default function App() {
     ) {
       return;
     }
-
-    const normApptPhone = normalizeContact(appt.phone || '');
-    const targetCust = normApptPhone ? customerByNormPhone[normApptPhone] : null;
 
     setIsProcessingPkg(true);
     try {
@@ -2957,6 +3041,15 @@ export default function App() {
                 <QrCode size={15} /> 報到 QR
               </button>
 
+              <button
+                type="button"
+                onClick={() => setShowDailyClosingModal(true)}
+                className="bg-[#1b233d]/95 hover:bg-[#253052] text-white/90 hover:text-[#e3b5a1] border border-white/15 font-bold py-2 sm:py-2.5 px-3 sm:px-3.5 rounded-full shadow-[0_4px_16px_-4px_rgba(0,0,0,0.35)] backdrop-blur-md flex items-center gap-1.5 transition-all duration-200 active:scale-[0.98] text-xs sm:text-sm whitespace-nowrap"
+                title="打烊一鍵日結與收銀／扣堂／紀錄防漏核對"
+              >
+                <ShieldCheck size={15} className="text-[#9aa486]" /> 日結核對
+              </button>
+
               <SuiteNav
                 currentUser={currentUser}
                 currentApp="recovery"
@@ -3693,11 +3786,108 @@ export default function App() {
                             當未填寫 @ID 或客戶以非手機號碼預約時，將自動導向此官方 LINE 加好友連結並協助複製綁定碼。
                           </p>
                         </div>
+
+                        <div>
+                          <label className="block text-xs sm:text-sm font-bold text-[#192039] mb-1.5">
+                            🗺️ 工作室 Google 地圖導航連結（顯示於 LINE 黑金預約卡）
+                          </label>
+                          <input
+                            type="url"
+                            placeholder="例如：https://maps.app.goo.gl/..."
+                            value={studioConfigDraft.studioMapsUrl || ''}
+                            onChange={(e) =>
+                              setStudioConfigDraft((prev) => ({ ...prev, studioMapsUrl: e.target.value }))
+                            }
+                            className="w-full px-4 py-3 bg-white border border-stone-200/90 rounded-2xl text-sm font-bold text-[#192039] outline-none focus:ring-2 focus:ring-[#e3b5a1] transition-all"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs sm:text-sm font-bold text-[#192039] mb-1.5">
+                            ⭐ Google 地圖五星好評短連結（帶入課後 48hr 好評邀請）
+                          </label>
+                          <input
+                            type="url"
+                            placeholder="例如：https://g.page/r/.../review"
+                            value={studioConfigDraft.googleReviewUrl || ''}
+                            onChange={(e) =>
+                              setStudioConfigDraft((prev) => ({ ...prev, googleReviewUrl: e.target.value }))
+                            }
+                            className="w-full px-4 py-3 bg-white border border-stone-200/90 rounded-2xl text-sm font-bold text-[#192039] outline-none focus:ring-2 focus:ring-[#e3b5a1] transition-all"
+                          />
+                        </div>
+                      </div>
+
+                      {/* 旗艦內部零額度分流通知中心（Telegram / Discord + 省 LINE 200 則開關） */}
+                      <div className="bg-white/90 border border-stone-200/80 rounded-2xl p-4 space-y-3.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <h4 className="text-sm font-black text-[#192039]">
+                              🔔 旗艦內部通知分流（選填・把每月 200 則免費 LINE 額度全留給客人）
+                            </h4>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                              串接免費無限則數的 Telegram 或 Discord 後，可關閉老闆個人 LINE 推播，到店報到與新預約皆即時免費震動通知！
+                            </p>
+                          </div>
+                          <label className="inline-flex items-center gap-2 text-xs font-bold text-[#192039] bg-[#f6f5f0] px-3 py-1.5 rounded-xl border border-stone-200 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={studioConfigDraft.internalLinePushEnabled !== false}
+                              onChange={(e) =>
+                                setStudioConfigDraft((prev) => ({
+                                  ...prev,
+                                  internalLinePushEnabled: e.target.checked
+                                }))
+                              }
+                              className="accent-[#192039]"
+                            />
+                            <span>新預約／取消同步推播至老闆個人 LINE</span>
+                          </label>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                          <input
+                            type="text"
+                            placeholder="Telegram Bot Token（選填）"
+                            value={studioConfigDraft.telegramBotToken || ''}
+                            onChange={(e) =>
+                              setStudioConfigDraft((prev) => ({
+                                ...prev,
+                                telegramBotToken: e.target.value
+                              }))
+                            }
+                            className="px-3.5 py-2.5 bg-[#f6f5f0] border border-stone-200/80 rounded-xl text-xs font-bold text-[#192039] outline-none focus:bg-white"
+                          />
+                          <input
+                            type="text"
+                            placeholder="Telegram Chat ID（選填）"
+                            value={studioConfigDraft.telegramChatId || ''}
+                            onChange={(e) =>
+                              setStudioConfigDraft((prev) => ({
+                                ...prev,
+                                telegramChatId: e.target.value
+                              }))
+                            }
+                            className="px-3.5 py-2.5 bg-[#f6f5f0] border border-stone-200/80 rounded-xl text-xs font-bold text-[#192039] outline-none focus:bg-white"
+                          />
+                          <input
+                            type="url"
+                            placeholder="Discord Webhook URL（選填）"
+                            value={studioConfigDraft.discordWebhookUrl || ''}
+                            onChange={(e) =>
+                              setStudioConfigDraft((prev) => ({
+                                ...prev,
+                                discordWebhookUrl: e.target.value
+                              }))
+                            }
+                            className="px-3.5 py-2.5 bg-[#f6f5f0] border border-stone-200/80 rounded-xl text-xs font-bold text-[#192039] outline-none focus:bg-white"
+                          />
+                        </div>
                       </div>
 
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
                         <div className="flex-1 bg-white/85 border border-[#9aa486]/35 rounded-2xl px-4 py-3 text-xs font-bold text-[#4a5738] leading-relaxed">
-                          已綁定官方 LINE 的客戶，將於預約前一日下午 13:30 由系統自動發送 LINE 提醒，並自動標記為「已提醒」。店內現場報到僅限掃描「智理服務紀錄庫 → 店內報到立牌」或店內平板，線上僅開放預填行前評估表。
+                          已綁定官方 LINE 的客戶，將於預約前一日下午 13:30 自動收到「智理黑金互動預約卡」（含一鍵確認出席、地圖導航與行前評估）。
                         </div>
 
                         <button
@@ -3706,7 +3896,7 @@ export default function App() {
                           className="shrink-0 bg-[#192039] hover:bg-[#232d48] text-[#e3b5a1] px-6 py-3 rounded-2xl text-sm font-bold shadow-sm transition-all disabled:opacity-60 flex items-center justify-center gap-2"
                         >
                           {studioConfigSaved ? <Check size={16} /> : <MessageCircle size={16} className="text-[#06C755]" />}
-                          <span>{isSavingStudioConfig ? '儲存中...' : '儲存 LINE OA 設定'}</span>
+                          <span>{isSavingStudioConfig ? '儲存中...' : '儲存旗艦通知與連結設定'}</span>
                         </button>
                       </div>
                     </form>
@@ -4183,6 +4373,25 @@ export default function App() {
                     onUnbindLine={handleUnbindCustomerLine}
                   />
 
+                  <WaitlistRadarCard
+                    waitlist={waitlist}
+                    appointments={appointments}
+                    schedules={schedules}
+                    isBossOrAdmin={isBossOrAdmin}
+                    currentUser={currentUser}
+                    onResolveWaitlist={handleResolveWaitlist}
+                    onDeleteWaitlist={handleDeleteWaitlist}
+                  />
+
+                  <FollowUpCareCard
+                    appointments={appointments}
+                    studioConfig={studioConfig}
+                    isBossOrAdmin={isBossOrAdmin}
+                    adminViewAdvisor={adminViewAdvisor}
+                    currentUser={currentUser}
+                    onMarkCareDone={handleMarkCareDone}
+                  />
+
                   {displayAppointments.length === 0 && (
                     <div className="bg-white p-10 rounded-2xl border border-dashed border-stone-300/80 text-center text-slate-400 font-bold">
                       目前此篩選條件下沒有預約
@@ -4192,6 +4401,10 @@ export default function App() {
                   {displayAppointments.map((appt) => {
                     const normPhone = normalizeContact(appt.phone || '');
                     const cust = normPhone ? customerByNormPhone[normPhone] : null;
+                    const sharedHolder =
+                      cust?.sharedPackageHolderPhone && (cust.remainingSessions || 0) <= 0
+                        ? customerByNormPhone[normalizeContact(cust.sharedPackageHolderPhone)]
+                        : null;
                     const memoObj = normPhone ? memoByNormPhone[normPhone] : null;
                     const hasSignature = Boolean(cust?.signature);
                     const isRecordDone = Boolean(appt.isRecordWritten);
@@ -4217,6 +4430,12 @@ export default function App() {
                             <span className="text-[11px] bg-[#f6f5f0] border border-stone-200/80 px-2 py-0.5 rounded-md font-bold text-slate-600">
                               {appt.customerType}
                             </span>
+
+                            {appt.clientConfirmed && (
+                              <span className="text-[11px] bg-[#06C755]/15 text-[#057a35] px-2 py-0.5 rounded-md font-black border border-[#06C755]/30">
+                                💚 客戶已確認出席
+                              </span>
+                            )}
 
                             {memoObj?.status === 'maintenance' && (
                               <span className="text-[11px] bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-md font-bold border border-emerald-200/80">
@@ -4245,11 +4464,15 @@ export default function App() {
                               {isRecordDone ? '📋 服務紀錄已完成' : '📝 待補服務紀錄'}
                             </span>
 
-                            {cust && cust.remainingSessions > 0 && (
+                            {cust && cust.remainingSessions > 0 ? (
                               <span className="text-[11px] bg-amber-50 text-amber-800 px-2.5 py-0.5 rounded-md font-black border border-amber-200/80 tabular-nums">
                                 套票剩 {cust.remainingSessions} 堂
                               </span>
-                            )}
+                            ) : sharedHolder && (sharedHolder.remainingSessions || 0) > 0 ? (
+                              <span className="text-[11px] bg-amber-50 text-amber-800 px-2.5 py-0.5 rounded-md font-black border border-amber-200/80 tabular-nums">
+                                👨‍👩‍👧 共用主卡({sharedHolder.name})剩 {sharedHolder.remainingSessions} 堂
+                              </span>
+                            ) : null}
 
                             <span className="bg-[#192039] text-[#e3b5a1] px-2.5 py-0.5 rounded-md text-xs font-bold tracking-wider tabular-nums">
                               {appt.date} {appt.exactDisplayTime}
@@ -4722,6 +4945,18 @@ export default function App() {
             onRotateStoreKey={handleRotateStoreKey}
             isRotatingKey={isRotatingStoreKey}
             onClose={() => setShowQrModal(false)}
+          />
+        </Suspense>
+      )}
+
+      {/* 打烊一鍵日結與防漏核對彈窗 */}
+      {showDailyClosingModal && currentUser && (
+        <Suspense fallback={LAZY_FALLBACK}>
+          <DailyClosingModal
+            appointments={appointments}
+            revenueRecords={revenueRecords}
+            currentUser={currentUser}
+            onClose={() => setShowDailyClosingModal(false)}
           />
         </Suspense>
       )}

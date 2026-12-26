@@ -3,7 +3,7 @@ import {
   Calendar, CheckCircle, MessageSquare, PlusCircle,
   RefreshCw, Sparkles, AlertTriangle, FileText, Copy, Check, ExternalLink, X
 } from 'lucide-react';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, collection, addDoc } from 'firebase/firestore';
 import { signInAnonymously } from 'firebase/auth';
 import { db, auth } from '../config/firebase';
 import {
@@ -11,6 +11,7 @@ import {
   getLocalDateStr, generateGoogleCalendarLink, copyToClipboard
 } from '../utils/shared';
 import LineBindCard from './LineBindCard';
+import ClientPassportSection from './ClientPassportSection';
 
 const BookingDisclaimer = () => {
   const [isOpen, setIsOpen] = useState(false);
@@ -209,6 +210,57 @@ export default function PublicBookingView({
     }
   };
 
+  const [showWaitlistForm, setShowWaitlistForm] = useState(false);
+  const [waitlistPeriod, setWaitlistPeriod] = useState('不限時段');
+  const [waitlistNote, setWaitlistNote] = useState('');
+  const [isSavingWaitlist, setIsSavingWaitlist] = useState(false);
+  const [waitlistSuccess, setWaitlistSuccess] = useState(false);
+
+  const handleSubmitWaitlist = async () => {
+    const cleanName = (formData.name || '').trim();
+    const cleanPhone = normalizeContact(formData.phone || '');
+    if (!cleanName || !cleanPhone) {
+      alert('請先在上方填寫您的「姓名」與「聯絡電話」，即可一鍵登記候補！');
+      return;
+    }
+    if (!formData.date) {
+      alert('請先選擇您希望候補的「日期」！');
+      return;
+    }
+    setIsSavingWaitlist(true);
+    try {
+      if (!auth.currentUser) {
+        await signInAnonymously(auth);
+      }
+      const advObj = teamMembers.find((m) => m.id === formData.advisorId);
+      await addDoc(collection(db, 'waitlist'), {
+        name: cleanName,
+        phone: cleanPhone,
+        date: formData.date,
+        preferredPeriod: waitlistPeriod,
+        serviceType: formData.serviceType || '運動恢復調理',
+        advisorId: formData.advisorId || 'any',
+        advisorName:
+          formData.advisorId === 'any' || !formData.advisorId
+            ? '不指定顧問'
+            : advObj?.name || formData.advisorId,
+        note: waitlistNote.trim(),
+        status: 'waiting',
+        createdAt: new Date().toISOString()
+      });
+      setWaitlistSuccess(true);
+      setWaitlistNote('');
+      setTimeout(() => {
+        setWaitlistSuccess(false);
+        setShowWaitlistForm(false);
+      }, 4000);
+    } catch (err) {
+      alert('登記候補失敗：' + err.message);
+    } finally {
+      setIsSavingWaitlist(false);
+    }
+  };
+
   return (
     <div className="max-w-2xl mx-auto space-y-6">
       <div className="flex bg-[#12182b]/90 backdrop-blur-md p-1.5 rounded-2xl max-w-md mx-auto mb-8 border border-white/10 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.35)] gap-1">
@@ -232,7 +284,7 @@ export default function PublicBookingView({
               : 'text-white/55 hover:text-white/90 hover:bg-white/[0.06]'
           }`}
         >
-          我的預約查詢
+          我的預約 / 護照
         </button>
         <a
           href={`${SUITE_URLS.medical}/intake`}
@@ -604,25 +656,96 @@ export default function PublicBookingView({
                         請先選擇上方「指定顧問」與「日期」
                       </div>
                     ) : clientAvailableSlots.length === 0 ? (
-                      <div className="text-base text-rose-500 bg-rose-50 border border-rose-200/70 p-6 rounded-2xl text-center font-bold">
-                        該日無可預約時段
+                      <div className="bg-rose-50/70 border border-rose-200/80 p-5 rounded-2xl text-center space-y-2.5">
+                        <p className="text-base text-rose-600 font-bold">該日目前時段已額滿或未開放</p>
+                        <button
+                          type="button"
+                          onClick={() => setShowWaitlistForm(true)}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#192039] text-[#e3b5a1] text-xs sm:text-sm font-bold shadow-sm hover:bg-[#242e52] transition-colors"
+                        >
+                          ⚡ 排入此日候補釋出通知
+                        </button>
                       </div>
                     ) : (
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                        {clientAvailableSlots.map((slot) => (
+                      <div className="space-y-3">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                          {clientAvailableSlots.map((slot) => (
+                            <button
+                              key={slot}
+                              type="button"
+                              onClick={() => handleToggleClientSlot(slot)}
+                              className={`py-3 text-base rounded-xl border font-bold tabular-nums transition-all duration-200 ${
+                                formData.timeSlots.includes(slot)
+                                  ? 'bg-[#192039] text-[#e3b5a1] border-[#192039] shadow-sm'
+                                  : 'bg-white text-slate-600 border-stone-200/80 hover:border-[#192039]/35 hover:bg-[#f6f5f0]'
+                              }`}
+                            >
+                              {slot}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="text-right">
                           <button
-                            key={slot}
                             type="button"
-                            onClick={() => handleToggleClientSlot(slot)}
-                            className={`py-3 text-base rounded-xl border font-bold tabular-nums transition-all duration-200 ${
-                              formData.timeSlots.includes(slot)
-                                ? 'bg-[#192039] text-[#e3b5a1] border-[#192039] shadow-sm'
-                                : 'bg-white text-slate-600 border-stone-200/80 hover:border-[#192039]/35 hover:bg-[#f6f5f0]'
-                            }`}
+                            onClick={() => setShowWaitlistForm((p) => !p)}
+                            className="text-xs font-bold text-slate-500 hover:text-[#192039] underline underline-offset-4 transition-colors"
                           >
-                            {slot}
+                            {showWaitlistForm ? '收合候補登記' : '想要的時段已額滿？點此登記候補通知'}
                           </button>
-                        ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {showWaitlistForm && formData.date && (
+                      <div className="mt-3 p-4 rounded-2xl bg-[#faf8f4] border border-[#e3b5a1]/65 space-y-3 animate-fade-up">
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm font-black text-[#192039]">
+                            ⚡ 登記 {formData.date} 候補通知
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setShowWaitlistForm(false)}
+                            className="text-xs text-slate-400 hover:text-slate-600 font-bold"
+                          >
+                            關閉
+                          </button>
+                        </div>
+                        <p className="text-xs text-slate-600 leading-relaxed">
+                          請先確認上方已填妥「姓名」與「聯絡電話」。一旦有人改期或釋出名額，我們將優先通知您遞補！
+                        </p>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <select
+                            value={waitlistPeriod}
+                            onChange={(e) => setWaitlistPeriod(e.target.value)}
+                            className="p-2.5 rounded-xl bg-white border border-stone-200 text-sm font-bold text-[#192039] outline-none"
+                          >
+                            <option value="不限時段">不限時段皆可</option>
+                            <option value="上午時段 (10:00-13:00)">上午時段 (10:00-13:00)</option>
+                            <option value="下午時段 (13:00-18:00)">下午時段 (13:00-18:00)</option>
+                            <option value="晚間時段 (18:00-21:30)">晚間時段 (18:00-21:30)</option>
+                          </select>
+                          <input
+                            type="text"
+                            value={waitlistNote}
+                            onChange={(e) => setWaitlistNote(e.target.value)}
+                            placeholder="方便的時間備註（選填）"
+                            className="p-2.5 rounded-xl bg-white border border-stone-200 text-sm outline-none"
+                          />
+                        </div>
+                        {waitlistSuccess ? (
+                          <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800 text-center">
+                            ✅ 已為您排入候補名單！若有時段釋出將優先通知您。
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={isSavingWaitlist}
+                            onClick={handleSubmitWaitlist}
+                            className="w-full py-2.5 rounded-xl bg-[#192039] hover:bg-[#232d48] text-[#e3b5a1] text-sm font-bold transition-colors disabled:opacity-60"
+                          >
+                            {isSavingWaitlist ? '登記候補中...' : '送出候補登記'}
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -645,136 +768,40 @@ export default function PublicBookingView({
         </>
       )}
 
-      {appMode === 'tracking' && (() => {
-        const todayStr = getLocalDateStr();
-        const upcomingFirstTimeAppt = (clientAppts || []).find(
-          (appt) =>
-            appt.status !== '已取消' &&
-            appt.status !== '已完成' &&
-            (!appt.date || appt.date >= todayStr) &&
-            !appt.intakeCompleted &&
-            (appt.isFirstTime === 'yes' || appt.customerType === '首次評估')
-        );
-        const trackingPhone =
-          (/^09\d{8}$/.test(normalizeContact(clientSearchPhone))
-            ? clientSearchPhone
-            : clientAppts?.[0]?.phone || clientSearchPhone) || '';
-        const trackingIntakeUrl = upcomingFirstTimeAppt
-          ? `${SUITE_URLS.medical}/intake?name=${encodeURIComponent(
-              upcomingFirstTimeAppt.name || ''
-            )}&phone=${encodeURIComponent(
-              normalizeContact(upcomingFirstTimeAppt.phone || trackingPhone)
-            )}`
-          : '';
+      {appMode === 'tracking' && (
+        <div className="bg-white rounded-3xl border border-stone-200/80 shadow-[0_8px_30px_-8px_rgba(25,32,57,0.14)] p-6 sm:p-8 relative min-h-[400px] animate-fade-up">
+          <h2 className="text-xl font-bold mb-6 flex items-center gap-2 text-[#192039] border-b border-stone-200/80 pb-4 tracking-tight">
+            <Calendar className="text-[#9aa486]" /> 我的預約與運動恢復護照
+          </h2>
+          <form onSubmit={handleSearchAppt} className="flex flex-col sm:flex-row gap-3 mb-6">
+            <input
+              type="text"
+              value={clientSearchPhone}
+              onChange={(e) => setClientSearchPhone(e.target.value)}
+              placeholder="請輸入您預約時的 10 碼手機號碼"
+              className="flex-1 p-4 bg-[#f6f5f0] border border-stone-200/80 rounded-xl text-base outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] font-bold transition-all tabular-nums"
+              required
+            />
+            <button
+              type="submit"
+              disabled={isSearchingAppt}
+              className="bg-gradient-to-b from-[#192039] to-[#12182b] hover:from-[#232d48] hover:to-[#192039] text-[#e3b5a1] py-4 px-8 rounded-xl font-bold transition-all duration-200 text-lg shadow-sm disabled:opacity-60"
+            >
+              {isSearchingAppt ? '開啟中...' : '開啟護照'}
+            </button>
+          </form>
 
-        return (
-          <div className="bg-white rounded-3xl border border-stone-200/80 shadow-[0_8px_30px_-8px_rgba(25,32,57,0.14)] p-6 sm:p-8 relative min-h-[400px] animate-fade-up">
-            <h2 className="text-xl font-bold mb-6 flex items-center gap-2 text-[#192039] border-b border-stone-200/80 pb-4 tracking-tight">
-              <Calendar className="text-[#9aa486]" /> 查詢與管理我的預約
-            </h2>
-            <form onSubmit={handleSearchAppt} className="flex flex-col sm:flex-row gap-3 mb-6">
-              <input
-                type="text"
-                value={clientSearchPhone}
-                onChange={(e) => setClientSearchPhone(e.target.value)}
-                placeholder="請輸入您預約時的電話號碼或 LINE ID"
-                className="flex-1 p-4 bg-[#f6f5f0] border border-stone-200/80 rounded-xl text-base outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] font-bold transition-all tabular-nums"
-                required
-              />
-              <button
-                type="submit"
-                disabled={isSearchingAppt}
-                className="bg-gradient-to-b from-[#192039] to-[#12182b] hover:from-[#232d48] hover:to-[#192039] text-[#e3b5a1] py-4 px-8 rounded-xl font-bold transition-all duration-200 text-lg shadow-sm disabled:opacity-60"
-              >
-                {isSearchingAppt ? '查詢中...' : '查詢'}
-              </button>
-            </form>
-
-            {hasSearched && !isSearchingAppt && clientAppts.length > 0 && (
-              <div className="space-y-3 mb-6">
-                {upcomingFirstTimeAppt && trackingIntakeUrl && (
-                  <div className="bg-gradient-to-br from-[#faf6f1] via-[#fdf8f3] to-[#f4f7f0] border border-[#e3b5a1] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)]">
-                    <div className="min-w-0">
-                      <span className="inline-block text-[11px] font-black bg-[#e3b5a1]/30 text-[#192039] px-2 py-0.5 rounded-full mb-1">
-                        首次來訪行前預填
-                      </span>
-                      <p className="text-sm font-black text-[#192039]">
-                        到店前可先線上完成行前評估與服務同意書，現場免等待！
-                      </p>
-                    </div>
-                    <a
-                      href={trackingIntakeUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="shrink-0 bg-[#192039] hover:bg-[#232d48] text-[#e3b5a1] px-4 py-2.5 rounded-xl text-sm font-bold flex items-center justify-center gap-1.5 shadow-sm transition-colors"
-                    >
-                      <span>📝 預填行前評估表</span>
-                      <ExternalLink size={15} />
-                    </a>
-                  </div>
-                )}
-
-                <LineBindCard
-                  phone={trackingPhone}
-                  studioConfig={studioConfig}
-                  customerByNormPhone={customerByNormPhone}
-                  isBoundOverride={trackingLineBound}
-                  compact
-                  inStoreNote="📍 預約當日請於抵達店內現場後掃描櫃檯立牌完成報到"
-                />
-              </div>
-            )}
-
-            <div className="space-y-4">
-              {hasSearched && !isSearchingAppt && clientAppts.length === 0 && (
-                <p className="text-center text-slate-400 py-10 text-base">找不到此電話或 LINE ID 的預約紀錄</p>
-              )}
-              {clientAppts.map((appt, idx) => (
-                <div
-                  key={appt.id || idx}
-                  className="bg-white border border-stone-200/80 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] hover:shadow-[0_8px_24px_-8px_rgba(25,32,57,0.12)] transition-all duration-200 p-5 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                >
-                  <div>
-                    <div className="flex items-center gap-2 mb-2 flex-wrap">
-                      <span className="font-bold text-[#192039] text-lg tabular-nums">{appt.date}</span>
-                      <span
-                        className={`text-sm px-2.5 py-0.5 rounded-lg font-bold ${
-                          appt.status === 'confirmed'
-                            ? 'bg-blue-50 text-blue-700 border border-blue-200/70'
-                            : appt.status === '已報到'
-                              ? 'bg-[#eef5ec] text-[#3d6b47] border border-[#9aa486]/50'
-                              : appt.status === '已完成'
-                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
-                                : 'bg-rose-50 text-rose-700 border border-rose-200/70'
-                        }`}
-                      >
-                        {appt.status === 'confirmed'
-                          ? '保留中'
-                          : appt.status === '已報到'
-                            ? '已到店報到'
-                            : appt.status}
-                      </span>
-                    </div>
-                    <p className="text-base text-slate-600 font-bold tabular-nums">{appt.exactDisplayTime} | {appt.serviceType}</p>
-                    <p className="text-sm text-slate-500 mt-1">顧問: {appt.advisorName}</p>
-                  </div>
-                  {appt.status === 'confirmed' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        alert('為確保品質，變更預約請聯繫官方 LINE 由專人為您服務');
-                      }}
-                      className="text-sm bg-[#f6f5f0] border border-stone-200/80 text-slate-700 px-4 py-2.5 rounded-xl font-bold hover:bg-stone-200/70 transition-colors shrink-0"
-                    >
-                      申請變更
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-        );
-      })()}
+          {hasSearched && !isSearchingAppt && (
+            <ClientPassportSection
+              searchPhone={clientSearchPhone}
+              clientAppts={clientAppts}
+              studioConfig={studioConfig}
+              customerByNormPhone={customerByNormPhone}
+              isBoundOverride={trackingLineBound}
+            />
+          )}
+        </div>
+      )}
     </div>
   );
 }

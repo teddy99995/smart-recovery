@@ -218,6 +218,11 @@ export default function TomorrowRemindersCard({
                         ⏳ 待提醒
                       </span>
                     )}
+                    {appt.clientConfirmed && (
+                      <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-[#06C755]/15 text-[#057a35] border border-[#06C755]/30">
+                        💚 已確認出席
+                      </span>
+                    )}
                   </div>
                   {needsIntake && (
                     <p className="text-[11px] font-bold text-[#6c7858]">
