@@ -234,7 +234,7 @@ export default function App() {
   };
   const [selectedAnalyticsAdvisors, setSelectedAnalyticsAdvisors] = useState([]);
 
-  const [newAdvisor, setNewAdvisor] = useState({ id: '', name: '', pwd: '', role: 'advisor', commissionRate: 50 });
+  const [newAdvisor, setNewAdvisor] = useState({ id: '', name: '', pwd: '', role: 'advisor', commissionRate: 50, calendarId: '' });
   const [newProduct, setNewProduct] = useState({ type: 'services', name: '', price: '', commission: '' });
   const [newPlan, setNewPlan] = useState({ label: '', sessions: '', defaultPrice: '' });
   const [editingPlanId, setEditingPlanId] = useState(null);
@@ -1056,6 +1056,33 @@ export default function App() {
         detail: `調整顧問 ${targetId} 基礎抽成率為 ${rate}%`
       });
       alert('✅ 抽成率更新成功！報表已自動重新計算薪資。');
+    } catch (err) {
+      alert('更新失敗：' + err.message);
+    }
+  };
+
+  const getAdvisorCalendarId = (advisorId) =>
+    teamMembers.find((m) => m.id === advisorId)?.calendarId || '';
+
+  const handleUpdateCalendarId = async (targetId, newCalendarId) => {
+    if (!isBossOrAdmin) return;
+    const cleanedCalendarId = String(newCalendarId || '').trim();
+    try {
+      await setDoc(doc(db, 'users', targetId), { calendarId: cleanedCalendarId }, { merge: true });
+      logAuditEvent(db, {
+        actorId: currentUser?.id,
+        actorName: currentUser?.name,
+        action: 'update_calendar_id',
+        target: targetId,
+        detail: cleanedCalendarId
+          ? `更新顧問 ${targetId} Google 日曆 ID 為 ${cleanedCalendarId}`
+          : `清除顧問 ${targetId} Google 日曆 ID（改用工作室預設日曆）`
+      });
+      alert(
+        cleanedCalendarId
+          ? '✅ Google 日曆 ID 更新成功！後續預約將自動同步至該日曆。'
+          : '✅ 已清除專屬日曆設定，後續預約將同步至工作室預設日曆。'
+      );
     } catch (err) {
       alert('更新失敗：' + err.message);
     }
@@ -1959,6 +1986,10 @@ export default function App() {
       if (newStatus === '已取消') {
         sendWebhook({
           action: 'cancel',
+          appointmentId: appt.id,
+          advisorId: appt.advisorId || '',
+          advisorName: appt.advisorName || '',
+          calendarId: getAdvisorCalendarId(appt.advisorId),
           name: appt.name,
           date: appt.date,
           time: appt.gasTime || appt.exactDisplayTime,
@@ -2036,7 +2067,7 @@ export default function App() {
       const exactDisplayTime = formatTimeSlots(chosenSlots);
       const gasTime = `${chosenSlots[0].split('-')[0]}-${chosenSlots[chosenSlots.length - 1].split('-')[1]}`;
 
-      await addDoc(collection(db, 'appointments'), {
+      const rebookDocRef = await addDoc(collection(db, 'appointments'), {
         name: rebookCustomer.name,
         phone: cleanRebookPhone,
         isFirstTime: 'no',
@@ -2055,6 +2086,10 @@ export default function App() {
 
       sendWebhook({
         action: 'new',
+        appointmentId: rebookDocRef.id,
+        advisorId: rebookFormData.consultant,
+        advisorName: finalAdvisorName,
+        calendarId: getAdvisorCalendarId(rebookFormData.consultant),
         name: rebookCustomer.name,
         date: rebookFormData.date,
         time: gasTime,
@@ -2253,7 +2288,7 @@ export default function App() {
         ? `${SUITE_URLS.medical}/intake?name=${encodeURIComponent(formData.name)}&phone=${encodeURIComponent(cleanPhone)}`
         : '';
 
-      await addDoc(collection(db, 'appointments'), {
+      const apptDocRef = await addDoc(collection(db, 'appointments'), {
         ...formData,
         phone: cleanPhone,
         advisorId: finalAdvisorId,
@@ -2269,6 +2304,10 @@ export default function App() {
 
       sendWebhook({
         action: 'new',
+        appointmentId: apptDocRef.id,
+        advisorId: finalAdvisorId,
+        advisorName: finalAdvisorName,
+        calendarId: getAdvisorCalendarId(finalAdvisorId),
         name: formData.name,
         date: formData.date,
         time: gasTime,
@@ -2395,7 +2434,16 @@ export default function App() {
   const handleDelete = async (appt) => {
     if (window.confirm(`確定要取消 ${appt.name} (${appt.date} ${appt.exactDisplayTime}) 的預約嗎？`)) {
       await deleteDoc(doc(db, 'appointments', appt.id));
-      sendWebhook({ action: 'delete', name: appt.name, date: appt.date });
+      sendWebhook({
+        action: 'delete',
+        appointmentId: appt.id,
+        advisorId: appt.advisorId || '',
+        advisorName: appt.advisorName || '',
+        calendarId: getAdvisorCalendarId(appt.advisorId),
+        name: appt.name,
+        date: appt.date,
+        time: appt.gasTime || appt.exactDisplayTime || ''
+      });
     }
   };
 
@@ -2449,6 +2497,23 @@ export default function App() {
         },
         { merge: true }
       );
+      sendWebhook({
+        action: 'reschedule',
+        appointmentId: editingAppt.id,
+        name: editingAppt.name,
+        phone: editingAppt.phone || '',
+        oldDate: editingAppt.date,
+        oldTime: editingAppt.gasTime || editingAppt.exactDisplayTime || '',
+        oldAdvisorId: editingAppt.advisorId || '',
+        oldCalendarId: getAdvisorCalendarId(editingAppt.advisorId),
+        date: editFormData.date,
+        time: gasTime,
+        advisorId: editFormData.advisorId,
+        advisorName: finalAdvisorName,
+        calendarId: getAdvisorCalendarId(editFormData.advisorId),
+        service: `[${editingAppt.customerType || '預約'}] ${editingAppt.serviceType || '一般服務'} (指定：${finalAdvisorName})`,
+        needs: editingAppt.needs || ''
+      });
       alert(`✅ 改期成功！\n已更新為：${newDateStr}`);
       setEditingAppt(null);
     } catch (error) {
@@ -2500,13 +2565,14 @@ export default function App() {
       const advisorData = {
         ...newAdvisor,
         commissionRate: Number(newAdvisor.commissionRate) || 50,
+        calendarId: (newAdvisor.calendarId || '').trim(),
         sortOrder: teamMembers.length
       };
       await setDoc(doc(db, 'users', newAdvisor.id), advisorData);
 
       const updatedActive = Array.from(new Set([...activeAdvisors, newAdvisor.id]));
       await setDoc(doc(db, 'settings', 'teamConfig'), { activeIds: updatedActive }, { merge: true });
-      setNewAdvisor({ id: '', name: '', pwd: '', role: 'advisor', commissionRate: 50 });
+      setNewAdvisor({ id: '', name: '', pwd: '', role: 'advisor', commissionRate: 50, calendarId: '' });
       alert('✅ 新增團隊成員成功！');
     } catch (err) {
       alert('新增失敗：' + err.message);
@@ -3585,6 +3651,18 @@ export default function App() {
                             <option value="admin">管理員</option>
                           </select>
                         </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-600 mb-1">
+                            Google 日曆 ID / Email（選填，留空則同步至工作室預設日曆）
+                          </label>
+                          <input
+                            type="text"
+                            value={newAdvisor.calendarId}
+                            onChange={(e) => setNewAdvisor({ ...newAdvisor, calendarId: e.target.value })}
+                            className="w-full p-2.5 bg-[#f6f5f0] border border-stone-200/80 rounded-xl text-sm outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] transition-all"
+                            placeholder="例如: advisor@gmail.com"
+                          />
+                        </div>
                         <button
                           type="submit"
                           className="w-full bg-gradient-to-b from-[#192039] to-[#12182b] hover:from-[#232d48] hover:to-[#192039] text-[#e3b5a1] font-bold py-3 rounded-xl shadow-md mt-2 flex justify-center items-center gap-2 transition-all duration-200"
@@ -3603,7 +3681,7 @@ export default function App() {
                           順序調整將即時同步至預約、調理紀錄、財務三系統登入選單
                         </span>
                       </div>
-                      <table className="w-full text-left text-sm min-w-[580px]">
+                      <table className="w-full text-left text-sm min-w-[720px]">
                         <thead>
                           <tr className="border-b border-stone-200/80 text-slate-500 bg-[#f6f5f0]">
                             <th className="p-3 font-bold rounded-tl-lg w-24 text-center">排序</th>
@@ -3611,6 +3689,7 @@ export default function App() {
                             <th className="p-3 font-bold">帳號</th>
                             <th className="p-3 font-bold">密碼 (重設)</th>
                             <th className="p-3 font-bold">個人抽成</th>
+                            <th className="p-3 font-bold">Google 日曆</th>
                             <th className="p-3 font-bold text-center">角色</th>
                             <th className="p-3 font-bold text-center rounded-tr-lg">操作</th>
                           </tr>
@@ -3693,6 +3772,34 @@ export default function App() {
                                       }}
                                       className="text-slate-400 hover:text-amber-600 transition-colors"
                                       title="修改抽成比例"
+                                    >
+                                      <Edit2 size={14} />
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="p-3 text-slate-600">
+                                <div className="flex items-center gap-2 max-w-[200px]">
+                                  <span
+                                    className={`text-xs truncate ${m.calendarId ? 'font-medium text-[#192039]' : 'text-slate-400'}`}
+                                    title={m.calendarId || '工作室預設'}
+                                  >
+                                    {m.calendarId || '工作室預設'}
+                                  </span>
+                                  {isBossOrAdmin && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const nextCalendarId = window.prompt(
+                                          `請輸入 ${m.name} 的 Google 日曆 ID / Email\n（留空並按確定可恢復為工作室預設日曆）：`,
+                                          m.calendarId || ''
+                                        );
+                                        if (nextCalendarId !== null) {
+                                          handleUpdateCalendarId(m.id, nextCalendarId);
+                                        }
+                                      }}
+                                      className="text-slate-400 hover:text-[#192039] transition-colors shrink-0"
+                                      title="修改 Google 日曆"
                                     >
                                       <Edit2 size={14} />
                                     </button>
@@ -4143,7 +4250,16 @@ export default function App() {
                                     ) {
                                       try {
                                         await deleteDoc(doc(db, 'appointments', appt.id));
-                                        sendWebhook({ action: 'delete', name: appt.name, date: appt.date });
+                                        sendWebhook({
+                                          action: 'delete',
+                                          appointmentId: appt.id,
+                                          advisorId: appt.advisorId || '',
+                                          advisorName: appt.advisorName || '',
+                                          calendarId: getAdvisorCalendarId(appt.advisorId),
+                                          name: appt.name,
+                                          date: appt.date,
+                                          time: appt.gasTime || appt.exactDisplayTime || ''
+                                        });
                                       } catch (error) {
                                         alert('刪除失敗：' + error.message);
                                       }
