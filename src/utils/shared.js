@@ -106,17 +106,136 @@ export const formatTimeSlots = (slots) => {
   return merged.join(', ');
 };
 
+const parseSlotBounds = (dateStr, timeStr) => {
+  if (!dateStr) return null;
+  const cleanDate = dateStr.replace(/-/g, '');
+  const firstRange = String(timeStr || '').split(',')[0].trim();
+  const parts = firstRange.split('-');
+  const startRaw = (parts[0] || '').trim();
+  if (!/^\d{1,2}:\d{2}$/.test(startRaw)) {
+    return { cleanDate, startCompact: '100000', endCompact: '110000' };
+  }
+  const [sh, sm] = startRaw.split(':').map(Number);
+  const startCompact = `${String(sh).padStart(2, '0')}${String(sm).padStart(2, '0')}00`;
+  const endRaw = (parts[1] || '').trim();
+  let endCompact;
+  if (/^\d{1,2}:\d{2}$/.test(endRaw)) {
+    const [eh, em] = endRaw.split(':').map(Number);
+    endCompact = `${String(eh).padStart(2, '0')}${String(em).padStart(2, '0')}00`;
+  } else {
+    const endTotal = sh * 60 + sm + 60;
+    const eh = Math.min(23, Math.floor(endTotal / 60));
+    const em = endTotal % 60;
+    endCompact = `${String(eh).padStart(2, '0')}${String(em).padStart(2, '0')}00`;
+  }
+  return { cleanDate, startCompact, endCompact };
+};
+
 export const generateGoogleCalendarLink = (dateStr, timeStr, service, advisor) => {
-  if (!dateStr || !timeStr) return '#';
+  if (!dateStr) return '#';
   try {
-    const firstRange = timeStr.split(',')[0].trim();
-    const startTime = firstRange.split('-')[0].replace(':', '');
-    const endTime = firstRange.split('-')[1].replace(':', '');
-    const cleanDate = dateStr.replace(/-/g, '');
-    return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(`Smart Recovery: ${service}`)}&dates=${cleanDate}T${startTime}00/${cleanDate}T${endTime}00&details=${encodeURIComponent(`顧問: ${advisor}`)}`;
+    const bounds = parseSlotBounds(dateStr, timeStr);
+    if (!bounds) return '#';
+    const title = `智理運動恢復 Smart Recovery｜${service || '運動恢復服務'}`;
+    const details = `顧問：${advisor || '指派顧問'}\n服務項目：${service || '運動恢復服務'}\n聯絡電話：0976-647-376\nIG：@_SMART.RECOVERY`;
+    return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${bounds.cleanDate}T${bounds.startCompact}/${bounds.cleanDate}T${bounds.endCompact}&ctz=Asia/Taipei&details=${encodeURIComponent(details)}`;
   } catch {
     return '#';
   }
+};
+
+export const generateStaffGoogleCalendarLink = (appt) => {
+  if (!appt?.date) return '#';
+  try {
+    const timeStr = appt.exactDisplayTime || formatTimeSlots(appt.timeSlots) || appt.timeSlots?.[0] || '';
+    const bounds = parseSlotBounds(appt.date, timeStr);
+    if (!bounds) return '#';
+    const title = `【智理】${appt.name || '個案'} - ${appt.serviceType || '運動恢復'}`;
+    const details = [
+      `客戶姓名：${appt.name || '未填寫'}`,
+      `聯絡方式：${appt.phone || '未填寫'}`,
+      `負責顧問：${appt.advisorName || '未指派'}`,
+      `服務項目：${appt.serviceType || '一般服務'}`,
+      appt.needs ? `需求備註：${appt.needs}` : ''
+    ]
+      .filter(Boolean)
+      .join('\n');
+    return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${bounds.cleanDate}T${bounds.startCompact}/${bounds.cleanDate}T${bounds.endCompact}&ctz=Asia/Taipei&details=${encodeURIComponent(details)}`;
+  } catch {
+    return '#';
+  }
+};
+
+const escapeIcsText = (text = '') =>
+  String(text)
+    .replace(/\\/g, '\\\\')
+    .replace(/\r?\n/g, '\\n')
+    .replace(/,/g, '\\,')
+    .replace(/;/g, '\\;');
+
+export const exportAppointmentsToIcs = (appointments = [], filename = '智理預約行程.ics') => {
+  const validAppts = appointments.filter((a) => a?.date && a.status !== '已取消');
+  if (validAppts.length === 0) return false;
+
+  const nowStamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Smart Recovery//Booking Calendar//ZH',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'X-WR-CALNAME:智理運動恢復預約行程',
+    'X-WR-TIMEZONE:Asia/Taipei'
+  ];
+
+  validAppts.forEach((appt) => {
+    const timeStr = appt.exactDisplayTime || formatTimeSlots(appt.timeSlots) || appt.timeSlots?.[0] || '';
+    const bounds = parseSlotBounds(appt.date, timeStr);
+    if (!bounds) return;
+    const summary = `【智理】${appt.name || '個案'} - ${appt.serviceType || '運動恢復'}`;
+    const desc = [
+      `客戶：${appt.name || ''}`,
+      `電話：${appt.phone || ''}`,
+      `顧問：${appt.advisorName || ''}`,
+      `項目：${appt.serviceType || ''}`,
+      appt.needs ? `備註：${appt.needs}` : ''
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    lines.push(
+      'BEGIN:VEVENT',
+      `UID:smart-recovery-${appt.id || `${bounds.cleanDate}-${bounds.startCompact}`}@smartrecovery.studio`,
+      `DTSTAMP:${nowStamp}`,
+      `DTSTART;TZID=Asia/Taipei:${bounds.cleanDate}T${bounds.startCompact}`,
+      `DTEND;TZID=Asia/Taipei:${bounds.cleanDate}T${bounds.endCompact}`,
+      `SUMMARY:${escapeIcsText(summary)}`,
+      `DESCRIPTION:${escapeIcsText(desc)}`,
+      'BEGIN:VALARM',
+      'ACTION:DISPLAY',
+      'DESCRIPTION:前一天提醒：記得傳 LINE 提醒明天預約的個案！',
+      'TRIGGER:-P1D',
+      'END:VALARM',
+      'BEGIN:VALARM',
+      'ACTION:DISPLAY',
+      'DESCRIPTION:30 分鐘後有智理預約個案',
+      'TRIGGER:-PT30M',
+      'END:VALARM',
+      'END:VEVENT'
+    );
+  });
+
+  lines.push('END:VCALENDAR');
+  const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return true;
 };
 
 export const getDayLabel = (dateStr) => {
@@ -176,7 +295,8 @@ export const buildTomorrowReminderText = (appt, customer) => {
   const intakeLink = needsIntake
     ? `${SUITE_URLS.medical}/intake?name=${encodeURIComponent(appt?.name || '')}&phone=${encodeURIComponent(normPhone)}`
     : '';
-  const dayLabel = appt?.date ? getDayLabel(appt.date) : '';
+  const dayInfo = appt?.date ? getDayLabel(appt.date) : null;
+  const dayLabel = dayInfo?.weekday ? `(週${dayInfo.weekday})` : '';
   const timeText = appt?.exactDisplayTime || appt?.timeSlots?.[0] || '預約時段';
 
   const lines = [

@@ -17,7 +17,8 @@ import { db, auth } from './config/firebase';
 import {
   SUITE_URLS, SESSION_STORAGE_KEY, SERVICE_TYPES, ALL_TIME_SLOTS,
   normalizeContact, getLocalDateStr, getLocalMonthStr, extractRecordDateStr,
-  formatDateTimeLocal, formatTimeSlots, copyToClipboard, sortTeamMembers
+  formatDateTimeLocal, formatTimeSlots, copyToClipboard, sortTeamMembers,
+  generateStaffGoogleCalendarLink
 } from './utils/shared';
 import { calculateTeamPayroll, buildPayrollSnapshotPayload } from './utils/payroll';
 import { callGeminiAPI } from './utils/gemini';
@@ -3990,6 +3991,15 @@ export default function App() {
                                 className="text-xs bg-[#151b2b] text-[#e3b5a1] hover:bg-[#202942] border border-[#e3b5a1]/25 px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-all shadow-sm"
                               >
                                 <Activity size={12} /> {isRecordDone ? '檢視紀錄／同意書' : '撰寫服務紀錄'}
+                              </a>
+                              <a
+                                href={generateStaffGoogleCalendarLink(appt)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-xs bg-white text-[#192039] hover:bg-[#f6f5f0] border border-stone-200/80 hover:border-[#e3b5a1] px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-all"
+                                title="將此預約加入 Google 日曆"
+                              >
+                                <Calendar size={12} className="text-[#9aa486]" /> Google 日曆
                               </a>
 
                               {apptFilter !== 'past' && appt.status !== '已報到' && appt.status !== '已完成' && (

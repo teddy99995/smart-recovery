@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { ALL_TIME_SLOTS, getLocalDateStr } from '../utils/shared';
+import { Download } from 'lucide-react';
+import { ALL_TIME_SLOTS, getLocalDateStr, exportAppointmentsToIcs } from '../utils/shared';
 
 const SLOT_HEIGHT = 48;
 const START_HOUR = 9;
@@ -41,6 +42,22 @@ export default function CalendarView({
     setCalBaseDate(next);
   };
 
+  const handleExportIcs = () => {
+    const todayStr = getLocalDateStr();
+    const upcoming = (appointments || []).filter((a) => {
+      if (!a.date || a.date < todayStr || a.status === '已取消') return false;
+      if (currentUser?.role !== 'admin' && currentUser?.id && a.advisorId !== currentUser.id) return false;
+      if (currentUser?.role === 'admin' && calTargetAdvisor && calTargetAdvisor !== 'all' && a.advisorId !== calTargetAdvisor) {
+        return false;
+      }
+      return true;
+    });
+    const ok = exportAppointmentsToIcs(upcoming, `智理預約行程_${todayStr}.ics`);
+    if (!ok) {
+      alert('目前沒有今日或未來的有效預約可供匯出。');
+    }
+  };
+
   return (
     <div className="space-y-4 p-4 md:p-6 animate-in fade-in h-full flex flex-col min-h-[750px]">
       <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 border-b border-stone-200/80 pb-4">
@@ -73,7 +90,16 @@ export default function CalendarView({
           </h3>
         </div>
 
-        <div className="flex items-center gap-3 w-full lg:w-auto">
+        <div className="flex items-center gap-2.5 flex-wrap w-full lg:w-auto">
+          <button
+            type="button"
+            onClick={handleExportIcs}
+            className="px-3.5 py-2.5 bg-white hover:bg-[#f6f5f0] border border-stone-200/80 hover:border-[#e3b5a1] rounded-xl text-xs sm:text-sm font-bold text-[#192039] flex items-center gap-1.5 transition-all shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] shrink-0"
+            title="匯出含前一天自動提醒的 .ics 檔，可匯入 Google 日曆與 Apple 行事曆"
+          >
+            <Download size={15} className="text-[#9aa486]" />
+            <span>匯出 Google/Apple 日曆</span>
+          </button>
           {currentUser?.role === 'admin' && (
             <select
               value={calTargetAdvisor}

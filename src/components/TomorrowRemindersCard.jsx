@@ -1,11 +1,14 @@
 import { useState, useMemo } from 'react';
-import { BellRing, CheckCircle2, Copy, Check, ChevronDown, ChevronUp, MessageCircle } from 'lucide-react';
+import {
+  BellRing, CheckCircle2, Copy, Check, ChevronDown, ChevronUp, MessageCircle, Calendar
+} from 'lucide-react';
 import {
   normalizeContact,
   getLocalDateStr,
   getDayLabel,
   copyToClipboard,
-  buildTomorrowReminderText
+  buildTomorrowReminderText,
+  generateStaffGoogleCalendarLink
 } from '../utils/shared';
 
 export default function TomorrowRemindersCard({
@@ -26,7 +29,10 @@ export default function TomorrowRemindersCard({
     return getLocalDateStr(d);
   }, []);
 
-  const tomorrowDayLabel = useMemo(() => getDayLabel(tomorrowStr), [tomorrowStr]);
+  const tomorrowDayLabel = useMemo(() => {
+    const info = getDayLabel(tomorrowStr);
+    return info?.weekday ? `(週${info.weekday})` : '';
+  }, [tomorrowStr]);
 
   const tomorrowList = useMemo(() => {
     return (appointments || [])
@@ -195,7 +201,7 @@ export default function TomorrowRemindersCard({
                   )}
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 flex-wrap shrink-0">
                   <button
                     type="button"
                     onClick={() => handleCopyAndMark(appt)}
@@ -216,6 +222,15 @@ export default function TomorrowRemindersCard({
                         : '複製明日提醒'}
                     </span>
                   </button>
+                  <a
+                    href={generateStaffGoogleCalendarLink(appt)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border border-stone-200 bg-white text-[#192039] hover:bg-[#f6f5f0] hover:border-[#e3b5a1] transition-colors flex items-center gap-1"
+                    title="加入 Google 日曆"
+                  >
+                    <Calendar size={12} /> 日曆
+                  </a>
                   <button
                     type="button"
                     onClick={() => onToggleReminded?.(appt, !appt.isReminded)}
