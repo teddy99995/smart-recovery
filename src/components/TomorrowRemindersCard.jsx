@@ -17,7 +17,8 @@ export default function TomorrowRemindersCard({
   isBossOrAdmin,
   adminViewAdvisor,
   currentUser,
-  onToggleReminded
+  onToggleReminded,
+  onUnbindLine
 }) {
   const [copiedId, setCopiedId] = useState('');
   const [copiedSummary, setCopiedSummary] = useState(false);
@@ -182,8 +183,18 @@ export default function TomorrowRemindersCard({
                     </span>
                     <span className="font-black text-sm text-[#192039]">{appt.name}</span>
                     {isLineBound ? (
-                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#06C755]/12 text-[#059441] border border-[#06C755]/25">
-                        💚 已綁 LINE OA
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#06C755]/12 text-[#059441] border border-[#06C755]/25">
+                        <span>💚 已綁 LINE OA</span>
+                        {isBossOrAdmin && onUnbindLine && (
+                          <button
+                            type="button"
+                            onClick={() => onUnbindLine(normPhone, appt.name || normPhone)}
+                            className="ml-0.5 px-1.5 py-0.2 rounded-full bg-white/90 hover:bg-rose-50 text-rose-600 border border-rose-200/80 text-[10px] font-black transition-colors"
+                            title="僅管理員／執行長可用：解除此客戶的官方 LINE 綁定"
+                          >
+                            解綁
+                          </button>
+                        )}
                       </span>
                     ) : (
                       <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-stone-200/70 text-slate-500">

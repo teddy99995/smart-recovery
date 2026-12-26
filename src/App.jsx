@@ -9,7 +9,7 @@ import {
 
 import {
   collection, addDoc, deleteDoc, doc, setDoc, onSnapshot, query,
-  writeBatch, updateDoc, getDocs, getDoc, where, runTransaction
+  writeBatch, updateDoc, getDocs, getDoc, where, runTransaction, deleteField
 } from 'firebase/firestore';
 import { signInAnonymously, signOut } from 'firebase/auth';
 
@@ -1282,6 +1282,38 @@ export default function App() {
       alert('更換金鑰失敗：' + err.message);
     } finally {
       setIsRotatingStoreKey(false);
+    }
+  };
+
+  const handleUnbindCustomerLine = async (rawPhone, customerName) => {
+    if (!isBossOrAdmin) {
+      alert('此操作僅限管理員／最高管理員／執行長使用！');
+      return;
+    }
+    const normPhone = normalizeContact(rawPhone || '');
+    if (!normPhone) return;
+    if (
+      !window.confirm(
+        `確定要解除「${customerName || normPhone}」的官方 LINE 綁定嗎？\n解除後將停止每日 13:30 LINE 自動提醒，客戶日後可重新傳送「綁定 ${normPhone}」再次綁定。`
+      )
+    ) {
+      return;
+    }
+    try {
+      await updateDoc(doc(db, 'customers', normPhone), {
+        lineUserId: deleteField(),
+        lineBoundAt: deleteField()
+      });
+      await logAuditEvent(db, {
+        actor: currentUser,
+        action: 'unbind_line_oa',
+        targetType: 'customer',
+        targetId: normPhone,
+        summary: `解除客戶 ${customerName || normPhone} (${normPhone}) 官方 LINE 綁定`
+      });
+      alert(`🔓 已解除 ${customerName || normPhone} 的官方 LINE 綁定！`);
+    } catch (err) {
+      alert('解除 LINE 綁定失敗：' + err.message);
     }
   };
 
@@ -3080,6 +3112,9 @@ export default function App() {
             setStatusInput={setStatusInput}
             handleSaveMemo={handleSaveMemo}
             appointments={appointments}
+            isBossOrAdmin={isBossOrAdmin}
+            customer={customerByNormPhone[normalizeContact(showHistoryModal)] || null}
+            onUnbindLine={handleUnbindCustomerLine}
           />
         </Suspense>
       )}
@@ -4145,6 +4180,7 @@ export default function App() {
                     adminViewAdvisor={adminViewAdvisor}
                     currentUser={currentUser}
                     onToggleReminded={handleToggleReminded}
+                    onUnbindLine={handleUnbindCustomerLine}
                   />
 
                   {displayAppointments.length === 0 && (

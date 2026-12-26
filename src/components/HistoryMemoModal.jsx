@@ -9,7 +9,10 @@ export default function HistoryMemoModal({
   statusInput,
   setStatusInput,
   handleSaveMemo,
-  appointments
+  appointments,
+  isBossOrAdmin = false,
+  customer = null,
+  onUnbindLine
 }) {
   if (!phone) return null;
 
@@ -40,6 +43,23 @@ export default function HistoryMemoModal({
         </div>
 
         <div className="p-6 flex flex-col flex-1 overflow-hidden">
+          {customer?.lineUserId && (
+            <div className="flex items-center justify-between gap-2 mb-4 px-3.5 py-2.5 rounded-xl bg-emerald-50/80 border border-[#06C755]/30 shrink-0">
+              <span className="text-xs font-bold text-[#057a35]">
+                💚 已綁定官方 LINE（前一日自動提醒）
+              </span>
+              {isBossOrAdmin && onUnbindLine && (
+                <button
+                  type="button"
+                  onClick={() => onUnbindLine(normPhone, customer.name || normPhone)}
+                  className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 transition-colors shrink-0"
+                >
+                  🔓 解除綁定
+                </button>
+              )}
+            </div>
+          )}
+
           {/* 客戶調理階段切換 (密集調理期 / 常態保養期) */}
           <div className="flex gap-3 mb-4 shrink-0">
             <button
