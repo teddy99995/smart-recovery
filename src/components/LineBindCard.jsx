@@ -51,23 +51,27 @@ export default function LineBindCard({
         compact ? 'p-4' : 'p-5 mb-4'
       }`}
     >
-      <div className="flex items-start justify-between gap-2 flex-wrap mb-2.5">
-        <h3 className="text-base sm:text-lg font-black text-[#192039] leading-snug">
-          💬 綁定官方 LINE・預約前一日自動提醒
+      <div className="flex items-start justify-between gap-2 flex-wrap mb-2">
+        <h3 className="text-sm sm:text-base font-black text-[#192039] leading-snug">
+          💬 官方 LINE 前一日自動提醒
         </h3>
-        {isLineBound && (
+        {isLineBound ? (
           <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#06C755]/12 text-[#059441] border border-[#06C755]/25 shrink-0">
-            💚 已綁定 LINE OA
+            💚 已開啟自動提醒
+          </span>
+        ) : (
+          <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-stone-100 text-slate-500 border border-stone-200/80 shrink-0">
+            選填・自由選擇
           </span>
         )}
       </div>
 
       <p className="text-xs sm:text-sm text-slate-600 leading-relaxed mb-3.5">
         {hasDeepLink
-          ? `點擊後將自動帶入「${bindCmd}」，於官方 LINE 按下傳送即完成綁定與預約確認！`
+          ? `若希望預約前一日收到提醒，點擊後會帶入「${bindCmd}」，按傳送即可開啟（不綁定也不影響預約）。`
           : bindCmd
-            ? `點擊下方按鈕將自動複製「${bindCmd}」並開啟官方 LINE，貼上傳送即可於預約前一日收到自動提醒！`
-            : '開啟官方 LINE 後輸入「綁定 您的手機號碼」（例如：綁定 0912345678），即可於預約前一日收到自動提醒！'}
+            ? `若希望預約前一日收到提醒，可點擊按鈕開啟官方 LINE 並貼上傳送「${bindCmd}」（完全自由選擇，不影響預約）。`
+            : '若希望預約前一日收到提醒，可自由於官方 LINE 傳送「綁定 您的手機號碼」開啟（不綁定也不影響預約）。'}
       </p>
 
       {bindCmd && (
@@ -95,11 +99,11 @@ export default function LineBindCard({
         rel="noopener noreferrer"
         onClick={handleMainClick}
         className={`w-full bg-[#06C755] hover:bg-[#05b34c] text-white rounded-xl font-bold flex items-center justify-center gap-2 shadow-sm transition-colors ${
-          compact ? 'py-3 px-4 text-sm sm:text-base' : 'py-3.5 px-4 text-base sm:text-lg'
+          compact ? 'py-2.5 px-4 text-sm' : 'py-3 px-4 text-sm sm:text-base'
         }`}
       >
-        <MessageCircle size={compact ? 19 : 22} />
-        <span>一鍵綁定 LINE 接收前一日提醒</span>
+        <MessageCircle size={compact ? 18 : 20} />
+        <span>開啟官方 LINE 提醒（選填）</span>
       </a>
 
       {!hasDeepLink && fallbackCopied && bindCmd && (

@@ -159,8 +159,10 @@ export default function PublicBookingView({
           {successData ? (
             <div className="bg-white rounded-3xl border border-stone-200/80 shadow-[0_12px_36px_-10px_rgba(25,32,57,0.18)] p-6 sm:p-8 text-center animate-fade-up">
               <CheckCircle size={56} className="text-[#9aa486] mx-auto mb-4" />
-              <h2 className="text-2xl font-bold text-[#192039] mb-4 tracking-tight">預約申請已送出！</h2>
-              <p className="text-slate-500 text-base mb-6">請透過下方卡片完成官方 LINE 綁定，系統將於預約前一日自動推播提醒您。</p>
+              <h2 className="text-2xl font-bold text-[#192039] mb-3 tracking-tight">預約申請已送出！</h2>
+              <p className="text-slate-500 text-sm sm:text-base mb-6 leading-relaxed">
+                我們已收到您的預約並為您保留時段。下方可依需求自由加入行事曆或開啟官方 LINE 預約提醒。
+              </p>
 
               {isFirstTimeBooking && intakeUrl && (
                 <div className="bg-gradient-to-br from-[#faf6f1] via-[#fdf8f3] to-[#f4f7f0] border border-[#e3b5a1] rounded-2xl p-5 mb-5 text-left shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)]">
