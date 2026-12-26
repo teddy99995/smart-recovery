@@ -592,8 +592,15 @@ function bindCustomerLineUser_(idToken, cleanPhone, lineUserId) {
       lineBoundAt: { stringValue: nowIso }
     };
     var maskParams = ["updateMask.fieldPaths=phone", "updateMask.fieldPaths=lineUserId", "updateMask.fieldPaths=lineBoundAt"];
-    if (!existing) {
-      fields.name = { stringValue: cleanPhone };
+    if (!existing || !existing.name || existing.name === cleanPhone) {
+      var resolvedName = cleanPhone;
+      try {
+        var appts = queryUpcomingAppointmentsByPhone_(idToken, cleanPhone, "2020-01-01");
+        if (appts && appts.length > 0 && appts[appts.length - 1].name) {
+          resolvedName = String(appts[appts.length - 1].name).trim();
+        }
+      } catch (e) {}
+      fields.name = { stringValue: resolvedName };
       maskParams.push("updateMask.fieldPaths=name");
     }
 
