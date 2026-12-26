@@ -19,6 +19,8 @@
  * - export     : 匯出營收紀錄至 Google Sheets（「營收匯出」工作表）
  */
 
+// 工作室預設 Google 日曆（當員工未填個人日曆 ID 時自動同步到此日曆）
+const DEFAULT_STUDIO_CALENDAR_ID = 'smartrecovery.studio@gmail.com';
 // 若本腳本非綁定於特定試算表，可在此填入目標 Google Sheets 的試算表 ID（留空則使用綁定試算表）
 const EXPORT_SPREADSHEET_ID = '';
 const EXPORT_SHEET_NAME = '營收匯出';
@@ -75,13 +77,14 @@ function doPost(e) {
  * 取得目標日曆：優先使用指定的 calendarId，若無權限或留空則退回工作室預設日曆。
  */
 function getTargetCalendar_(calendarId) {
-  const trimmed = String(calendarId || '').trim();
-  if (trimmed) {
+  const candidates = [String(calendarId || '').trim(), DEFAULT_STUDIO_CALENDAR_ID].filter(Boolean);
+  for (let i = 0; i < candidates.length; i++) {
+    const id = candidates[i];
     try {
-      const cal = CalendarApp.getCalendarById(trimmed);
+      const cal = CalendarApp.getCalendarById(id);
       if (cal) return cal;
     } catch (err) {
-      Logger.log('無法存取指定日曆 (' + trimmed + ')，改用預設日曆：' + err);
+      Logger.log('無法存取指定日曆 (' + id + ')，嘗試下一個預設日曆：' + err);
     }
   }
   return CalendarApp.getDefaultCalendar();

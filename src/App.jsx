@@ -3806,13 +3806,13 @@ export default function App() {
                                   )}
                                 </div>
                               </td>
-                              <td className="p-3 text-center">
+                              <td className="p-3 text-center whitespace-nowrap">
                                 {m.role === 'admin' ? (
-                                  <span className="bg-[#e3b5a1]/30 text-[#192039] px-2.5 py-1 rounded-md text-xs font-bold">
+                                  <span className="inline-block whitespace-nowrap bg-[#e3b5a1]/30 text-[#192039] px-2.5 py-1 rounded-md text-xs font-bold">
                                     管理員
                                   </span>
                                 ) : (
-                                  <span className="bg-[#f6f5f0] border border-stone-200/80 text-slate-600 px-2.5 py-1 rounded-md text-xs font-bold">
+                                  <span className="inline-block whitespace-nowrap bg-[#f6f5f0] border border-stone-200/80 text-slate-600 px-2.5 py-1 rounded-md text-xs font-bold">
                                     顧問
                                   </span>
                                 )}
