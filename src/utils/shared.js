@@ -313,5 +313,10 @@ export const buildTomorrowReminderText = (appt, customer) => {
   }
 
   lines.push('📍 明日抵達工作室現場後，請掃描櫃檯立牌完成到店報到，期待與您見面！🌿');
+
+  if (!customer?.lineUserId && /^09\d{8}$/.test(normPhone)) {
+    lines.push(`💬 順手回覆「綁定 ${normPhone}」，未來預約前一日系統就會自動提醒您喔！`);
+  }
+
   return lines.join('\n');
 };
