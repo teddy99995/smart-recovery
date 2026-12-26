@@ -168,3 +168,30 @@ export const sortTeamMembers = (members = []) => {
     return String(a?.id || '').localeCompare(String(b?.id || ''));
   });
 };
+
+export const buildTomorrowReminderText = (appt, customer) => {
+  const normPhone = normalizeContact(appt?.phone || '');
+  const isFirstTime = appt?.isFirstTime === 'yes' || appt?.customerType === '首次評估';
+  const needsIntake = isFirstTime && !customer?.signature;
+  const intakeLink = needsIntake
+    ? `${SUITE_URLS.medical}/intake?name=${encodeURIComponent(appt?.name || '')}&phone=${encodeURIComponent(normPhone)}`
+    : '';
+  const dayLabel = appt?.date ? getDayLabel(appt.date) : '';
+  const timeText = appt?.exactDisplayTime || appt?.timeSlots?.[0] || '預約時段';
+
+  const lines = [
+    '【智理運動恢復｜明日預約提醒】',
+    `Hi ${appt?.name || '您好'}，提醒您明天有預約喔！✨`,
+    `📅 日期：${appt?.date || ''} ${dayLabel}`.trim(),
+    `⏰ 時間：${timeText}`,
+    `💆 項目：${appt?.serviceType || '運動恢復服務'}`,
+    '📍 貼心提醒：建議提早 5–10 分鐘抵達放鬆一下，若行程有異動請提前透過 LINE 告訴我們喔！'
+  ];
+
+  if (intakeLink) {
+    lines.push(`📝 首次來訪可先填寫報到與服務同意書（現場免等待）：\n${intakeLink}`);
+  }
+
+  lines.push('期待明天見面！🌿');
+  return lines.join('\n');
+};

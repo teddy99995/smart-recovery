@@ -1,0 +1,235 @@
+import { useState, useMemo } from 'react';
+import { BellRing, CheckCircle2, Copy, Check, ChevronDown, ChevronUp, MessageCircle } from 'lucide-react';
+import {
+  normalizeContact,
+  getLocalDateStr,
+  getDayLabel,
+  copyToClipboard,
+  buildTomorrowReminderText
+} from '../utils/shared';
+
+export default function TomorrowRemindersCard({
+  appointments = [],
+  customerByNormPhone = {},
+  isBossOrAdmin,
+  adminViewAdvisor,
+  currentUser,
+  onToggleReminded
+}) {
+  const [copiedId, setCopiedId] = useState('');
+  const [copiedSummary, setCopiedSummary] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(true);
+
+  const tomorrowStr = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return getLocalDateStr(d);
+  }, []);
+
+  const tomorrowDayLabel = useMemo(() => getDayLabel(tomorrowStr), [tomorrowStr]);
+
+  const tomorrowList = useMemo(() => {
+    return (appointments || [])
+      .filter((a) => {
+        if (a.date !== tomorrowStr) return false;
+        if (a.status === '已取消' || a.status === '已完成') return false;
+        if (!isBossOrAdmin && currentUser?.id && a.advisorId !== currentUser.id) return false;
+        if (isBossOrAdmin && adminViewAdvisor && adminViewAdvisor !== 'all' && a.advisorId !== adminViewAdvisor) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) =>
+        (a.exactDisplayTime || a.timeSlots?.[0] || '').localeCompare(
+          b.exactDisplayTime || b.timeSlots?.[0] || ''
+        )
+      );
+  }, [appointments, tomorrowStr, isBossOrAdmin, adminViewAdvisor, currentUser]);
+
+  if (tomorrowList.length === 0) return null;
+
+  const unremindedCount = tomorrowList.filter((a) => !a.isReminded).length;
+  const allDone = unremindedCount === 0;
+
+  const handleCopyAndMark = async (appt) => {
+    const normPhone = normalizeContact(appt.phone || '');
+    const customer = normPhone ? customerByNormPhone[normPhone] : null;
+    const text = buildTomorrowReminderText(appt, customer);
+    const ok = await copyToClipboard(text);
+    if (ok) {
+      setCopiedId(appt.id);
+      setTimeout(() => setCopiedId(''), 2500);
+    }
+    if (!appt.isReminded && onToggleReminded) {
+      await onToggleReminded(appt, true);
+    }
+  };
+
+  const handleCopyAllSummary = async () => {
+    const lines = [
+      `📅 明日預約提醒清單（${tomorrowStr} ${tomorrowDayLabel}）`,
+      ...tomorrowList.map((a, idx) => {
+        const timeText = a.exactDisplayTime || a.timeSlots?.[0] || '';
+        const statusMark = a.isReminded ? '✅' : '⏳';
+        return `${idx + 1}. ${statusMark} ${timeText}｜${a.name}（${a.serviceType || '一般'}）— ${a.advisorName || '未指派'}`;
+      })
+    ];
+    const ok = await copyToClipboard(lines.join('\n'));
+    if (ok) {
+      setCopiedSummary(true);
+      setTimeout(() => setCopiedSummary(false), 2500);
+    }
+  };
+
+  return (
+    <div className="bg-white rounded-2xl border border-stone-200/80 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] overflow-hidden mb-5">
+      <div
+        onClick={() => setIsExpanded((prev) => !prev)}
+        className={`px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 cursor-pointer select-none transition-colors ${
+          allDone ? 'bg-[#f4f7f0]/90' : 'bg-[#192039] text-white'
+        }`}
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div
+            className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+              allDone ? 'bg-[#9aa486]/20 text-[#4a5738]' : 'bg-[#e3b5a1]/20 text-[#e3b5a1]'
+            }`}
+          >
+            {allDone ? <CheckCircle2 size={17} /> : <BellRing size={17} />}
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className={`font-black text-sm ${allDone ? 'text-[#192039]' : 'text-white'}`}>
+                明日預約提醒
+              </span>
+              <span
+                className={`text-xs font-bold tabular-nums ${
+                  allDone ? 'text-slate-500' : 'text-[#e3b5a1]'
+                }`}
+              >
+                {tomorrowStr} {tomorrowDayLabel}
+              </span>
+              <span
+                className={`text-[11px] font-black px-2 py-0.5 rounded-full tabular-nums ${
+                  allDone
+                    ? 'bg-emerald-100 text-emerald-700'
+                    : 'bg-rose-500 text-white'
+                }`}
+              >
+                {allDone
+                  ? `✅ ${tomorrowList.length} 位皆已提醒`
+                  : `待提醒 ${unremindedCount} / ${tomorrowList.length} 位`}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+          <button
+            type="button"
+            onClick={handleCopyAllSummary}
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition-all ${
+              allDone
+                ? 'bg-white border border-stone-200 text-slate-600 hover:bg-stone-50'
+                : 'bg-white/10 hover:bg-white/15 text-[#e3b5a1] border border-white/10'
+            }`}
+          >
+            {copiedSummary ? <Check size={13} /> : <Copy size={13} />}
+            <span>{copiedSummary ? '已複製名單' : '複製名單'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsExpanded((prev) => !prev)}
+            className={`p-1.5 rounded-lg transition-colors ${
+              allDone ? 'text-slate-500 hover:bg-stone-200/60' : 'text-white/70 hover:bg-white/10'
+            }`}
+            aria-label="展開或收合明日提醒"
+          >
+            {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+          </button>
+        </div>
+      </div>
+
+      {isExpanded && (
+        <div className="p-3 sm:p-4 bg-[#faf9f6] divide-y divide-stone-200/70">
+          {tomorrowList.map((appt) => {
+            const normPhone = normalizeContact(appt.phone || '');
+            const customer = normPhone ? customerByNormPhone[normPhone] : null;
+            const isFirstTime = appt.isFirstTime === 'yes' || appt.customerType === '首次評估';
+            const needsIntake = isFirstTime && !customer?.signature;
+            const isCopied = copiedId === appt.id;
+
+            return (
+              <div
+                key={appt.id}
+                className="py-2.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-black px-2 py-0.5 rounded-md bg-[#192039]/8 text-[#192039] tabular-nums">
+                      {appt.exactDisplayTime || appt.timeSlots?.[0] || '未定時段'}
+                    </span>
+                    <span className="font-black text-sm text-[#192039]">{appt.name}</span>
+                    <span className="text-xs font-bold text-slate-500">
+                      {appt.serviceType || '一般服務'}
+                    </span>
+                    {appt.advisorName && (
+                      <span className="text-[11px] font-bold text-slate-400">
+                        · {appt.advisorName}
+                      </span>
+                    )}
+                    {appt.isReminded ? (
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
+                        ✅ 已提醒
+                      </span>
+                    ) : (
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                        ⏳ 待提醒
+                      </span>
+                    )}
+                  </div>
+                  {needsIntake && (
+                    <p className="text-[11px] font-bold text-[#6c7858]">
+                      ✨ 首次體驗且尚未簽同意書，複製提醒時將自動附上預填報到連結
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleCopyAndMark(appt)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 ${
+                      isCopied
+                        ? 'bg-emerald-600 text-white'
+                        : appt.isReminded
+                        ? 'bg-white border border-stone-200 text-slate-600 hover:bg-stone-50'
+                        : 'bg-[#192039] hover:bg-[#242e52] text-[#e3b5a1] shadow-sm'
+                    }`}
+                  >
+                    {isCopied ? <Check size={13} /> : <MessageCircle size={13} />}
+                    <span>
+                      {isCopied
+                        ? '已複製並標記'
+                        : appt.isReminded
+                        ? '再次複製提醒'
+                        : '複製明日提醒'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onToggleReminded?.(appt, !appt.isReminded)}
+                    className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border border-stone-200 bg-white text-slate-500 hover:text-[#192039] hover:bg-stone-50 transition-colors"
+                    title={appt.isReminded ? '改回未提醒' : '手動標記已提醒'}
+                  >
+                    {appt.isReminded ? '取消標記' : '標記已提醒'}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

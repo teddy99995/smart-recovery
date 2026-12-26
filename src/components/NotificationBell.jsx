@@ -1,9 +1,15 @@
 import { useState, useMemo, useRef, useEffect } from 'react';
 import {
   Bell, BellRing, BellOff, Activity, FileWarning, CalendarPlus,
-  XCircle, ClipboardCheck, CheckCheck, Trash2, ExternalLink
+  XCircle, ClipboardCheck, CheckCheck, Trash2, ExternalLink, MessageCircle, Check
 } from 'lucide-react';
-import { SUITE_URLS, normalizeContact } from '../utils/shared';
+import {
+  SUITE_URLS,
+  normalizeContact,
+  getLocalDateStr,
+  copyToClipboard,
+  buildTomorrowReminderText
+} from '../utils/shared';
 
 export default function NotificationBell({
   currentUser,
@@ -14,9 +20,11 @@ export default function NotificationBell({
   onMarkAllRead,
   onClearEvents,
   pushEnabled,
-  onTogglePush
+  onTogglePush,
+  onToggleReminded
 }) {
   const [isOpen, setIsOpen] = useState(false);
+  const [copiedReminderId, setCopiedReminderId] = useState('');
   const containerRef = useRef(null);
 
   useEffect(() => {
@@ -29,6 +37,28 @@ export default function NotificationBell({
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [isOpen]);
+
+  const tomorrowStr = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return getLocalDateStr(d);
+  }, []);
+
+  // Persistent actionable alert 0: Tomorrow's appointments not yet reminded
+  const tomorrowUnreminded = useMemo(() => {
+    return (appointments || [])
+      .filter((a) => {
+        if (a.date !== tomorrowStr) return false;
+        if (a.status === '已取消' || a.status === '已完成' || a.isReminded) return false;
+        if (!isBossOrAdmin && currentUser?.id && a.advisorId !== currentUser.id) return false;
+        return true;
+      })
+      .sort((a, b) =>
+        (a.exactDisplayTime || a.timeSlots?.[0] || '').localeCompare(
+          b.exactDisplayTime || b.timeSlots?.[0] || ''
+        )
+      );
+  }, [appointments, tomorrowStr, isBossOrAdmin, currentUser]);
 
   // Persistent actionable alert 1: Pending walk-in/online intakes (hasNewIntake === true)
   const pendingIntakes = useMemo(() => {
@@ -51,7 +81,24 @@ export default function NotificationBell({
     [realtimeEvents]
   );
 
-  const totalBadgeCount = unreadRealtimeCount + pendingIntakes.length + missingRecords.length;
+  const totalBadgeCount =
+    unreadRealtimeCount + tomorrowUnreminded.length + pendingIntakes.length + missingRecords.length;
+
+  const handleCopyTomorrowFromBell = async (appt) => {
+    const normPhone = normalizeContact(appt.phone || '');
+    const customer = (customers || []).find(
+      (c) => normalizeContact(c.id) === normPhone || normalizeContact(c.phone) === normPhone
+    );
+    const text = buildTomorrowReminderText(appt, customer);
+    const ok = await copyToClipboard(text);
+    if (ok) {
+      setCopiedReminderId(appt.id);
+      setTimeout(() => setCopiedReminderId(''), 2000);
+    }
+    if (onToggleReminded) {
+      await onToggleReminded(appt, true);
+    }
+  };
 
   const buildMedicalUrl = (phone, apptId = '', write = false) => {
     const normPhone = normalizeContact(phone || '');
@@ -132,6 +179,58 @@ export default function NotificationBell({
           </div>
 
           <div className="max-h-[70vh] overflow-y-auto divide-y divide-stone-200/70 custom-scrollbar">
+            {/* Section 0: Tomorrow's Unreminded Appointments */}
+            {tomorrowUnreminded.length > 0 && (
+              <div className="p-3.5 bg-[#f6f5f0]/80">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-black text-[#192039] uppercase tracking-wider flex items-center gap-1 tabular-nums">
+                    🔔 明日待提醒個案 ({tomorrowUnreminded.length})
+                  </span>
+                  <span className="text-[10px] font-bold text-slate-400 tabular-nums">{tomorrowStr}</span>
+                </div>
+                <div className="space-y-1.5">
+                  {tomorrowUnreminded.slice(0, 6).map((appt) => {
+                    const isCopied = copiedReminderId === appt.id;
+                    return (
+                      <div
+                        key={appt.id}
+                        className="p-2.5 rounded-xl bg-white border border-stone-200/80 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-bold text-xs text-[#192039] truncate">
+                            <span className="tabular-nums text-[#9b664f] mr-1">
+                              {appt.exactDisplayTime || appt.timeSlots?.[0] || ''}
+                            </span>
+                            {appt.name}
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate">
+                            {appt.serviceType || '一般服務'} {appt.advisorName ? `· ${appt.advisorName}` : ''}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyTomorrowFromBell(appt)}
+                          className={`shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors ${
+                            isCopied
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-[#192039] hover:bg-[#242e52] text-[#e3b5a1]'
+                          }`}
+                        >
+                          {isCopied ? <Check size={12} /> : <MessageCircle size={12} />}
+                          {isCopied ? '已複製' : '複製提醒'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                  {tomorrowUnreminded.length > 6 && (
+                    <p className="text-[11px] text-center text-slate-400 font-bold pt-1">
+                      還有 {tomorrowUnreminded.length - 6} 位待提醒，請見預約戰情室上方卡片
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Section 1: Real-time Events */}
             <div className="p-3.5">
               <div className="flex items-center justify-between mb-2">

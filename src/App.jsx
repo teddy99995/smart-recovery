@@ -27,6 +27,7 @@ import { logAuditEvent } from './utils/audit';
 import SuiteNav from './components/SuiteNav';
 import PublicBookingView from './components/PublicBookingView';
 import NotificationBell from './components/NotificationBell';
+import TomorrowRemindersCard from './components/TomorrowRemindersCard';
 import { UpdateBanner, VersionBadgeButton } from './components/UpdateBanner';
 import { useAutoUpdate } from './hooks/useAutoUpdate';
 
@@ -319,6 +320,18 @@ export default function App() {
 
   const handleClearEvents = () => {
     setRealtimeEvents([]);
+  };
+
+  const handleToggleReminded = async (appt, reminded = true) => {
+    if (!appt?.id) return;
+    try {
+      await updateDoc(doc(db, 'appointments', appt.id), {
+        isReminded: Boolean(reminded),
+        remindedAt: reminded ? new Date().toISOString() : null
+      });
+    } catch (err) {
+      console.error('更新明日提醒狀態失敗：', err);
+    }
   };
 
   // Clock tick for calendar red line
@@ -2754,6 +2767,7 @@ export default function App() {
               onClearEvents={handleClearEvents}
               pushEnabled={pushEnabled}
               onTogglePush={handleTogglePush}
+              onToggleReminded={handleToggleReminded}
             />
           </div>
         )}
@@ -3812,6 +3826,15 @@ export default function App() {
                       </div>
                     </div>
                   </div>
+
+                  <TomorrowRemindersCard
+                    appointments={appointments}
+                    customerByNormPhone={customerByNormPhone}
+                    isBossOrAdmin={isBossOrAdmin}
+                    adminViewAdvisor={adminViewAdvisor}
+                    currentUser={currentUser}
+                    onToggleReminded={handleToggleReminded}
+                  />
 
                   {displayAppointments.length === 0 && (
                     <div className="bg-white p-10 rounded-2xl border border-dashed border-stone-300/80 text-center text-slate-400 font-bold">
