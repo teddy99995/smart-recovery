@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Download } from 'lucide-react';
-import { ALL_TIME_SLOTS, getLocalDateStr, exportAppointmentsToIcs } from '../utils/shared';
+import { ALL_TIME_SLOTS, getLocalDateStr, exportAppointmentsToIcs, normalizeContact } from '../utils/shared';
 
 const SLOT_HEIGHT = 48;
 const START_HOUR = 9;
@@ -16,6 +16,7 @@ export default function CalendarView({
   teamMembers,
   appointments,
   schedules,
+  customerByNormPhone = {},
   currentTimeLine,
   onEmptySlotClick,
   onAppointmentClick
@@ -232,6 +233,11 @@ export default function CalendarView({
                         SLOT_HEIGHT;
                       const height = sortedSlots.length * SLOT_HEIGHT;
                       const isFirstTime = appt.customerType === '首次評估';
+                      const normPhone = normalizeContact(appt.phone || '');
+                      const hasIntakeDone = Boolean(
+                        appt.intakeCompleted || customerByNormPhone?.[normPhone]?.signature
+                      );
+                      const isCheckedIn = appt.status === '已報到';
 
                       return (
                         <div
@@ -240,6 +246,7 @@ export default function CalendarView({
                             e.stopPropagation();
                             onAppointmentClick(appt);
                           }}
+                          title={`${appt.name}${isCheckedIn ? ' (📍 已到店報到)' : ''}${hasIntakeDone ? ' (📋 已填評估表)' : ''}`}
                           className={`absolute left-1 right-1 rounded-xl p-2 text-xs shadow-sm cursor-pointer overflow-hidden border transition-all hover:shadow-md hover:scale-[1.015] ${
                             isFirstTime
                               ? 'bg-[#f6ede8] border-[#e3b5a1] text-[#192039]'
@@ -247,7 +254,11 @@ export default function CalendarView({
                           }`}
                           style={{ top: `${top}px`, height: `${height - 2}px`, zIndex: 10 }}
                         >
-                          <div className="font-bold truncate leading-tight">{appt.name}</div>
+                          <div className="font-bold truncate leading-tight flex items-center gap-1">
+                            <span className="truncate">{appt.name}</span>
+                            {isCheckedIn && <span title="已到店報到">📍</span>}
+                            {hasIntakeDone && <span title="已填評估表">📋</span>}
+                          </div>
                           <div
                             className={`text-[10px] truncate mt-0.5 font-medium ${
                               isFirstTime ? 'text-[#8e5b46]' : 'text-[#e3b5a1]'

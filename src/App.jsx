@@ -4,7 +4,7 @@ import {
   MessageCircle, Clipboard, Users, LogOut, Key, Copy, Plus, Settings,
   Phone, BarChart, Sparkles, DollarSign, Download, CalendarPlus,
   AlertTriangle, UserPlus, Edit2, ShieldAlert, Zap, Ticket, Package, Trash2,
-  Check, X, Radar, ArrowUp, ArrowDown, Award
+  Check, X, Radar, ArrowUp, ArrowDown, Award, QrCode
 } from 'lucide-react';
 
 import {
@@ -40,6 +40,7 @@ const RetentionRadarView = lazy(() => import('./components/RetentionRadarView'))
 const PosModal = lazy(() => import('./components/PosModal'));
 const HistoryMemoModal = lazy(() => import('./components/HistoryMemoModal'));
 const RebookModal = lazy(() => import('./components/RebookModal'));
+const CheckinQrModal = lazy(() => import('./components/CheckinQrModal'));
 
 const LAZY_FALLBACK = (
   <div className="bg-[#faf8f5] border border-stone-200/80 rounded-3xl shadow-[0_12px_36px_-10px_rgba(25,32,57,0.12)] overflow-hidden">
@@ -112,6 +113,19 @@ export default function App() {
   const [depositPlans, setDepositPlans] = useState([]);
   const [revenueRecords, setRevenueRecords] = useState([]);
   const [priceList, setPriceList] = useState({ services: [], addons: [] });
+  const [studioConfig, setStudioConfig] = useState({
+    lineOaBasicId: '',
+    lineOaInviteUrl: 'https://lin.ee/SaYoB3y',
+    inStoreCheckinKey: 'SR-INSTORE-2026'
+  });
+  const [studioConfigDraft, setStudioConfigDraft] = useState({
+    lineOaBasicId: '',
+    lineOaInviteUrl: 'https://lin.ee/SaYoB3y'
+  });
+  const [isSavingStudioConfig, setIsSavingStudioConfig] = useState(false);
+  const [studioConfigSaved, setStudioConfigSaved] = useState(false);
+  const [showQrModal, setShowQrModal] = useState(false);
+  const [isRotatingStoreKey, setIsRotatingStoreKey] = useState(false);
   const [payrollSnapshots, setPayrollSnapshots] = useState({});
   const [activeAdvisors, setActiveAdvisors] = useState([]);
   const [isAdminHidden, setIsAdminHidden] = useState(false);
@@ -305,7 +319,7 @@ export default function App() {
           // ignore
         }
         new Notification('智理 Smart Recovery 通知已開啟', {
-          body: '有新預約、預約取消或客戶填寫首次報到表單時，將即時推播提醒您。'
+          body: '有新預約、預約取消或客戶填寫首次行前評估表時，將即時推播提醒您。'
         });
       } else {
         alert('瀏覽器未授權推播通知，請至瀏覽器網站設定中允許通知權限。');
@@ -328,7 +342,8 @@ export default function App() {
     try {
       await updateDoc(doc(db, 'appointments', appt.id), {
         isReminded: Boolean(reminded),
-        remindedAt: reminded ? new Date().toISOString() : null
+        remindedAt: reminded ? new Date().toISOString() : null,
+        remindedBy: reminded ? (currentUser?.name || '手動提醒') : null
       });
     } catch (err) {
       console.error('更新明日提醒狀態失敗：', err);
@@ -358,6 +373,7 @@ export default function App() {
     let unsubSched = () => {};
     let unsubSettings = () => {};
     let unsubPriceList = () => {};
+    let unsubStudioConfig = () => {};
     let unsubPlans = () => {};
     let unsubTeam = () => {};
 
@@ -413,6 +429,28 @@ export default function App() {
         (err) => console.error('priceList 監聽失敗：', err)
       );
 
+      unsubStudioConfig = onSnapshot(
+        doc(db, 'settings', 'studioConfig'),
+        (docSnap) => {
+          if (docSnap.exists()) {
+            const data = docSnap.data();
+            const nextBasicId = typeof data.lineOaBasicId === 'string' ? data.lineOaBasicId : '';
+            const nextInviteUrl = data.lineOaInviteUrl || 'https://lin.ee/SaYoB3y';
+            const nextCheckinKey = data.inStoreCheckinKey || 'SR-INSTORE-2026';
+            setStudioConfig({
+              lineOaBasicId: nextBasicId,
+              lineOaInviteUrl: nextInviteUrl,
+              inStoreCheckinKey: nextCheckinKey
+            });
+            setStudioConfigDraft({
+              lineOaBasicId: nextBasicId,
+              lineOaInviteUrl: nextInviteUrl
+            });
+          }
+        },
+        (err) => console.error('studioConfig 監聽失敗：', err)
+      );
+
       unsubPlans = onSnapshot(
         collection(db, 'deposit_plans'),
         (snapshot) => {
@@ -447,6 +485,7 @@ export default function App() {
       unsubSched();
       unsubSettings();
       unsubPriceList();
+      unsubStudioConfig();
       unsubPlans();
       unsubTeam();
     };
@@ -699,8 +738,8 @@ export default function App() {
               detected.push({
                 id: `new_intake_${c.id}_${Date.now()}`,
                 type: 'new_intake',
-                title: `新首次報到表單送出：${c.name || c.phone || '客戶'}`,
-                body: `客戶已完成首次諮詢與服務同意簽名，點擊開啟評估戰情室檢視`,
+                title: `新首次行前評估表送出：${c.name || c.phone || '客戶'}`,
+                body: `客戶已完成行前評估與服務同意簽名，點擊開啟評估戰情室檢視`,
                 phone: c.phone || c.id,
                 createdAt: nowIso,
                 read: false
@@ -1177,6 +1216,72 @@ export default function App() {
       alert('✅ 匯出請求已送出，請至你的 Google Sheets 查看！');
     } catch {
       alert('匯出失敗，請檢查網路連線。');
+    }
+  };
+
+  // Studio LINE OA & In-Store Check-in Config
+  const handleSaveStudioConfig = async (e) => {
+    e.preventDefault();
+    const rawId = (studioConfigDraft.lineOaBasicId || '').trim();
+    const formattedId = rawId ? (rawId.startsWith('@') ? rawId : `@${rawId}`) : '';
+    const cleanInviteUrl = (studioConfigDraft.lineOaInviteUrl || '').trim() || 'https://lin.ee/SaYoB3y';
+
+    setIsSavingStudioConfig(true);
+    try {
+      await setDoc(
+        doc(db, 'settings', 'studioConfig'),
+        {
+          lineOaBasicId: formattedId,
+          lineOaInviteUrl: cleanInviteUrl
+        },
+        { merge: true }
+      );
+      setStudioConfigDraft({
+        lineOaBasicId: formattedId,
+        lineOaInviteUrl: cleanInviteUrl
+      });
+      setStudioConfigSaved(true);
+      setTimeout(() => setStudioConfigSaved(false), 3500);
+    } catch (err) {
+      alert('儲存 LINE OA 設定失敗：' + err.message);
+    } finally {
+      setIsSavingStudioConfig(false);
+    }
+  };
+
+  const handleRotateStoreKey = async () => {
+    if (isRotatingStoreKey || !isBossOrAdmin) return;
+    if (
+      !window.confirm(
+        '確定要更換店內報到金鑰嗎？\n更換後「舊立牌 QR Code」將立即失效，需改掃描新立牌。'
+      )
+    ) {
+      return;
+    }
+    setIsRotatingStoreKey(true);
+    try {
+      const newKey =
+        'SR-' +
+        Math.random().toString(36).slice(2, 8).toUpperCase() +
+        '-' +
+        Date.now().toString(36).slice(-4).toUpperCase();
+      await setDoc(
+        doc(db, 'settings', 'studioConfig'),
+        { inStoreCheckinKey: newKey },
+        { merge: true }
+      );
+      try {
+        if (localStorage.getItem('sr_kiosk_store_key')) {
+          localStorage.setItem('sr_kiosk_store_key', newKey);
+        }
+      } catch {
+        // ignore storage errors
+      }
+      alert(`✅ 已更換店內報到金鑰為 ${newKey}，舊立牌 QR 已失效！`);
+    } catch (err) {
+      alert('更換金鑰失敗：' + err.message);
+    } finally {
+      setIsRotatingStoreKey(false);
     }
   };
 
@@ -2811,6 +2916,15 @@ export default function App() {
                 💰 收銀機
               </button>
 
+              <button
+                type="button"
+                onClick={() => setShowQrModal(true)}
+                className="bg-[#1b233d]/95 hover:bg-[#253052] text-[#e3b5a1] border border-[#e3b5a1]/35 font-bold py-2 sm:py-2.5 px-3 sm:px-3.5 rounded-full shadow-[0_4px_16px_-4px_rgba(0,0,0,0.35)] backdrop-blur-md flex items-center gap-1.5 transition-all duration-200 active:scale-[0.98] text-xs sm:text-sm whitespace-nowrap"
+                title="開啟店內報到立牌 QR 與官方 LINE 綁定引導"
+              >
+                <QrCode size={15} /> 報到 QR
+              </button>
+
               <SuiteNav
                 currentUser={currentUser}
                 currentApp="recovery"
@@ -2842,7 +2956,7 @@ export default function App() {
 
       {!currentUser && (
         <a
-          href="https://lin.ee/SaYoB3y"
+          href={studioConfig?.lineOaInviteUrl || 'https://lin.ee/SaYoB3y'}
           target="_blank"
           rel="noopener noreferrer"
           className="fixed bottom-[max(1.5rem,env(safe-area-inset-bottom))] right-4 sm:right-6 z-50 bg-[#06C755] text-white p-4 rounded-full shadow-[0_10px_25px_rgba(6,199,85,0.4)] hover:scale-110 transition-all flex items-center justify-center gap-2 group"
@@ -3042,6 +3156,8 @@ export default function App() {
             hasSearched={hasSearched}
             isSearchingAppt={isSearchingAppt}
             handleSearchAppt={handleSearchAppt}
+            studioConfig={studioConfig}
+            customerByNormPhone={customerByNormPhone}
           />
         ) : (
           <div className="bg-[#f6f5f0] rounded-3xl shadow-[0_20px_50px_-15px_rgba(0,0,0,0.45)] border border-white/10 flex flex-col lg:flex-row min-h-[750px] overflow-hidden">
@@ -3484,6 +3600,81 @@ export default function App() {
                         </button>
                       </form>
                     </div>
+                  </div>
+
+                  {/* 官方 LINE OA 自動提醒與店內報到設定 */}
+                  <div className="mb-10 bg-gradient-to-br from-[#f4faf6] via-[#faf9f6] to-[#f6f5f0] p-6 rounded-3xl border border-[#06C755]/25 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.06)]">
+                    <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                      <h3 className="text-[16px] font-black text-[#192039] flex items-center gap-2">
+                        <span>💬 官方 LINE OA 自動提醒與店內報到設定</span>
+                      </h3>
+                      {studioConfigSaved && (
+                        <span className="text-xs font-bold px-3 py-1 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200 animate-fade-up">
+                          ✅ 設定已儲存並即時同步至前台！
+                        </span>
+                      )}
+                    </div>
+
+                    <form onSubmit={handleSaveStudioConfig} className="space-y-4">
+                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                        <div>
+                          <label className="block text-xs sm:text-sm font-bold text-[#192039] mb-1.5">
+                            LINE 官方帳號 ID（@開頭，選填但強烈建議）
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="例如：@123abcd"
+                            value={studioConfigDraft.lineOaBasicId}
+                            onChange={(e) =>
+                              setStudioConfigDraft((prev) => ({ ...prev, lineOaBasicId: e.target.value }))
+                            }
+                            onBlur={(e) => {
+                              const trimmed = e.target.value.trim();
+                              if (trimmed && !trimmed.startsWith('@')) {
+                                setStudioConfigDraft((prev) => ({ ...prev, lineOaBasicId: `@${trimmed}` }));
+                              }
+                            }}
+                            className="w-full px-4 py-3 bg-white border border-stone-200/90 rounded-2xl text-sm font-bold text-[#192039] outline-none focus:ring-2 focus:ring-[#06C755]/40 transition-all"
+                          />
+                          <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
+                            填入 @ID 後，客戶點擊「綁定 LINE 提醒」會直接開啟對話框並自動打好「綁定 09xxxxxxxx」，客戶只需按傳送即可完成綁定！
+                          </p>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs sm:text-sm font-bold text-[#192039] mb-1.5">
+                            LINE 加好友備用連結
+                          </label>
+                          <input
+                            type="url"
+                            placeholder="https://lin.ee/SaYoB3y"
+                            value={studioConfigDraft.lineOaInviteUrl}
+                            onChange={(e) =>
+                              setStudioConfigDraft((prev) => ({ ...prev, lineOaInviteUrl: e.target.value }))
+                            }
+                            className="w-full px-4 py-3 bg-white border border-stone-200/90 rounded-2xl text-sm font-bold text-[#192039] outline-none focus:ring-2 focus:ring-[#06C755]/40 transition-all"
+                          />
+                          <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
+                            當未填寫 @ID 或客戶以非手機號碼預約時，將自動導向此官方 LINE 加好友連結並協助複製綁定碼。
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
+                        <div className="flex-1 bg-white/85 border border-[#9aa486]/35 rounded-2xl px-4 py-3 text-xs font-bold text-[#4a5738] leading-relaxed">
+                          已綁定官方 LINE 的客戶，將於預約前一日下午 13:30 由系統自動發送 LINE 提醒，並自動標記為「已提醒」。店內現場報到僅限掃描「智理服務紀錄庫 → 店內報到立牌」或店內平板，線上僅開放預填行前評估表。
+                        </div>
+
+                        <button
+                          type="submit"
+                          disabled={isSavingStudioConfig}
+                          className="shrink-0 bg-[#192039] hover:bg-[#232d48] text-[#e3b5a1] px-6 py-3 rounded-2xl text-sm font-bold shadow-sm transition-all disabled:opacity-60 flex items-center justify-center gap-2"
+                        >
+                          {studioConfigSaved ? <Check size={16} /> : <MessageCircle size={16} className="text-[#06C755]" />}
+                          <span>{isSavingStudioConfig ? '儲存中...' : '儲存 LINE OA 設定'}</span>
+                        </button>
+                      </div>
+                    </form>
                   </div>
 
                   {/* 底部抽成與獎金規則 */}
@@ -4472,6 +4663,19 @@ export default function App() {
             </form>
           </div>
         </div>
+      )}
+
+      {/* 到店報到 & LINE 綁定 QR 彈窗 */}
+      {showQrModal && (
+        <Suspense fallback={LAZY_FALLBACK}>
+          <CheckinQrModal
+            studioConfig={studioConfig}
+            isBossOrAdmin={isBossOrAdmin}
+            onRotateStoreKey={handleRotateStoreKey}
+            isRotatingKey={isRotatingStoreKey}
+            onClose={() => setShowQrModal(false)}
+          />
+        </Suspense>
       )}
 
       {/* POS 收銀機彈窗 */}

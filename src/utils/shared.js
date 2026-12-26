@@ -291,7 +291,7 @@ export const sortTeamMembers = (members = []) => {
 export const buildTomorrowReminderText = (appt, customer) => {
   const normPhone = normalizeContact(appt?.phone || '');
   const isFirstTime = appt?.isFirstTime === 'yes' || appt?.customerType === '首次評估';
-  const needsIntake = isFirstTime && !customer?.signature;
+  const needsIntake = isFirstTime && !appt?.intakeCompleted && !customer?.signature;
   const intakeLink = needsIntake
     ? `${SUITE_URLS.medical}/intake?name=${encodeURIComponent(appt?.name || '')}&phone=${encodeURIComponent(normPhone)}`
     : '';
@@ -309,9 +309,9 @@ export const buildTomorrowReminderText = (appt, customer) => {
   ];
 
   if (intakeLink) {
-    lines.push(`📝 首次來訪可先填寫報到與服務同意書（現場免等待）：\n${intakeLink}`);
+    lines.push(`📝 首次來訪可先線上預填行前評估與服務同意書（現場免等待）：\n${intakeLink}`);
   }
 
-  lines.push('期待明天見面！🌿');
+  lines.push('📍 明日抵達工作室現場後，請掃描櫃檯立牌完成到店報到，期待與您見面！🌿');
   return lines.join('\n');
 };

@@ -1,0 +1,118 @@
+import { useState } from 'react';
+import { MessageCircle, Copy, Check } from 'lucide-react';
+import { normalizeContact, copyToClipboard } from '../utils/shared';
+
+export default function LineBindCard({
+  phone = '',
+  studioConfig = {},
+  customerByNormPhone = {},
+  compact = false,
+  inStoreNote = ''
+}) {
+  const [fallbackCopied, setFallbackCopied] = useState(false);
+  const [chipCopied, setChipCopied] = useState(false);
+
+  const normPhone = normalizeContact(phone || '');
+  const isLineBound = Boolean(normPhone && customerByNormPhone?.[normPhone]?.lineUserId);
+  const bindCmd = /^09\d{8}$/.test(normPhone) ? `綁定 ${normPhone}` : '';
+
+  const rawBasicId = (studioConfig?.lineOaBasicId || '').trim();
+  const formattedId = rawBasicId
+    ? rawBasicId.startsWith('@')
+      ? rawBasicId
+      : `@${rawBasicId}`
+    : '';
+  const inviteUrl = (studioConfig?.lineOaInviteUrl || '').trim() || 'https://lin.ee/SaYoB3y';
+
+  const hasDeepLink = Boolean(formattedId && bindCmd);
+  const targetUrl = hasDeepLink
+    ? `https://line.me/R/oaMessage/${encodeURIComponent(formattedId)}/?${encodeURIComponent(bindCmd)}`
+    : inviteUrl;
+
+  const handleMainClick = () => {
+    if (!hasDeepLink && bindCmd) {
+      copyToClipboard(bindCmd);
+      setFallbackCopied(true);
+    }
+  };
+
+  const handleCopyChip = async () => {
+    if (!bindCmd) return;
+    const ok = await copyToClipboard(bindCmd);
+    if (ok) {
+      setChipCopied(true);
+      setTimeout(() => setChipCopied(false), 2500);
+    }
+  };
+
+  return (
+    <div
+      className={`bg-gradient-to-br from-[#f4faf6] via-white to-[#f6f5f0] border border-[#06C755]/30 rounded-2xl text-left shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] ${
+        compact ? 'p-4' : 'p-5 mb-4'
+      }`}
+    >
+      <div className="flex items-start justify-between gap-2 flex-wrap mb-2.5">
+        <h3 className="text-base sm:text-lg font-black text-[#192039] leading-snug">
+          💬 綁定官方 LINE・預約前一日自動提醒
+        </h3>
+        {isLineBound && (
+          <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#06C755]/12 text-[#059441] border border-[#06C755]/25 shrink-0">
+            💚 已綁定 LINE OA
+          </span>
+        )}
+      </div>
+
+      <p className="text-xs sm:text-sm text-slate-600 leading-relaxed mb-3.5">
+        {hasDeepLink
+          ? `點擊後將自動帶入「${bindCmd}」，於官方 LINE 按下傳送即完成綁定與預約確認！`
+          : bindCmd
+            ? `點擊下方按鈕將自動複製「${bindCmd}」並開啟官方 LINE，貼上傳送即可於預約前一日收到自動提醒！`
+            : '開啟官方 LINE 後輸入「綁定 您的手機號碼」（例如：綁定 0912345678），即可於預約前一日收到自動提醒！'}
+      </p>
+
+      {bindCmd && (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleCopyChip}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+              chipCopied
+                ? 'bg-emerald-600 text-white border-emerald-600'
+                : 'bg-white hover:bg-[#f6f5f0] text-[#192039] border-stone-200/90 shadow-sm'
+            }`}
+          >
+            {chipCopied ? <Check size={13} /> : <Copy size={13} className="text-[#9aa486]" />}
+            <span className="tabular-nums">
+              {chipCopied ? `已複製：${bindCmd}` : `複製綁定碼：${bindCmd}`}
+            </span>
+          </button>
+        </div>
+      )}
+
+      <a
+        href={targetUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={handleMainClick}
+        className={`w-full bg-[#06C755] hover:bg-[#05b34c] text-white rounded-xl font-bold flex items-center justify-center gap-2 shadow-sm transition-colors ${
+          compact ? 'py-3 px-4 text-sm sm:text-base' : 'py-3.5 px-4 text-base sm:text-lg'
+        }`}
+      >
+        <MessageCircle size={compact ? 19 : 22} />
+        <span>一鍵綁定 LINE 接收前一日提醒</span>
+      </a>
+
+      {!hasDeepLink && fallbackCopied && bindCmd && (
+        <div className="mt-3 p-3 rounded-xl bg-[#06C755]/10 border border-[#06C755]/30 text-xs sm:text-sm font-bold text-[#057a35] leading-relaxed animate-fade-up">
+          ✅ 已自動複製「{bindCmd}」！開啟官方 LINE 後長按貼上傳送，即可完成預約提醒綁定。
+        </div>
+      )}
+
+      {inStoreNote && (
+        <div className="mt-3 px-3 py-2 rounded-xl bg-[#f4f7f0] border border-[#9aa486]/35 text-xs font-bold text-[#4a5738] leading-relaxed">
+          {inStoreNote}
+        </div>
+      )}
+    </div>
+  );
+}

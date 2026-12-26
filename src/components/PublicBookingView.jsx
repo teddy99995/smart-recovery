@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import {
-  Calendar, CheckCircle, MessageCircle, MessageSquare, PlusCircle,
+  Calendar, CheckCircle, MessageSquare, PlusCircle,
   RefreshCw, Sparkles, AlertTriangle, FileText, Copy, Check, ExternalLink
 } from 'lucide-react';
 import {
   BODY_PARTS, SERVICE_TYPES, SUITE_URLS, normalizeContact,
   getLocalDateStr, generateGoogleCalendarLink, copyToClipboard
 } from '../utils/shared';
+import LineBindCard from './LineBindCard';
 
 const BookingDisclaimer = () => {
   const [isOpen, setIsOpen] = useState(false);
@@ -93,7 +94,9 @@ export default function PublicBookingView({
   clientAppts,
   hasSearched,
   isSearchingAppt,
-  handleSearchAppt
+  handleSearchAppt,
+  studioConfig,
+  customerByNormPhone
 }) {
   const [copiedIntake, setCopiedIntake] = useState(false);
 
@@ -145,9 +148,9 @@ export default function PublicBookingView({
           target="_blank"
           rel="noopener noreferrer"
           className="flex-1 py-2.5 rounded-xl text-sm font-bold text-center text-white/55 hover:text-white/90 hover:bg-white/[0.06] transition-all duration-200"
-          title="首次到店報到與服務同意書"
+          title="預約後線上預填首次身體評估與服務同意書（到店報到請於現場掃碼）"
         >
-          首次報到
+          行前評估表
         </a>
       </div>
 
@@ -157,7 +160,7 @@ export default function PublicBookingView({
             <div className="bg-white rounded-3xl border border-stone-200/80 shadow-[0_12px_36px_-10px_rgba(25,32,57,0.18)] p-6 sm:p-8 text-center animate-fade-up">
               <CheckCircle size={56} className="text-[#9aa486] mx-auto mb-4" />
               <h2 className="text-2xl font-bold text-[#192039] mb-4 tracking-tight">預約申請已送出！</h2>
-              <p className="text-slate-500 text-base mb-6">請透過下方按鈕加入官方 LINE，我們將由專人為您確認保留。</p>
+              <p className="text-slate-500 text-base mb-6">請透過下方卡片完成官方 LINE 綁定，系統將於預約前一日自動推播提醒您。</p>
 
               {isFirstTimeBooking && intakeUrl && (
                 <div className="bg-gradient-to-br from-[#faf6f1] via-[#fdf8f3] to-[#f4f7f0] border border-[#e3b5a1] rounded-2xl p-5 mb-5 text-left shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)]">
@@ -170,7 +173,7 @@ export default function PublicBookingView({
                         首次評估專屬・強烈建議
                       </span>
                       <h3 className="text-base sm:text-lg font-black text-[#192039] leading-snug">
-                        📝 到店前先填寫首次諮詢與服務同意同意書（現場免等待）
+                        📝 到店前先線上預填「首次行前評估與服務同意書」（現場免等待）
                       </h3>
                       <p className="text-sm text-slate-600 mt-1">
                         已為您自動帶入姓名與電話，提前完成可讓顧問事先掌握您的身體狀況，把完整時間留給放鬆與評估！
@@ -184,7 +187,7 @@ export default function PublicBookingView({
                       rel="noopener noreferrer"
                       className="flex-1 bg-gradient-to-b from-[#192039] to-[#12182b] hover:from-[#232d48] hover:to-[#192039] text-[#e3b5a1] py-3.5 px-4 rounded-xl font-bold text-base flex items-center justify-center gap-2 shadow-sm transition-all duration-200"
                     >
-                      <ExternalLink size={18} /> 立即填寫首次報到表單
+                      <ExternalLink size={18} /> 立即預填行前評估表
                     </a>
                     <button
                       type="button"
@@ -199,6 +202,9 @@ export default function PublicBookingView({
                       {copiedIntake ? '已複製連結！' : '複製填寫連結'}
                     </button>
                   </div>
+                  <p className="text-xs font-bold text-[#5c674c] bg-white/80 border border-[#9aa486]/30 rounded-xl px-3 py-2 mt-3 leading-relaxed">
+                    💡 此為預約後行前資料預填；預約當日抵達工作室現場時，再掃描櫃檯立牌即可 3 秒完成報到。
+                  </p>
                 </div>
               )}
 
@@ -244,14 +250,11 @@ export default function PublicBookingView({
                   </div>
                 </div>
               </div>
-              <a
-                href="https://lin.ee/SaYoB3y"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full bg-[#06C755] hover:bg-[#05b34c] text-white py-4 rounded-xl font-bold text-lg flex items-center justify-center gap-2 mb-4 shadow-sm transition-colors"
-              >
-                <MessageCircle size={24} /> 點擊加入 LINE 官方帳號確認
-              </a>
+              <LineBindCard
+                phone={successData?.phone || ''}
+                studioConfig={studioConfig}
+                customerByNormPhone={customerByNormPhone}
+              />
               <button type="button" onClick={() => setSuccessData(null)} className="text-base text-slate-400 hover:text-slate-600 underline mt-2 transition-colors">
                 返回首頁
               </button>
@@ -498,71 +501,135 @@ export default function PublicBookingView({
         </>
       )}
 
-      {appMode === 'tracking' && (
-        <div className="bg-white rounded-3xl border border-stone-200/80 shadow-[0_8px_30px_-8px_rgba(25,32,57,0.14)] p-6 sm:p-8 relative min-h-[400px] animate-fade-up">
-          <h2 className="text-xl font-bold mb-6 flex items-center gap-2 text-[#192039] border-b border-stone-200/80 pb-4 tracking-tight">
-            <Calendar className="text-[#9aa486]" /> 查詢與管理我的預約
-          </h2>
-          <form onSubmit={handleSearchAppt} className="flex flex-col sm:flex-row gap-3 mb-8">
-            <input
-              type="text"
-              value={clientSearchPhone}
-              onChange={(e) => setClientSearchPhone(e.target.value)}
-              placeholder="請輸入您預約時的電話號碼或 LINE ID"
-              className="flex-1 p-4 bg-[#f6f5f0] border border-stone-200/80 rounded-xl text-base outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] font-bold transition-all tabular-nums"
-              required
-            />
-            <button
-              type="submit"
-              disabled={isSearchingAppt}
-              className="bg-gradient-to-b from-[#192039] to-[#12182b] hover:from-[#232d48] hover:to-[#192039] text-[#e3b5a1] py-4 px-8 rounded-xl font-bold transition-all duration-200 text-lg shadow-sm disabled:opacity-60"
-            >
-              {isSearchingAppt ? '查詢中...' : '查詢'}
-            </button>
-          </form>
-          <div className="space-y-4">
-            {hasSearched && !isSearchingAppt && clientAppts.length === 0 && (
-              <p className="text-center text-slate-400 py-10 text-base">找不到此電話或 LINE ID 的預約紀錄</p>
-            )}
-            {clientAppts.map((appt, idx) => (
-              <div
-                key={appt.id || idx}
-                className="bg-white border border-stone-200/80 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] hover:shadow-[0_8px_24px_-8px_rgba(25,32,57,0.12)] transition-all duration-200 p-5 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+      {appMode === 'tracking' && (() => {
+        const todayStr = getLocalDateStr();
+        const upcomingFirstTimeAppt = (clientAppts || []).find(
+          (appt) =>
+            appt.status !== '已取消' &&
+            appt.status !== '已完成' &&
+            (!appt.date || appt.date >= todayStr) &&
+            !appt.intakeCompleted &&
+            (appt.isFirstTime === 'yes' || appt.customerType === '首次評估')
+        );
+        const trackingPhone =
+          (/^09\d{8}$/.test(normalizeContact(clientSearchPhone))
+            ? clientSearchPhone
+            : clientAppts?.[0]?.phone || clientSearchPhone) || '';
+        const trackingIntakeUrl = upcomingFirstTimeAppt
+          ? `${SUITE_URLS.medical}/intake?name=${encodeURIComponent(
+              upcomingFirstTimeAppt.name || ''
+            )}&phone=${encodeURIComponent(
+              normalizeContact(upcomingFirstTimeAppt.phone || trackingPhone)
+            )}`
+          : '';
+
+        return (
+          <div className="bg-white rounded-3xl border border-stone-200/80 shadow-[0_8px_30px_-8px_rgba(25,32,57,0.14)] p-6 sm:p-8 relative min-h-[400px] animate-fade-up">
+            <h2 className="text-xl font-bold mb-6 flex items-center gap-2 text-[#192039] border-b border-stone-200/80 pb-4 tracking-tight">
+              <Calendar className="text-[#9aa486]" /> 查詢與管理我的預約
+            </h2>
+            <form onSubmit={handleSearchAppt} className="flex flex-col sm:flex-row gap-3 mb-6">
+              <input
+                type="text"
+                value={clientSearchPhone}
+                onChange={(e) => setClientSearchPhone(e.target.value)}
+                placeholder="請輸入您預約時的電話號碼或 LINE ID"
+                className="flex-1 p-4 bg-[#f6f5f0] border border-stone-200/80 rounded-xl text-base outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] font-bold transition-all tabular-nums"
+                required
+              />
+              <button
+                type="submit"
+                disabled={isSearchingAppt}
+                className="bg-gradient-to-b from-[#192039] to-[#12182b] hover:from-[#232d48] hover:to-[#192039] text-[#e3b5a1] py-4 px-8 rounded-xl font-bold transition-all duration-200 text-lg shadow-sm disabled:opacity-60"
               >
-                <div>
-                  <div className="flex items-center gap-2 mb-2">
-                    <span className="font-bold text-[#192039] text-lg tabular-nums">{appt.date}</span>
-                    <span
-                      className={`text-sm px-2.5 py-0.5 rounded-lg font-bold ${
-                        appt.status === 'confirmed'
-                          ? 'bg-blue-50 text-blue-700 border border-blue-200/70'
-                          : appt.status === '已完成'
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
-                            : 'bg-rose-50 text-rose-700 border border-rose-200/70'
-                      }`}
+                {isSearchingAppt ? '查詢中...' : '查詢'}
+              </button>
+            </form>
+
+            {hasSearched && !isSearchingAppt && clientAppts.length > 0 && (
+              <div className="space-y-3 mb-6">
+                {upcomingFirstTimeAppt && trackingIntakeUrl && (
+                  <div className="bg-gradient-to-br from-[#faf6f1] via-[#fdf8f3] to-[#f4f7f0] border border-[#e3b5a1] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)]">
+                    <div className="min-w-0">
+                      <span className="inline-block text-[11px] font-black bg-[#e3b5a1]/30 text-[#192039] px-2 py-0.5 rounded-full mb-1">
+                        首次來訪行前預填
+                      </span>
+                      <p className="text-sm font-black text-[#192039]">
+                        到店前可先線上完成行前評估與服務同意書，現場免等待！
+                      </p>
+                    </div>
+                    <a
+                      href={trackingIntakeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="shrink-0 bg-[#192039] hover:bg-[#232d48] text-[#e3b5a1] px-4 py-2.5 rounded-xl text-sm font-bold flex items-center justify-center gap-1.5 shadow-sm transition-colors"
                     >
-                      {appt.status === 'confirmed' ? '保留中' : appt.status}
-                    </span>
+                      <span>📝 預填行前評估表</span>
+                      <ExternalLink size={15} />
+                    </a>
                   </div>
-                  <p className="text-base text-slate-600 font-bold tabular-nums">{appt.exactDisplayTime} | {appt.serviceType}</p>
-                  <p className="text-sm text-slate-500 mt-1">顧問: {appt.advisorName}</p>
-                </div>
-                {appt.status === 'confirmed' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      alert('為確保品質，變更預約請聯繫官方 LINE 由專人為您服務');
-                    }}
-                    className="text-sm bg-[#f6f5f0] border border-stone-200/80 text-slate-700 px-4 py-2.5 rounded-xl font-bold hover:bg-stone-200/70 transition-colors shrink-0"
-                  >
-                    申請變更
-                  </button>
                 )}
+
+                <LineBindCard
+                  phone={trackingPhone}
+                  studioConfig={studioConfig}
+                  customerByNormPhone={customerByNormPhone}
+                  compact
+                  inStoreNote="📍 預約當日請於抵達店內現場後掃描櫃檯立牌完成報到"
+                />
               </div>
-            ))}
+            )}
+
+            <div className="space-y-4">
+              {hasSearched && !isSearchingAppt && clientAppts.length === 0 && (
+                <p className="text-center text-slate-400 py-10 text-base">找不到此電話或 LINE ID 的預約紀錄</p>
+              )}
+              {clientAppts.map((appt, idx) => (
+                <div
+                  key={appt.id || idx}
+                  className="bg-white border border-stone-200/80 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] hover:shadow-[0_8px_24px_-8px_rgba(25,32,57,0.12)] transition-all duration-200 p-5 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                >
+                  <div>
+                    <div className="flex items-center gap-2 mb-2 flex-wrap">
+                      <span className="font-bold text-[#192039] text-lg tabular-nums">{appt.date}</span>
+                      <span
+                        className={`text-sm px-2.5 py-0.5 rounded-lg font-bold ${
+                          appt.status === 'confirmed'
+                            ? 'bg-blue-50 text-blue-700 border border-blue-200/70'
+                            : appt.status === '已報到'
+                              ? 'bg-[#eef5ec] text-[#3d6b47] border border-[#9aa486]/50'
+                              : appt.status === '已完成'
+                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
+                                : 'bg-rose-50 text-rose-700 border border-rose-200/70'
+                        }`}
+                      >
+                        {appt.status === 'confirmed'
+                          ? '保留中'
+                          : appt.status === '已報到'
+                            ? '已到店報到'
+                            : appt.status}
+                      </span>
+                    </div>
+                    <p className="text-base text-slate-600 font-bold tabular-nums">{appt.exactDisplayTime} | {appt.serviceType}</p>
+                    <p className="text-sm text-slate-500 mt-1">顧問: {appt.advisorName}</p>
+                  </div>
+                  {appt.status === 'confirmed' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        alert('為確保品質，變更預約請聯繫官方 LINE 由專人為您服務');
+                      }}
+                      className="text-sm bg-[#f6f5f0] border border-stone-200/80 text-slate-700 px-4 py-2.5 rounded-xl font-bold hover:bg-stone-200/70 transition-colors shrink-0"
+                    >
+                      申請變更
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

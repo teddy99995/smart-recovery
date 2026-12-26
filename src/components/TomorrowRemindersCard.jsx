@@ -127,6 +127,9 @@ export default function TomorrowRemindersCard({
                   : `待提醒 ${unremindedCount} / ${tomorrowList.length} 位`}
               </span>
             </div>
+            <p className={`text-[11px] font-semibold mt-0.5 ${allDone ? 'text-[#5c674c]' : 'text-white/70'}`}>
+              每日 13:30 自動透過 LINE OA 推播給已綁定客戶
+            </p>
           </div>
         </div>
 
@@ -161,8 +164,10 @@ export default function TomorrowRemindersCard({
           {tomorrowList.map((appt) => {
             const normPhone = normalizeContact(appt.phone || '');
             const customer = normPhone ? customerByNormPhone[normPhone] : null;
+            const isLineBound = Boolean(customer?.lineUserId);
+            const isAutoReminded = appt.remindedBy === 'LINE OA 自動推播';
             const isFirstTime = appt.isFirstTime === 'yes' || appt.customerType === '首次評估';
-            const needsIntake = isFirstTime && !customer?.signature;
+            const needsIntake = isFirstTime && !appt.intakeCompleted && !customer?.signature;
             const isCopied = copiedId === appt.id;
 
             return (
@@ -176,6 +181,15 @@ export default function TomorrowRemindersCard({
                       {appt.exactDisplayTime || appt.timeSlots?.[0] || '未定時段'}
                     </span>
                     <span className="font-black text-sm text-[#192039]">{appt.name}</span>
+                    {isLineBound ? (
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#06C755]/12 text-[#059441] border border-[#06C755]/25">
+                        💚 已綁 LINE OA
+                      </span>
+                    ) : (
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-stone-200/70 text-slate-500">
+                        未綁 LINE（需手動提醒）
+                      </span>
+                    )}
                     <span className="text-xs font-bold text-slate-500">
                       {appt.serviceType || '一般服務'}
                     </span>
@@ -186,7 +200,7 @@ export default function TomorrowRemindersCard({
                     )}
                     {appt.isReminded ? (
                       <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
-                        ✅ 已提醒
+                        {isAutoReminded ? '✅ 已自動推播' : '✅ 已提醒'}
                       </span>
                     ) : (
                       <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
@@ -196,7 +210,7 @@ export default function TomorrowRemindersCard({
                   </div>
                   {needsIntake && (
                     <p className="text-[11px] font-bold text-[#6c7858]">
-                      ✨ 首次體驗且尚未簽同意書，複製提醒時將自動附上預填報到連結
+                      ✨ 首次體驗且尚未填寫行前評估表，複製提醒時將自動附上預填連結
                     </p>
                   )}
                 </div>
