@@ -1,0 +1,568 @@
+import { collection, addDoc, deleteDoc, doc, setDoc, query, getDocs, getDoc, where } from 'firebase/firestore';
+import { db } from '../config/firebase';
+import { SUITE_URLS, SERVICE_TYPES, normalizeContact, formatTimeSlots } from '../utils/shared';
+import { sendWebhook } from '../utils/webhook';
+
+/**
+ * useBookingActions — App.jsx 拆出的操作邏輯（純事件處理器，無 React state）。
+ * 所有 state 與 setter 由 App 透過 ctx 傳入，行為與拆分前完全相同。
+ */
+export function useBookingActions(ctx) {
+  const {
+    activeAdvisors,
+    calTargetAdvisor,
+    clientSearchPhone,
+    editFormData,
+    editingAppt,
+    formData,
+    getAdvisorCalendarId,
+    isRebooking,
+    isSavingEditAppt,
+    isSubmitting,
+    memoByNormPhone,
+    memoInput,
+    rebookCustomer,
+    rebookFormData,
+    schedules,
+    setClientAppts,
+    setConflictError,
+    setEditFormData,
+    setEditingAppt,
+    setFormData,
+    setHasSearched,
+    setIsRebooking,
+    setIsSavingEditAppt,
+    setIsSearchingAppt,
+    setIsSubmitting,
+    setRebookCustomer,
+    setRebookFormData,
+    setShowHistoryModal,
+    setShowRebookModal,
+    setSuccessData,
+    showHistoryModal,
+    statusInput,
+    teamMembers,
+  } = ctx;
+
+    const handleEmptySlotClick = (dateStr, timeSlot) => {
+      setRebookCustomer({ name: '現場客', phone: '' });
+      let targetAdv = calTargetAdvisor;
+      if (targetAdv === 'all') {
+        targetAdv = teamMembers.filter((m) => activeAdvisors.includes(m.id))[0]?.id || '';
+      }
+      setRebookFormData({
+        date: dateStr,
+        timeSlots: timeSlot ? [timeSlot] : [],
+        service: SERVICE_TYPES[0],
+        consultant: targetAdv || ''
+      });
+      setShowRebookModal(true);
+    };
+
+    const handleOpenRebookModal = (order) => {
+      setRebookCustomer({ name: order.name, phone: order.phone || '' });
+      setRebookFormData({
+        date: '',
+        timeSlots: [],
+        service: order.serviceType || '',
+        consultant: order.advisorId || ''
+      });
+      setShowRebookModal(true);
+    };
+
+    const handleSubmitRebook = async () => {
+      if (isRebooking) return;
+      const chosenSlots = Array.isArray(rebookFormData.timeSlots) ? [...rebookFormData.timeSlots].sort() : [];
+      if (!rebookFormData.date || chosenSlots.length === 0 || !rebookFormData.service || !rebookFormData.consultant) {
+        alert('請填寫完整預約資料並至少選擇一個時段！');
+        return;
+      }
+
+      setIsRebooking(true);
+      const cleanRebookPhone = normalizeContact(rebookCustomer.phone);
+      const finalAdvisorName = teamMembers.find((m) => m.id === rebookFormData.consultant)?.name || '未指定';
+
+      try {
+        // Server-side double-booking check
+        const q = query(
+          collection(db, 'appointments'),
+          where('advisorId', '==', rebookFormData.consultant),
+          where('date', '==', rebookFormData.date)
+        );
+        const snap = await getDocs(q);
+        const serverBooked = [];
+        snap.forEach((docSnap) => {
+          const d = docSnap.data();
+          if (d.status !== '已取消') {
+            serverBooked.push(...(d.timeSlots || []));
+          }
+        });
+
+        if (chosenSlots.some((slot) => serverBooked.includes(slot))) {
+          alert('⚠️ 所選時段已被預約，請重新選擇其他時段！');
+          setRebookFormData((prev) => ({ ...prev, timeSlots: [] }));
+          return;
+        }
+
+        const exactDisplayTime = formatTimeSlots(chosenSlots);
+        const gasTime = `${chosenSlots[0].split('-')[0]}-${chosenSlots[chosenSlots.length - 1].split('-')[1]}`;
+
+        const rebookDocRef = await addDoc(collection(db, 'appointments'), {
+          name: rebookCustomer.name,
+          phone: cleanRebookPhone,
+          isFirstTime: 'no',
+          advisorId: rebookFormData.consultant,
+          advisorName: finalAdvisorName,
+          customerType: '舊客保養',
+          serviceType: rebookFormData.service,
+          date: rebookFormData.date,
+          timeSlots: chosenSlots,
+          exactDisplayTime,
+          gasTime,
+          needs: '現場預約下次',
+          status: 'confirmed',
+          createdAt: new Date().toISOString()
+        });
+
+        sendWebhook({
+          action: 'new',
+          appointmentId: rebookDocRef.id,
+          advisorId: rebookFormData.consultant,
+          advisorName: finalAdvisorName,
+          calendarId: getAdvisorCalendarId(rebookFormData.consultant),
+          name: rebookCustomer.name,
+          date: rebookFormData.date,
+          time: gasTime,
+          service: `[舊客保養] ${rebookFormData.service} (指定：${finalAdvisorName})`,
+          phone: cleanRebookPhone || rebookCustomer.phone,
+          needs: '現場直接預約下次'
+        });
+
+        alert('✅ 現場預約大成功！資料已同步至戰情室與 LINE。');
+        setShowRebookModal(false);
+      } catch (error) {
+        alert('預約失敗，請稍後再試：' + error.message);
+      } finally {
+        setIsRebooking(false);
+      }
+    };
+
+    // History & Memo modal
+    const handleOpenHistoryModal = (phone) => {
+      const norm = normalizeContact(phone);
+      setShowHistoryModal(norm || phone);
+    };
+
+    const handleSaveMemo = async () => {
+      if (!showHistoryModal) return;
+      const norm = normalizeContact(showHistoryModal) || showHistoryModal;
+      try {
+        await setDoc(
+          doc(db, 'customerMemos', norm),
+          {
+            text: memoInput,
+            status: statusInput
+          },
+          { merge: true }
+        );
+        alert('✅ 客戶備忘錄與調理階段已成功儲存！ 下次預約時將會跳出提醒。');
+      } catch (e) {
+        alert('儲存失敗：' + e.message);
+      }
+    };
+
+    const handleRemoveBlacklist = async (phone, currentMemo) => {
+      if (window.confirm(`確定要將 ${phone} 移出黑名單嗎？\n(移除後他們即可正常預約)`)) {
+        const newMemo = currentMemo.replace(/【黑名單】/g, '').trim();
+        try {
+          await setDoc(doc(db, 'customerMemos', phone), { text: newMemo }, { merge: true });
+          alert('✅ 已成功解除黑名單狀態！');
+        } catch (e) {
+          alert('解除失敗：' + e.message);
+        }
+      }
+    };
+
+    // Public Booking Submit (with direct Firestore blacklist check + 'any' advisor auto-assignment)
+    const handleSubmit = async (e) => {
+      e.preventDefault();
+      if (isSubmitting) return;
+
+      if (
+        !formData.name ||
+        !formData.phone ||
+        formData.timeSlots.length === 0 ||
+        !formData.serviceType ||
+        !formData.advisorId ||
+        !formData.isFirstTime ||
+        !formData.date
+      ) {
+        setConflictError('請完整填寫所有必填欄位，並選擇至少一個時段');
+        return;
+      }
+
+      const cleanPhone = normalizeContact(formData.phone);
+      const phoneRegex = /^09\d{8}$/;
+      const lineIdRegex = /^[a-zA-Z0-9.\-_]{4,20}$/;
+      if (!phoneRegex.test(cleanPhone) && !lineIdRegex.test(cleanPhone)) {
+        setConflictError('⚠️ 聯絡資訊格式錯誤：請輸入 10 碼台灣手機號碼 (09開頭) 或有效的 LINE ID！');
+        return;
+      }
+
+      const sortedSlots = [...formData.timeSlots].sort();
+      if (formData.isFirstTime === 'yes') {
+        if (sortedSlots.length < 2) {
+          setConflictError('首次來店需進行詳細的身體評估，請至少選擇 2 個時段 (共 1 小時) 喔！');
+          return;
+        }
+        let isContinuous = true;
+        for (let i = 0; i < sortedSlots.length - 1; i++) {
+          if (sortedSlots[i].split('-')[1] !== sortedSlots[i + 1].split('-')[0]) {
+            isContinuous = false;
+            break;
+          }
+        }
+        if (!isContinuous) {
+          setConflictError('⚠️ 首次預約的時段必須是「連續不斷開」的喔！請重新點選相連的時段。');
+          return;
+        }
+      }
+
+      setIsSubmitting(true);
+      setConflictError('');
+
+      try {
+        // 1. Direct Firestore blacklist check (works even when logged out)
+        let clientMemoText = memoByNormPhone[cleanPhone]?.text || '';
+        if (!clientMemoText) {
+          const memoSnap = await getDoc(doc(db, 'customerMemos', cleanPhone));
+          if (memoSnap.exists()) {
+            clientMemoText = memoSnap.data()?.text || '';
+          } else if (formData.phone.trim() !== cleanPhone) {
+            const rawSnap = await getDoc(doc(db, 'customerMemos', formData.phone.trim()));
+            if (rawSnap.exists()) clientMemoText = rawSnap.data()?.text || '';
+          }
+        }
+        if (clientMemoText.includes('【黑名單】')) {
+          setConflictError('系統目前無法受理您的線上預約，請透過官方 LINE 聯繫專人為您服務。');
+          setIsSubmitting(false);
+          return;
+        }
+
+        // 2. Resolve advisor & server-side conflict verification
+        let finalAdvisorId = formData.advisorId;
+        let finalAdvisorName = '顧問團隊';
+        let wasAutoAssigned = false;
+
+        if (formData.advisorId === 'any') {
+          // Fetch all appointments for that date to check real availability across active advisors
+          const dateQuery = query(collection(db, 'appointments'), where('date', '==', formData.date));
+          const dateSnap = await getDocs(dateQuery);
+          const bookedByAdvisor = {};
+          dateSnap.forEach((docSnap) => {
+            const d = docSnap.data();
+            if (d.status !== '已取消' && d.advisorId) {
+              if (!bookedByAdvisor[d.advisorId]) bookedByAdvisor[d.advisorId] = new Set();
+              (d.timeSlots || []).forEach((s) => bookedByAdvisor[d.advisorId].add(s));
+            }
+          });
+
+          let assignedAdvisorId = null;
+          for (const advId of activeAdvisors) {
+            const sched = schedules.find((s) => s.advisorId === advId && s.date === formData.date);
+            if (!sched?.slots) continue;
+            const hasAllScheduled = sortedSlots.every((slot) => sched.slots.includes(slot));
+            if (!hasAllScheduled) continue;
+            const bookedSet = bookedByAdvisor[advId] || new Set();
+            const hasConflict = sortedSlots.some((slot) => bookedSet.has(slot));
+            if (!hasConflict) {
+              assignedAdvisorId = advId;
+              break;
+            }
+          }
+
+          if (!assignedAdvisorId) {
+            setConflictError('⚠️ 所選時段目前沒有單一顧問同時有空檔（可能剛被預約），請重新選擇時段或指定顧問！');
+            setFormData((prev) => ({ ...prev, timeSlots: [] }));
+            setIsSubmitting(false);
+            return;
+          }
+
+          finalAdvisorId = assignedAdvisorId;
+          const advisorObj = teamMembers.find((t) => t.id === assignedAdvisorId);
+          finalAdvisorName = advisorObj ? advisorObj.name : assignedAdvisorId;
+          wasAutoAssigned = true;
+        } else {
+          const advisorObj = teamMembers.find((t) => t.id === formData.advisorId);
+          finalAdvisorName = advisorObj ? advisorObj.name : '顧問團隊';
+
+          const q = query(
+            collection(db, 'appointments'),
+            where('advisorId', '==', finalAdvisorId),
+            where('date', '==', formData.date)
+          );
+          const querySnapshot = await getDocs(q);
+          const serverAppointments = [];
+          querySnapshot.forEach((docSnap) => {
+            const data = docSnap.data();
+            if (data.status !== '已取消') {
+              serverAppointments.push(...(data.timeSlots || []));
+            }
+          });
+
+          const isDoubleBooked = sortedSlots.some((slot) => serverAppointments.includes(slot));
+          if (isDoubleBooked) {
+            setConflictError('⚠️ 哎呀！這個時段剛剛被別人預約走了，請重新選擇其他時段！');
+            setFormData((prev) => ({ ...prev, timeSlots: [] }));
+            setIsSubmitting(false);
+            return;
+          }
+        }
+
+        // 3. Save appointment
+        const customerTypeStr = formData.isFirstTime === 'yes' ? '首次評估' : '舊客保養';
+        const gasTime = `${sortedSlots[0].split('-')[0]}-${sortedSlots[sortedSlots.length - 1].split('-')[1]}`;
+        const exactDisplayTime = formatTimeSlots(sortedSlots);
+        const isFirstTimeBooking = formData.isFirstTime === 'yes' || customerTypeStr === '首次評估';
+        const intakeUrl = isFirstTimeBooking
+          ? `${SUITE_URLS.medical}/intake?name=${encodeURIComponent(formData.name)}&phone=${encodeURIComponent(cleanPhone)}`
+          : '';
+
+        const apptDocRef = await addDoc(collection(db, 'appointments'), {
+          ...formData,
+          phone: cleanPhone,
+          advisorId: finalAdvisorId,
+          advisorName: finalAdvisorName,
+          wasAutoAssigned,
+          customerType: customerTypeStr,
+          timeSlots: sortedSlots,
+          exactDisplayTime,
+          gasTime,
+          status: 'confirmed',
+          createdAt: new Date().toISOString()
+        });
+
+        sendWebhook({
+          action: 'new',
+          appointmentId: apptDocRef.id,
+          advisorId: finalAdvisorId,
+          advisorName: finalAdvisorName,
+          calendarId: getAdvisorCalendarId(finalAdvisorId),
+          name: formData.name,
+          date: formData.date,
+          time: gasTime,
+          service: `[${customerTypeStr}] ${formData.serviceType} (${wasAutoAssigned ? '系統指派' : '指定'}：${finalAdvisorName})`,
+          phone: cleanPhone || '未提供',
+          needs: formData.needs || '無',
+          ...(intakeUrl ? { intakeUrl } : {})
+        });
+
+        try {
+          localStorage.setItem('smartRecoveryCustomer', JSON.stringify({ name: formData.name, phone: cleanPhone }));
+        } catch {
+          // ignore
+        }
+
+        setSuccessData({
+          name: formData.name,
+          phone: cleanPhone,
+          isFirstTime: formData.isFirstTime,
+          customerType: customerTypeStr,
+          date: formData.date,
+          time: exactDisplayTime,
+          service: formData.serviceType,
+          advisor: finalAdvisorName,
+          wasAutoAssigned,
+          intakeUrl
+        });
+        setFormData((prev) => ({
+          ...prev,
+          advisorId: '',
+          isFirstTime: '',
+          date: '',
+          timeSlots: [],
+          serviceType: '',
+          needs: '',
+          bodyParts: [],
+          painLevel: 5
+        }));
+      } catch (error) {
+        console.error('預約送出失敗：', error);
+        setConflictError('系統連線錯誤，請稍後再試。');
+      } finally {
+        setIsSubmitting(false);
+      }
+    };
+
+    // Public Appointment Search (queries Firestore directly so it works even when logged out)
+    const handleSearchAppt = async (e) => {
+      e.preventDefault();
+      const rawInput = clientSearchPhone.trim();
+      const normPhone = normalizeContact(rawInput);
+      if (!normPhone) return;
+
+      setIsSearchingAppt(true);
+      try {
+        const resultsMap = new Map();
+        const q1 = query(collection(db, 'appointments'), where('phone', '==', normPhone));
+        const snap1 = await getDocs(q1);
+        snap1.forEach((docSnap) => {
+          const d = docSnap.data();
+          resultsMap.set(docSnap.id, {
+            id: docSnap.id,
+            ...d,
+            timeSlots: d.timeSlots || (d.timeSlot ? [d.timeSlot] : [])
+          });
+        });
+
+        if (rawInput !== normPhone) {
+          const q2 = query(collection(db, 'appointments'), where('phone', '==', rawInput));
+          const snap2 = await getDocs(q2);
+          snap2.forEach((docSnap) => {
+            const d = docSnap.data();
+            resultsMap.set(docSnap.id, {
+              id: docSnap.id,
+              ...d,
+              timeSlots: d.timeSlots || (d.timeSlot ? [d.timeSlot] : [])
+            });
+          });
+        }
+
+        const found = Array.from(resultsMap.values()).sort(
+          (a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime()
+        );
+        setClientAppts(found);
+        setHasSearched(true);
+      } catch (err) {
+        console.error('查詢預約失敗：', err);
+        alert('查詢失敗，請稍後再試。');
+      } finally {
+        setIsSearchingAppt(false);
+      }
+    };
+
+    const handleInputChange = (e) => {
+      const { name, value } = e.target;
+      setFormData((prev) => {
+        const newData = { ...prev, [name]: value };
+        if (name === 'date' || name === 'advisorId' || name === 'isFirstTime') newData.timeSlots = [];
+        return newData;
+      });
+      setConflictError('');
+      setSuccessData(null);
+    };
+
+    const handleToggleClientSlot = (slot) => {
+      setFormData((prev) => ({
+        ...prev,
+        timeSlots: prev.timeSlots.includes(slot)
+          ? prev.timeSlots.filter((s) => s !== slot)
+          : [...prev.timeSlots, slot]
+      }));
+      setConflictError('');
+      setSuccessData(null);
+    };
+
+    const toggleBodyPart = (part) =>
+      setFormData((prev) => ({
+        ...prev,
+        bodyParts: prev.bodyParts.includes(part)
+          ? prev.bodyParts.filter((p) => p !== part)
+          : [...prev.bodyParts, part]
+      }));
+
+    const handleDelete = async (appt) => {
+      if (window.confirm(`確定要取消 ${appt.name} (${appt.date} ${appt.exactDisplayTime}) 的預約嗎？`)) {
+        await deleteDoc(doc(db, 'appointments', appt.id));
+        sendWebhook({
+          action: 'delete',
+          appointmentId: appt.id,
+          advisorId: appt.advisorId || '',
+          advisorName: appt.advisorName || '',
+          calendarId: getAdvisorCalendarId(appt.advisorId),
+          name: appt.name,
+          date: appt.date,
+          time: appt.gasTime || appt.exactDisplayTime || ''
+        });
+      }
+    };
+
+    // Edit Appointment (reschedule)
+    const handleOpenEditModal = (appt) => {
+      setEditingAppt(appt);
+      setEditFormData({
+        date: appt.date,
+        timeSlots: appt.timeSlots || [],
+        advisorId: appt.advisorId
+      });
+    };
+
+    const handleToggleEditSlot = (slot) => {
+      setEditFormData((prev) => ({
+        ...prev,
+        timeSlots: prev.timeSlots.includes(slot)
+          ? prev.timeSlots.filter((s) => s !== slot)
+          : [...prev.timeSlots, slot]
+      }));
+    };
+
+    const handleSaveEditAppt = async () => {
+      if (isSavingEditAppt) return;
+      if (editFormData.timeSlots.length === 0) return alert('請至少選擇一個時段！');
+
+      const sortedSlots = [...editFormData.timeSlots].sort();
+      const exactDisplayTime = formatTimeSlots(sortedSlots);
+      const gasTime = `${sortedSlots[0].split('-')[0]}-${sortedSlots[sortedSlots.length - 1].split('-')[1]}`;
+      const finalAdvisorName = teamMembers.find((m) => m.id === editFormData.advisorId)?.name || '未知';
+      const oldDateStr = `${editingAppt.date} ${editingAppt.exactDisplayTime}`;
+      const newDateStr = `${editFormData.date} ${exactDisplayTime}`;
+
+      let updatedNeeds = editingAppt.needs || '';
+      if (oldDateStr !== newDateStr || editingAppt.advisorId !== editFormData.advisorId) {
+        updatedNeeds += `\n⚠️ [系統紀錄: 由 ${oldDateStr} 改期至 ${newDateStr}]`;
+      }
+
+      setIsSavingEditAppt(true);
+      try {
+        await setDoc(
+          doc(db, 'appointments', editingAppt.id),
+          {
+            date: editFormData.date,
+            timeSlots: sortedSlots,
+            exactDisplayTime,
+            gasTime,
+            advisorId: editFormData.advisorId,
+            advisorName: finalAdvisorName,
+            needs: updatedNeeds.trim()
+          },
+          { merge: true }
+        );
+        sendWebhook({
+          action: 'reschedule',
+          appointmentId: editingAppt.id,
+          name: editingAppt.name,
+          phone: editingAppt.phone || '',
+          oldDate: editingAppt.date,
+          oldTime: editingAppt.gasTime || editingAppt.exactDisplayTime || '',
+          oldAdvisorId: editingAppt.advisorId || '',
+          oldCalendarId: getAdvisorCalendarId(editingAppt.advisorId),
+          date: editFormData.date,
+          time: gasTime,
+          advisorId: editFormData.advisorId,
+          advisorName: finalAdvisorName,
+          calendarId: getAdvisorCalendarId(editFormData.advisorId),
+          service: `[${editingAppt.customerType || '預約'}] ${editingAppt.serviceType || '一般服務'} (指定：${finalAdvisorName})`,
+          needs: editingAppt.needs || ''
+        });
+        alert(`✅ 改期成功！\n已更新為：${newDateStr}`);
+        setEditingAppt(null);
+      } catch (error) {
+        alert('改期失敗：' + error.message);
+      } finally {
+        setIsSavingEditAppt(false);
+      }
+    };
+
+
+  return { handleEmptySlotClick, handleOpenRebookModal, handleSubmitRebook, handleOpenHistoryModal, handleSaveMemo, handleRemoveBlacklist, handleSubmit, handleSearchAppt, handleInputChange, handleToggleClientSlot, toggleBodyPart, handleDelete, handleOpenEditModal, handleToggleEditSlot, handleSaveEditAppt };
+}
