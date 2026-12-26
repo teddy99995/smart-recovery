@@ -1,8 +1,11 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Calendar, CheckCircle, MessageSquare, PlusCircle,
-  RefreshCw, Sparkles, AlertTriangle, FileText, Copy, Check, ExternalLink
+  RefreshCw, Sparkles, AlertTriangle, FileText, Copy, Check, ExternalLink, X
 } from 'lucide-react';
+import { doc, getDoc } from 'firebase/firestore';
+import { signInAnonymously } from 'firebase/auth';
+import { db, auth } from '../config/firebase';
 import {
   BODY_PARTS, SERVICE_TYPES, SUITE_URLS, normalizeContact,
   getLocalDateStr, generateGoogleCalendarLink, copyToClipboard
@@ -99,13 +102,101 @@ export default function PublicBookingView({
   customerByNormPhone
 }) {
   const [copiedIntake, setCopiedIntake] = useState(false);
+  const [successBindCheck, setSuccessBindCheck] = useState({ phone: '', bound: null });
+  const [dismissedPopupForPhone, setDismissedPopupForPhone] = useState('');
+  const [trackingBindCheck, setTrackingBindCheck] = useState({ phone: '', bound: null });
+
+  const successNormPhone = normalizeContact(successData?.phone || '');
+  const trackingNormPhone = normalizeContact(clientSearchPhone || clientAppts?.[0]?.phone || '');
+
+  const successLineBound =
+    successData && successNormPhone && successBindCheck.phone === successNormPhone
+      ? successBindCheck.bound
+      : null;
+  const showLineBindPopup = Boolean(
+    successData &&
+      successNormPhone &&
+      successLineBound === false &&
+      dismissedPopupForPhone !== `${successNormPhone}:${successData?.date || ''}:${successData?.time || ''}`
+  );
+  const popupSessionKey = `${successNormPhone}:${successData?.date || ''}:${successData?.time || ''}`;
+  const trackingLineBound =
+    hasSearched &&
+    !isSearchingAppt &&
+    clientAppts.length > 0 &&
+    trackingNormPhone &&
+    trackingBindCheck.phone === trackingNormPhone
+      ? trackingBindCheck.bound
+      : null;
+
+  // Check real LINE OA binding status right after booking (works for both new & returning public clients)
+  useEffect(() => {
+    if (!successData || !successNormPhone) return undefined;
+
+    let cancelled = false;
+    const checkBoundStatus = async () => {
+      try {
+        if (!auth.currentUser) {
+          await signInAnonymously(auth);
+        }
+        const snap = await getDoc(doc(db, 'customers', successNormPhone));
+        if (cancelled) return;
+        const alreadyBound = Boolean(snap.exists() && snap.data()?.lineUserId);
+        setSuccessBindCheck({ phone: successNormPhone, bound: alreadyBound });
+      } catch {
+        if (!cancelled) {
+          const fallbackBound = Boolean(customerByNormPhone?.[successNormPhone]?.lineUserId);
+          setSuccessBindCheck({ phone: successNormPhone, bound: fallbackBound });
+        }
+      }
+    };
+
+    checkBoundStatus();
+    return () => {
+      cancelled = true;
+    };
+  }, [successData, successNormPhone, customerByNormPhone]);
+
+  // Also check LINE OA binding status when returning client searches their booking
+  useEffect(() => {
+    if (!hasSearched || isSearchingAppt || clientAppts.length === 0 || !trackingNormPhone) {
+      return undefined;
+    }
+
+    let cancelled = false;
+    const checkTrackingBound = async () => {
+      try {
+        if (!auth.currentUser) {
+          await signInAnonymously(auth);
+        }
+        const snap = await getDoc(doc(db, 'customers', trackingNormPhone));
+        if (cancelled) return;
+        setTrackingBindCheck({
+          phone: trackingNormPhone,
+          bound: Boolean(snap.exists() && snap.data()?.lineUserId)
+        });
+      } catch {
+        if (!cancelled) {
+          setTrackingBindCheck({
+            phone: trackingNormPhone,
+            bound: Boolean(customerByNormPhone?.[trackingNormPhone]?.lineUserId)
+          });
+        }
+      }
+    };
+
+    checkTrackingBound();
+    return () => {
+      cancelled = true;
+    };
+  }, [hasSearched, isSearchingAppt, clientAppts.length, trackingNormPhone, customerByNormPhone]);
 
   const isFirstTimeBooking =
     successData?.isFirstTime === 'yes' || successData?.customerType === '首次評估';
   const intakeUrl = isFirstTimeBooking
     ? successData?.intakeUrl ||
       `${SUITE_URLS.medical}/intake?name=${encodeURIComponent(successData?.name || '')}&phone=${encodeURIComponent(
-        normalizeContact(successData?.phone || '')
+        successNormPhone
       )}`
     : '';
 
@@ -256,10 +347,61 @@ export default function PublicBookingView({
                 phone={successData?.phone || ''}
                 studioConfig={studioConfig}
                 customerByNormPhone={customerByNormPhone}
+                isBoundOverride={successLineBound}
               />
               <button type="button" onClick={() => setSuccessData(null)} className="text-base text-slate-400 hover:text-slate-600 underline mt-2 transition-colors">
                 返回首頁
               </button>
+
+              {showLineBindPopup && (
+                <div
+                  className="fixed inset-0 z-[120] bg-[#0f1421]/70 backdrop-blur-sm flex items-center justify-center p-4"
+                  onClick={() => setDismissedPopupForPhone(popupSessionKey)}
+                >
+                  <div
+                    className="bg-white rounded-3xl border border-[#e3b5a1]/60 shadow-[0_24px_60px_-16px_rgba(15,20,33,0.45)] w-full max-w-md p-5 sm:p-6 text-left animate-fade-up space-y-4"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <span className="inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-stone-100 text-slate-500 border border-stone-200/80 mb-1.5">
+                          選填・貼心服務
+                        </span>
+                        <h3 className="text-lg sm:text-xl font-black text-[#192039] leading-snug">
+                          🎉 預約已保留！需要 LINE 前一日提醒嗎？
+                        </h3>
+                        <p className="text-xs sm:text-sm text-slate-500 mt-1 leading-relaxed">
+                          不論新客或舊客，綁定一次後未來預約前一日 13:30 都會自動提醒您，不怕忘記時間（不綁定也完全不影響本次預約）。
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setDismissedPopupForPhone(popupSessionKey)}
+                        className="p-2 rounded-xl bg-[#f6f5f0] hover:bg-stone-200/80 text-slate-400 hover:text-[#192039] transition-colors shrink-0"
+                        aria-label="關閉視窗"
+                      >
+                        <X size={18} />
+                      </button>
+                    </div>
+
+                    <LineBindCard
+                      phone={successData?.phone || ''}
+                      studioConfig={studioConfig}
+                      customerByNormPhone={customerByNormPhone}
+                      isBoundOverride={false}
+                      compact
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => setDismissedPopupForPhone(popupSessionKey)}
+                      className="w-full py-3 rounded-xl bg-[#f6f5f0] hover:bg-stone-200/75 text-slate-600 font-bold text-sm transition-colors"
+                    >
+                      先不用，查看預約明細
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             <div className="space-y-6">
@@ -576,6 +718,7 @@ export default function PublicBookingView({
                   phone={trackingPhone}
                   studioConfig={studioConfig}
                   customerByNormPhone={customerByNormPhone}
+                  isBoundOverride={trackingLineBound}
                   compact
                   inStoreNote="📍 預約當日請於抵達店內現場後掃描櫃檯立牌完成報到"
                 />

@@ -6,6 +6,7 @@ export default function LineBindCard({
   phone = '',
   studioConfig = {},
   customerByNormPhone = {},
+  isBoundOverride = null,
   compact = false,
   inStoreNote = ''
 }) {
@@ -13,7 +14,10 @@ export default function LineBindCard({
   const [chipCopied, setChipCopied] = useState(false);
 
   const normPhone = normalizeContact(phone || '');
-  const isLineBound = Boolean(normPhone && customerByNormPhone?.[normPhone]?.lineUserId);
+  const isLineBound =
+    typeof isBoundOverride === 'boolean'
+      ? isBoundOverride
+      : Boolean(normPhone && customerByNormPhone?.[normPhone]?.lineUserId);
   const bindCmd = /^09\d{8}$/.test(normPhone) ? `綁定 ${normPhone}` : '';
 
   const rawBasicId = (studioConfig?.lineOaBasicId || '').trim();
@@ -45,6 +49,33 @@ export default function LineBindCard({
     }
   };
 
+  if (isLineBound) {
+    return (
+      <div
+        className={`bg-emerald-50/85 border border-[#06C755]/30 rounded-2xl text-left ${
+          compact ? 'p-3.5' : 'p-4 mb-4'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <span className="text-sm font-black text-[#057a35]">
+            💚 您已開啟官方 LINE 前一日自動提醒
+          </span>
+          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white text-[#059441] border border-[#06C755]/25">
+            已綁定
+          </span>
+        </div>
+        <p className="text-xs text-emerald-800/85 mt-1 leading-relaxed">
+          預約前一日下午 13:30 系統將自動透過官方 LINE 提醒您，期待與您見面！
+        </p>
+        {inStoreNote && (
+          <div className="mt-2.5 px-3 py-2 rounded-xl bg-white/80 border border-[#9aa486]/35 text-xs font-bold text-[#4a5738] leading-relaxed">
+            {inStoreNote}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div
       className={`bg-gradient-to-br from-[#f4faf6] via-white to-[#f6f5f0] border border-[#06C755]/30 rounded-2xl text-left shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] ${
@@ -55,15 +86,9 @@ export default function LineBindCard({
         <h3 className="text-sm sm:text-base font-black text-[#192039] leading-snug">
           💬 官方 LINE 前一日自動提醒
         </h3>
-        {isLineBound ? (
-          <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#06C755]/12 text-[#059441] border border-[#06C755]/25 shrink-0">
-            💚 已開啟自動提醒
-          </span>
-        ) : (
-          <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-stone-100 text-slate-500 border border-stone-200/80 shrink-0">
-            選填・自由選擇
-          </span>
-        )}
+        <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-stone-100 text-slate-500 border border-stone-200/80 shrink-0">
+          選填・自由選擇
+        </span>
       </div>
 
       <p className="text-xs sm:text-sm text-slate-600 leading-relaxed mb-3.5">
