@@ -1,0 +1,381 @@
+import { Key, Edit2, CheckCircle, X, Check } from 'lucide-react';
+import { formatDateTimeLocal, getLocalDateStr, copyToClipboard } from '../utils/shared';
+
+export default function AdminInlineModals({
+  currentUser,
+  teamMembers,
+  displayTeam,
+  showLoginModal,
+  setShowLoginModal,
+  handleLogin,
+  isManualLogin,
+  setIsManualLogin,
+  loginForm,
+  setLoginForm,
+  showPwdModal,
+  setShowPwdModal,
+  userNewPwd,
+  setUserNewPwd,
+  handleUpdatePassword,
+  editingRevenue,
+  setEditingRevenue,
+  handleUpdateRevenue,
+  editingAppt,
+  setEditingAppt,
+  editFormData,
+  setEditFormData,
+  editAvailableSlots,
+  handleToggleEditSlot,
+  isSavingEditAppt,
+  handleSaveEditAppt,
+  receiptCopyBanner,
+  setReceiptCopyBanner,
+  receiptCopied,
+  setReceiptCopied,
+}) {
+  return (
+    <>
+      {/* 登入彈窗 */}
+      {showLoginModal && (
+        <div className="fixed inset-0 bg-[#12182b]/80 backdrop-blur-md flex items-center justify-center z-[100] p-4">
+          <div className="bg-white rounded-3xl p-8 w-full max-w-sm border border-stone-200/80 shadow-[0_24px_48px_-12px_rgba(0,0,0,0.4)] relative animate-fade-up">
+            <button
+              type="button"
+              onClick={() => setShowLoginModal(false)}
+              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 transition-colors"
+            >
+              ✕
+            </button>
+            <h2 className="text-xl font-bold text-center text-[#192039] mb-6 tracking-tight">管理員入口</h2>
+            <form onSubmit={handleLogin} className="space-y-4">
+              <div className="flex justify-between items-center mb-1">
+                <label className="text-sm font-bold text-slate-600">選擇帳號</label>
+                <button
+                  type="button"
+                  onClick={() => setIsManualLogin(!isManualLogin)}
+                  className="text-xs text-[#192039] hover:text-[#9aa486] hover:underline font-bold transition-colors"
+                >
+                  {isManualLogin ? '切換為下拉選單' : '手動輸入帳號'}
+                </button>
+              </div>
+
+              {isManualLogin ? (
+                <input
+                  type="text"
+                  value={loginForm.account}
+                  onChange={(e) => setLoginForm({ ...loginForm, account: e.target.value })}
+                  className="w-full px-4 py-3 bg-[#f6f5f0] border border-stone-200/80 rounded-xl outline-none font-bold text-slate-700 focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] transition-all"
+                  required
+                  placeholder="輸入帳號 ID (如: ted)"
+                />
+              ) : (
+                <select
+                  value={loginForm.account}
+                  onChange={(e) => setLoginForm({ ...loginForm, account: e.target.value })}
+                  className="w-full px-4 py-3 bg-[#f6f5f0] border border-stone-200/80 rounded-xl outline-none font-bold focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] transition-all"
+                >
+                  {displayTeam.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              <input
+                type="password"
+                value={loginForm.password}
+                onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })}
+                className="w-full px-4 py-3 bg-[#f6f5f0] border border-stone-200/80 rounded-xl outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] transition-all"
+                required
+                placeholder="輸入密碼"
+              />
+              <button
+                type="submit"
+                className="w-full bg-gradient-to-b from-[#192039] to-[#12182b] hover:from-[#232d48] hover:to-[#192039] text-[#e3b5a1] font-bold py-3.5 rounded-xl shadow-md mt-4 transition-all duration-200"
+              >
+                登入系統
+              </button>
+            </form>
+            <p className="text-center text-xs text-slate-400 mt-4">
+              若忘記密碼，請聯繫管理員於「團隊管理」中協助重設。
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* 修改個人密碼彈窗 */}
+      {showPwdModal && currentUser && (
+        <div className="fixed inset-0 bg-[#12182b]/80 backdrop-blur-md flex items-center justify-center z-[120] p-4">
+          <div className="bg-white rounded-2xl p-6 w-full max-w-sm border border-stone-200/80 shadow-[0_24px_48px_-12px_rgba(0,0,0,0.4)] relative animate-fade-up">
+            <button
+              type="button"
+              onClick={() => setShowPwdModal(false)}
+              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 transition-colors"
+            >
+              ✕
+            </button>
+            <h3 className="font-bold text-lg mb-4 flex items-center gap-2 text-[#192039]">
+              <Key className="text-[#9aa486]" /> 更改我的密碼
+            </h3>
+            <p className="text-xs text-slate-500 mb-4">輸入您的新密碼，這將會立即生效並同步至系統。</p>
+            <input
+              type="text"
+              value={userNewPwd}
+              onChange={(e) => setUserNewPwd(e.target.value)}
+              placeholder="請輸入新密碼..."
+              className="w-full p-3 bg-[#f6f5f0] border border-stone-200/80 rounded-xl mb-4 outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] transition-all"
+            />
+            <button
+              type="button"
+              onClick={() => handleUpdatePassword(currentUser.id, userNewPwd)}
+              className="w-full bg-gradient-to-b from-[#192039] to-[#12182b] hover:from-[#232d48] hover:to-[#192039] text-[#e3b5a1] font-bold py-3 rounded-xl shadow-md transition-all duration-200"
+            >
+              確認修改
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 修改營收明細彈窗 */}
+      {editingRevenue && (
+        <div className="fixed inset-0 bg-[#12182b]/75 backdrop-blur-sm z-[250] flex justify-center items-center p-4">
+          <div className="bg-white p-6 md:p-8 rounded-3xl w-full max-w-sm border border-stone-200/80 shadow-[0_24px_48px_-12px_rgba(0,0,0,0.4)] relative animate-fade-up">
+            <button
+              type="button"
+              onClick={() => setEditingRevenue(null)}
+              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 transition-colors"
+            >
+              ✕
+            </button>
+            <h3 className="text-xl font-bold text-[#192039] mb-5 border-b border-stone-200/80 pb-3 flex items-center gap-2 tracking-tight">
+              <Edit2 size={20} className="text-[#9aa486]" /> 修改營收明細
+            </h3>
+
+            <form onSubmit={handleUpdateRevenue} className="space-y-4">
+              <div>
+                <label className="block text-[13px] font-bold text-slate-600 mb-1.5">
+                  交易時間 (可修正補單時間)
+                </label>
+                <input
+                  type="datetime-local"
+                  step="1"
+                  value={formatDateTimeLocal(editingRevenue.date)}
+                  onChange={(e) => {
+                    if (!e.target.value) return;
+                    const parsed = new Date(e.target.value);
+                    if (!isNaN(parsed.getTime())) {
+                      setEditingRevenue({ ...editingRevenue, date: parsed.toISOString() });
+                    }
+                  }}
+                  className="w-full p-3 bg-[#f6f5f0] border border-stone-200/80 rounded-xl text-[14px] outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] tabular-nums transition-all"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-[13px] font-bold text-slate-600 mb-1.5">
+                  業績歸屬顧問 (收款人)
+                </label>
+                <select
+                  value={editingRevenue.advisorId}
+                  onChange={(e) => setEditingRevenue({ ...editingRevenue, advisorId: e.target.value })}
+                  className="w-full p-3 bg-[#f6f5f0] border border-stone-200/80 rounded-xl text-[14px] font-bold outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] transition-all"
+                >
+                  {teamMembers.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[13px] font-bold text-slate-600 mb-1.5">最終實收金額 ($)</label>
+                <input
+                  type="number"
+                  value={editingRevenue.finalAmount}
+                  onChange={(e) => setEditingRevenue({ ...editingRevenue, finalAmount: e.target.value })}
+                  className="w-full p-3 bg-[#f6f5f0] border border-stone-200/80 rounded-xl text-xl font-bold text-rose-600 outline-none focus:bg-white focus:ring-2 focus:ring-rose-300 tabular-nums transition-all"
+                  required
+                />
+              </div>
+
+              <div className="flex gap-3 mt-8 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingRevenue(null)}
+                  className="flex-1 bg-[#f6f5f0] border border-stone-200/80 text-slate-600 font-bold py-3.5 rounded-xl hover:bg-stone-200/70 transition-colors"
+                >
+                  取消
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 bg-gradient-to-b from-[#192039] to-[#12182b] hover:from-[#232d48] hover:to-[#192039] text-[#e3b5a1] font-bold py-3.5 rounded-xl shadow-md transition-all duration-200"
+                >
+                  儲存修改
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* 更改客戶預約時間 (改期) 彈窗 */}
+      {editingAppt && (
+        <div className="fixed inset-0 bg-[#12182b]/75 backdrop-blur-sm flex justify-center items-center z-[300] p-4">
+          <div className="bg-gradient-to-b from-[#192039] to-[#12182b] text-white p-6 rounded-2xl w-full max-w-md border border-white/15 shadow-[0_24px_48px_-12px_rgba(0,0,0,0.5)] relative animate-fade-up">
+            <button
+              type="button"
+              onClick={() => setEditingAppt(null)}
+              className="absolute top-4 right-4 text-slate-400 hover:text-white transition-colors"
+            >
+              ✕
+            </button>
+            <h2 className="text-xl font-bold mb-4 border-b border-white/10 pb-4 flex items-center gap-2 text-[#e3b5a1] tracking-tight">
+              <Edit2 size={20} /> 更改客戶預約時間
+            </h2>
+
+            <div className="bg-white/[0.06] p-3.5 rounded-xl border border-white/10 mb-5">
+              <p className="text-sm text-slate-300 mb-1">
+                正在為 <span className="text-white font-bold">{editingAppt.name}</span> 修改時間
+              </p>
+              <p className="text-sm font-bold text-rose-300 line-through tabular-nums">
+                原預約：{editingAppt.date} {editingAppt.exactDisplayTime} ({editingAppt.advisorName})
+              </p>
+            </div>
+
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-sm mb-1.5 text-slate-300">選擇新日期</label>
+                  <input
+                    type="date"
+                    min={getLocalDateStr()}
+                    className="w-full p-2.5 rounded-xl bg-white/[0.08] text-white outline-none focus:ring-2 focus:ring-[#e3b5a1] border border-white/15 tabular-nums"
+                    value={editFormData.date}
+                    onChange={(e) =>
+                      setEditFormData({ ...editFormData, date: e.target.value, timeSlots: [] })
+                    }
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm mb-1.5 text-slate-300">負責顧問</label>
+                  <select
+                    className="w-full p-2.5 rounded-xl bg-white/[0.08] text-white outline-none focus:ring-2 focus:ring-[#e3b5a1] border border-white/15"
+                    value={editFormData.advisorId}
+                    onChange={(e) =>
+                      setEditFormData({ ...editFormData, advisorId: e.target.value, timeSlots: [] })
+                    }
+                  >
+                    {teamMembers.map((m) => (
+                      <option key={m.id} value={m.id} className="bg-[#192039] text-white">
+                        {m.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm mb-1.5 text-slate-300">重新勾選時段 (可複選)</label>
+                {editAvailableSlots.length === 0 ? (
+                  <div className="text-[13px] text-slate-400 bg-white/[0.05] p-3 rounded-xl text-center border-dashed border border-white/15">
+                    該日無可預約時段，或顧問未排班
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-3 gap-2 max-h-[160px] overflow-y-auto custom-scrollbar pr-1">
+                    {editAvailableSlots.map((slot) => (
+                      <button
+                        key={slot}
+                        type="button"
+                        onClick={() => handleToggleEditSlot(slot)}
+                        className={`py-2 text-xs rounded-xl border font-bold tabular-nums transition-all duration-200 ${
+                          editFormData.timeSlots.includes(slot)
+                            ? 'bg-[#e3b5a1] text-[#192039] border-[#e3b5a1] shadow-sm'
+                            : 'bg-white/[0.06] text-slate-300 border-white/15 hover:bg-white/[0.12]'
+                        }`}
+                      >
+                        {slot}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-8 flex justify-end space-x-3 border-t border-white/10 pt-4">
+              <button
+                type="button"
+                className="px-4 py-2 bg-white/[0.08] rounded-xl hover:bg-white/[0.15] transition-colors text-sm font-bold border border-white/10"
+                onClick={() => setEditingAppt(null)}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={isSavingEditAppt}
+                className="px-5 py-2 bg-[#e3b5a1] rounded-xl hover:bg-[#d9a690] disabled:opacity-60 text-[#192039] font-extrabold transition-colors shadow-md flex items-center gap-2"
+                onClick={handleSaveEditAppt}
+              >
+                <CheckCircle size={16} /> {isSavingEditAppt ? '儲存中...' : '儲存新時間'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 結帳／核銷完成 LINE 複製橫幅 */}
+      {receiptCopyBanner && (
+        <div
+          role="status"
+          className="fixed bottom-5 right-5 z-50 max-w-md w-[calc(100vw-2.5rem)] bg-[#192039] text-white border border-[#e3b5a1]/40 rounded-2xl shadow-2xl p-4 space-y-3 animate-in fade-in"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold text-[#e3b5a1] tracking-wide">
+                ✅ 結帳／核銷完成・可傳送 LINE 確認
+              </p>
+              <p className="text-xs text-slate-200 mt-1 break-words">{receiptCopyBanner.summary}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setReceiptCopyBanner(null);
+                setReceiptCopied(false);
+              }}
+              aria-label="關閉通知"
+              className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-white/10 transition-colors shrink-0"
+            >
+              <X size={16} />
+            </button>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                const ok = await copyToClipboard(receiptCopyBanner.text);
+                if (ok) {
+                  setReceiptCopied(true);
+                } else {
+                  alert('無法自動複製，請手動複製內容。');
+                }
+              }}
+              className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 shadow-sm ${
+                receiptCopied
+                  ? 'bg-emerald-500 text-white'
+                  : 'bg-[#e3b5a1] hover:bg-[#d8a38c] text-[#192039]'
+              }`}
+            >
+              {receiptCopied ? (
+                <>
+                  <Check size={14} /> 已複製！可直接貼上 LINE 傳送
+                </>
+              ) : (
+                '📋 一鍵複製 LINE 消費／餘額確認'
+              )}
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
