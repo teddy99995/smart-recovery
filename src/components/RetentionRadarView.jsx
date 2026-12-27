@@ -180,7 +180,7 @@ export default function RetentionRadarView({
 
       const latest = pastVisits[0];
       const daysSince = calcDaysBetween(latest.date, todayStr);
-      const phase = memo?.status === 'active' ? 'active' : 'maintenance';
+      const phase = memo?.status === 'maintenance' ? 'maintenance' : 'active';
       const threshold = phase === 'active' ? 14 : 45;
 
       if (daysSince < threshold) return;

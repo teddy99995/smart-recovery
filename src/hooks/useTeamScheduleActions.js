@@ -104,6 +104,11 @@ export function useTeamScheduleActions(ctx) {
       }
       try {
         await deleteDoc(doc(db, 'users', id));
+        if (activeAdvisors.includes(id)) {
+          const nextActive = activeAdvisors.filter((aid) => aid !== id);
+          setActiveAdvisors(nextActive);
+          await setDoc(doc(db, 'settings', 'teamConfig'), { activeIds: nextActive }, { merge: true });
+        }
         logAuditEvent(db, {
           actorId: currentUser?.id,
           actorName: currentUser?.name,
@@ -132,12 +137,12 @@ export function useTeamScheduleActions(ctx) {
         const h = parseInt(s.split(':')[0], 10);
         return h >= startH && h < endH;
       });
-      const allSelected = sectionSlots.every((s) => selectedSlots.includes(s));
-      setSelectedSlots(
-        allSelected
-          ? (prev) => prev.filter((s) => !sectionSlots.includes(s))
-          : Array.from(new Set([...selectedSlots, ...sectionSlots]))
-      );
+      setSelectedSlots((prev) => {
+        const allSelected = sectionSlots.every((s) => prev.includes(s));
+        return allSelected
+          ? prev.filter((s) => !sectionSlots.includes(s))
+          : Array.from(new Set([...prev, ...sectionSlots]));
+      });
     };
 
     const toggleAdminSlot = (slot) =>

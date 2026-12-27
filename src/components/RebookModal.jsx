@@ -141,6 +141,9 @@ export default function RebookModal({
               onChange={(e) => setRebookFormData({ ...rebookFormData, service: e.target.value })}
             >
               <option value="">請選擇項目</option>
+              {rebookFormData.service && !SERVICE_TYPES.includes(rebookFormData.service) && (
+                <option value={rebookFormData.service}>{rebookFormData.service}</option>
+              )}
               {SERVICE_TYPES.map((type) => (
                 <option key={type} value={type}>{type}</option>
               ))}

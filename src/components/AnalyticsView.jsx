@@ -309,6 +309,7 @@ export default function AnalyticsView({
                                     onClick={() =>
                                       setEditingRevenue({
                                         id: rec.id,
+                                        customerName: rec.customerName || cName,
                                         finalAmount: recFinal,
                                         advisorId: rec.advisorId,
                                         date: rec.date || rec.timestamp || new Date().toISOString()

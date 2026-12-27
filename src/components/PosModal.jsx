@@ -503,10 +503,7 @@ export default function PosModal({
                 <button
                   type="button"
                   disabled={isSubmittingPos || !isCustomerReady}
-                  onClick={() => {
-                    setCashReceived('');
-                    handleConfirmPayment();
-                  }}
+                  onClick={handleConfirmPayment}
                   className="w-full bg-[#192039] hover:bg-[#151b2b] disabled:bg-stone-300 disabled:text-stone-500 disabled:cursor-not-allowed text-[#e3b5a1] text-2xl font-bold py-5 rounded-2xl shadow-lg border border-[#e3b5a1]/25 transition-all active:scale-[0.98] flex justify-center items-center gap-3"
                 >
                   {isSubmittingPos

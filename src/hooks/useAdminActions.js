@@ -13,6 +13,7 @@ import { logAuditEvent } from '../utils/audit';
 export function useAdminActions(ctx) {
   const {
     currentUser,
+    customerByNormPhone,
     displayTeam,
     editPlanForm,
     editingRevenue,
@@ -42,10 +43,12 @@ export function useAdminActions(ctx) {
     setRealtimeEvents,
     setReceiptCopied,
     setReceiptCopyBanner,
+    setShowDailyClosingModal,
     setShowHistoryModal,
     setShowLoginModal,
     setShowPOS,
     setShowPwdModal,
+    setShowQrModal,
     setShowRebookModal,
     setStudioConfigDraft,
     setStudioConfigSaved,
@@ -92,6 +95,10 @@ export function useAdminActions(ctx) {
       setShowHistoryModal(null);
       setShowPOS(false);
       setShowRebookModal(false);
+      setShowPwdModal?.(false);
+      setShowQrModal?.(false);
+      setShowDailyClosingModal?.(false);
+      setUserNewPwd?.('');
       setEditingAppt(null);
       setEditingRevenue(null);
       setRealtimeEvents([]);
@@ -200,6 +207,7 @@ export function useAdminActions(ctx) {
         const localDateStr = getLocalDateStr(dt);
         const isoDate = dt.toISOString();
         const finalAmt = Number(editingRevenue.finalAmount);
+        const matchedAdv = teamMembers.find((m) => m.id === editingRevenue.advisorId);
 
         await setDoc(
           doc(db, 'revenueRecords', editingRevenue.id),
@@ -207,7 +215,9 @@ export function useAdminActions(ctx) {
             finalAmount: finalAmt,
             amount: finalAmt,
             advisorId: editingRevenue.advisorId,
+            ...(matchedAdv?.name ? { advisorName: matchedAdv.name } : {}),
             date: isoDate,
+            timestamp: isoDate,
             dateStr: localDateStr
           },
           { merge: true }
@@ -217,7 +227,7 @@ export function useAdminActions(ctx) {
           actorName: currentUser?.name,
           action: 'update_revenue',
           target: editingRevenue.id,
-          detail: `修改營收紀錄：客戶 ${editingRevenue.customerName || '未填'}、金額 $${finalAmt}、歸屬 ${editingRevenue.advisorId}、日期 ${localDateStr}`
+          detail: `修改營收紀錄：客戶 ${editingRevenue.customerName || '未填'}、金額 $${finalAmt}、歸屬 ${matchedAdv?.name || editingRevenue.advisorId}、日期 ${localDateStr}`
         });
         setEditingRevenue(null);
         alert('✅ 營收紀錄修改成功！');
@@ -389,16 +399,17 @@ export function useAdminActions(ctx) {
         return;
       }
       try {
-        await updateDoc(doc(db, 'customers', normPhone), {
+        const targetDocId = customerByNormPhone?.[normPhone]?.id || normPhone;
+        await updateDoc(doc(db, 'customers', targetDocId), {
           lineUserId: deleteField(),
           lineBoundAt: deleteField()
         });
-        await logAuditEvent(db, {
-          actor: currentUser,
+        logAuditEvent(db, {
+          actorId: currentUser?.id,
+          actorName: currentUser?.name,
           action: 'unbind_line_oa',
-          targetType: 'customer',
-          targetId: normPhone,
-          summary: `解除客戶 ${customerName || normPhone} (${normPhone}) 官方 LINE 綁定`
+          target: `${customerName || normPhone} (${targetDocId})`,
+          detail: `解除客戶 ${customerName || normPhone} (${normPhone}) 官方 LINE 綁定`
         });
         alert(`🔓 已解除 ${customerName || normPhone} 的官方 LINE 綁定！`);
       } catch (err) {

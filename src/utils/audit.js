@@ -7,16 +7,33 @@ import { getLocalDateStr } from './shared';
  */
 export function logAuditEvent(
   db,
-  { actorId, actorName, action, target, detail, system = 'smart-recovery' } = {}
+  {
+    actorId,
+    actorName,
+    actor,
+    action,
+    target,
+    targetType,
+    targetId,
+    detail,
+    summary,
+    system = 'smart-recovery'
+  } = {}
 ) {
   if (!db || !action) return;
   try {
+    const resolvedActorId = actorId || actor?.id || 'unknown';
+    const resolvedActorName = actorName || actor?.name || '未知';
+    const resolvedTarget =
+      target || (targetType && targetId ? `${targetType}:${targetId}` : targetId || '');
+    const resolvedDetail = detail || summary || '';
+
     addDoc(collection(db, 'audit_logs'), {
-      actorId: actorId || 'unknown',
-      actorName: actorName || '未知',
+      actorId: resolvedActorId,
+      actorName: resolvedActorName,
       action,
-      target: target || '',
-      detail: detail || '',
+      target: resolvedTarget,
+      detail: resolvedDetail,
       system,
       createdAt: new Date().toISOString(),
       dateStr: getLocalDateStr()

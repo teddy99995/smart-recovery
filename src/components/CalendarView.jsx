@@ -12,6 +12,7 @@ export default function CalendarView({
   setCalBaseDate,
   calTargetAdvisor,
   setCalTargetAdvisor,
+  isBossOrAdmin,
   currentUser,
   teamMembers,
   appointments,
@@ -21,6 +22,11 @@ export default function CalendarView({
   onEmptySlotClick,
   onAppointmentClick
 }) {
+  const canViewAllTeam =
+    isBossOrAdmin !== undefined
+      ? Boolean(isBossOrAdmin)
+      : currentUser?.role === 'admin' || currentUser?.id === 'ted';
+
   const calendarDays = useMemo(() => {
     const dates = [];
     const base = new Date(calBaseDate);
@@ -47,8 +53,8 @@ export default function CalendarView({
     const todayStr = getLocalDateStr();
     const upcoming = (appointments || []).filter((a) => {
       if (!a.date || a.date < todayStr || a.status === '已取消') return false;
-      if (currentUser?.role !== 'admin' && currentUser?.id && a.advisorId !== currentUser.id) return false;
-      if (currentUser?.role === 'admin' && calTargetAdvisor && calTargetAdvisor !== 'all' && a.advisorId !== calTargetAdvisor) {
+      if (!canViewAllTeam && currentUser?.id && a.advisorId !== currentUser.id) return false;
+      if (canViewAllTeam && calTargetAdvisor && calTargetAdvisor !== 'all' && a.advisorId !== calTargetAdvisor) {
         return false;
       }
       return true;
@@ -101,7 +107,7 @@ export default function CalendarView({
             <Download size={15} className="text-[#9aa486]" />
             <span>匯出 Google/Apple 日曆</span>
           </button>
-          {currentUser?.role === 'admin' && (
+          {canViewAllTeam && (
             <select
               value={calTargetAdvisor}
               onChange={(e) => setCalTargetAdvisor(e.target.value)}
@@ -172,6 +178,46 @@ export default function CalendarView({
                 return true;
               });
 
+              // Compute side-by-side columns for overlapping appointments
+              const positionedAppts = (() => {
+                const items = dayAppts
+                  .filter((a) => Array.isArray(a.timeSlots) && a.timeSlots.length > 0)
+                  .map((appt) => {
+                    const sortedSlots = [...appt.timeSlots].sort();
+                    const [startHr, startMin] = sortedSlots[0].split('-')[0].split(':');
+                    const startIdx =
+                      (parseInt(startHr, 10) - START_HOUR) * 2 +
+                      (parseInt(startMin, 10) === 30 ? 1 : 0);
+                    const endIdx = startIdx + sortedSlots.length;
+                    return { appt, sortedSlots, startIdx, endIdx };
+                  })
+                  .sort((a, b) => a.startIdx - b.startIdx || b.endIdx - a.endIdx);
+
+                const colEnds = [];
+                items.forEach((item) => {
+                  let col = colEnds.findIndex((end) => end <= item.startIdx);
+                  if (col === -1) {
+                    col = colEnds.length;
+                    colEnds.push(item.endIdx);
+                  } else {
+                    colEnds[col] = item.endIdx;
+                  }
+                  item.colIdx = col;
+                });
+
+                items.forEach((item) => {
+                  let maxCol = item.colIdx + 1;
+                  items.forEach((other) => {
+                    if (other.startIdx < item.endIdx && other.endIdx > item.startIdx) {
+                      maxCol = Math.max(maxCol, other.colIdx + 1);
+                    }
+                  });
+                  item.colCount = maxCol;
+                });
+
+                return items;
+              })();
+
               const nowHour = currentTimeLine.getHours();
               const nowMin = currentTimeLine.getMinutes();
               const nowTop = ((nowHour - START_HOUR) * 2 + nowMin / 30) * SLOT_HEIGHT;
@@ -222,15 +268,8 @@ export default function CalendarView({
                       );
                     })}
 
-                    {dayAppts.map((appt) => {
-                      if (!appt.timeSlots || appt.timeSlots.length === 0) return null;
-                      const sortedSlots = [...appt.timeSlots].sort();
-                      const startSlot = sortedSlots[0];
-                      const [startHr, startMin] = startSlot.split('-')[0].split(':');
-
-                      const top =
-                        ((parseInt(startHr, 10) - START_HOUR) * 2 + (parseInt(startMin, 10) === 30 ? 1 : 0)) *
-                        SLOT_HEIGHT;
+                    {positionedAppts.map(({ appt, sortedSlots, startIdx, colIdx, colCount }) => {
+                      const top = startIdx * SLOT_HEIGHT;
                       const height = sortedSlots.length * SLOT_HEIGHT;
                       const isFirstTime = appt.customerType === '首次評估';
                       const normPhone = normalizeContact(appt.phone || '');
@@ -238,6 +277,8 @@ export default function CalendarView({
                         appt.intakeCompleted || customerByNormPhone?.[normPhone]?.signature
                       );
                       const isCheckedIn = appt.status === '已報到';
+                      const widthPct = 100 / colCount;
+                      const leftPct = colIdx * widthPct;
 
                       return (
                         <div
@@ -247,12 +288,18 @@ export default function CalendarView({
                             onAppointmentClick(appt);
                           }}
                           title={`${appt.name}${isCheckedIn ? ' (📍 已到店報到)' : ''}${hasIntakeDone ? ' (📋 已填評估表)' : ''}`}
-                          className={`absolute left-1 right-1 rounded-xl p-2 text-xs shadow-sm cursor-pointer overflow-hidden border transition-all hover:shadow-md hover:scale-[1.015] ${
+                          className={`absolute rounded-xl p-2 text-xs shadow-sm cursor-pointer overflow-hidden border transition-all hover:shadow-md hover:z-20 ${
                             isFirstTime
                               ? 'bg-[#f6ede8] border-[#e3b5a1] text-[#192039]'
                               : 'bg-[#192039] border-[#151b2b] text-white'
                           }`}
-                          style={{ top: `${top}px`, height: `${height - 2}px`, zIndex: 10 }}
+                          style={{
+                            top: `${top}px`,
+                            height: `${height - 2}px`,
+                            left: `calc(${leftPct}% + 2px)`,
+                            width: `calc(${widthPct}% - 4px)`,
+                            zIndex: 10
+                          }}
                         >
                           <div className="font-bold truncate leading-tight flex items-center gap-1">
                             <span className="truncate">{appt.name}</span>

@@ -162,9 +162,18 @@ export default function ClientPassportSection({
     : '';
 
   const getLogTypeLabel = (type) => {
-    if (type === 'deposit') return { text: '儲值入帳', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
-    if (type === 'family_deduct') return { text: '親友共用扣堂', cls: 'bg-amber-50 text-amber-800 border-amber-200' };
-    if (type === 'refund_deduct') return { text: '取消回沖', cls: 'bg-blue-50 text-blue-700 border-blue-200' };
+    if (type === 'deposit' || type === 'deposit_add') {
+      return { text: '儲值入帳', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+    }
+    if (type === 'service_checkout') {
+      return { text: '現場結帳', cls: 'bg-teal-50 text-teal-700 border-teal-200' };
+    }
+    if (type === 'family_deduct') {
+      return { text: '親友共用扣堂', cls: 'bg-amber-50 text-amber-800 border-amber-200' };
+    }
+    if (type === 'refund_deduct') {
+      return { text: '取消回沖', cls: 'bg-blue-50 text-blue-700 border-blue-200' };
+    }
     return { text: '服務核銷', cls: 'bg-[#f6f5f0] text-[#192039] border-stone-200' };
   };
 
@@ -270,7 +279,7 @@ export default function ClientPassportSection({
         phone={normPhone}
         studioConfig={studioConfig}
         customerByNormPhone={customerByNormPhone}
-        isBoundOverride={isBoundOverride}
+        isBoundOverride={cust ? Boolean(cust.lineUserId) : isBoundOverride}
         compact
         inStoreNote="📍 預約當日請於抵達店內現場後掃描櫃檯立牌完成 3 秒報到"
       />

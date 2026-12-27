@@ -72,9 +72,10 @@ export function useBookingActions(ctx) {
 
     const handleSubmitRebook = async () => {
       if (isRebooking) return;
+      const cleanRebookName = (rebookCustomer.name || '').trim();
       const chosenSlots = Array.isArray(rebookFormData.timeSlots) ? [...rebookFormData.timeSlots].sort() : [];
-      if (!rebookFormData.date || chosenSlots.length === 0 || !rebookFormData.service || !rebookFormData.consultant) {
-        alert('請填寫完整預約資料並至少選擇一個時段！');
+      if (!cleanRebookName || !rebookFormData.date || chosenSlots.length === 0 || !rebookFormData.service || !rebookFormData.consultant) {
+        alert('請填寫完整客人姓名、預約資料並至少選擇一個時段！');
         return;
       }
 
@@ -108,7 +109,7 @@ export function useBookingActions(ctx) {
         const gasTime = `${chosenSlots[0].split('-')[0]}-${chosenSlots[chosenSlots.length - 1].split('-')[1]}`;
 
         const rebookDocRef = await addDoc(collection(db, 'appointments'), {
-          name: rebookCustomer.name,
+          name: cleanRebookName,
           phone: cleanRebookPhone,
           isFirstTime: 'no',
           advisorId: rebookFormData.consultant,
@@ -130,7 +131,7 @@ export function useBookingActions(ctx) {
           advisorId: rebookFormData.consultant,
           advisorName: finalAdvisorName,
           calendarId: getAdvisorCalendarId(rebookFormData.consultant),
-          name: rebookCustomer.name,
+          name: cleanRebookName,
           date: rebookFormData.date,
           time: gasTime,
           service: `[舊客保養] ${rebookFormData.service} (指定：${finalAdvisorName})`,
@@ -156,15 +157,26 @@ export function useBookingActions(ctx) {
     const handleSaveMemo = async () => {
       if (!showHistoryModal) return;
       const norm = normalizeContact(showHistoryModal) || showHistoryModal;
+      const targetDocId = memoByNormPhone[norm]?._docId || norm;
       try {
         await setDoc(
-          doc(db, 'customerMemos', norm),
+          doc(db, 'customerMemos', targetDocId),
           {
             text: memoInput,
             status: statusInput
           },
           { merge: true }
         );
+        if (targetDocId !== norm) {
+          await setDoc(
+            doc(db, 'customerMemos', norm),
+            {
+              text: memoInput,
+              status: statusInput
+            },
+            { merge: true }
+          );
+        }
         alert('✅ 客戶備忘錄與調理階段已成功儲存！ 下次預約時將會跳出提醒。');
       } catch (e) {
         alert('儲存失敗：' + e.message);
@@ -268,7 +280,10 @@ export function useBookingActions(ctx) {
           });
 
           let assignedAdvisorId = null;
-          for (const advId of activeAdvisors) {
+          const validActiveIds = activeAdvisors.filter((advId) =>
+            teamMembers.some((t) => t.id === advId)
+          );
+          for (const advId of validActiveIds) {
             const sched = schedules.find((s) => s.advisorId === advId && s.date === formData.date);
             if (!sched?.slots) continue;
             const hasAllScheduled = sortedSlots.every((slot) => sched.slots.includes(slot));
@@ -472,18 +487,27 @@ export function useBookingActions(ctx) {
       }));
 
     const handleDelete = async (appt) => {
-      if (window.confirm(`確定要取消 ${appt.name} (${appt.date} ${appt.exactDisplayTime}) 的預約嗎？`)) {
-        await deleteDoc(doc(db, 'appointments', appt.id));
-        sendWebhook({
-          action: 'delete',
-          appointmentId: appt.id,
-          advisorId: appt.advisorId || '',
-          advisorName: appt.advisorName || '',
-          calendarId: getAdvisorCalendarId(appt.advisorId),
-          name: appt.name,
-          date: appt.date,
-          time: appt.gasTime || appt.exactDisplayTime || ''
-        });
+      if (!appt?.id) return;
+      const confirmMsg =
+        appt.status === '已取消'
+          ? `⚠️ 確定要徹底刪除 ${appt.name} 的這筆廢單嗎？(刪除後無法恢復)`
+          : `確定要永久刪除 ${appt.name} (${appt.date} ${appt.exactDisplayTime || ''}) 的預約嗎？`;
+      if (window.confirm(confirmMsg)) {
+        try {
+          await deleteDoc(doc(db, 'appointments', appt.id));
+          sendWebhook({
+            action: 'delete',
+            appointmentId: appt.id,
+            advisorId: appt.advisorId || '',
+            advisorName: appt.advisorName || '',
+            calendarId: getAdvisorCalendarId(appt.advisorId),
+            name: appt.name,
+            date: appt.date,
+            time: appt.gasTime || appt.exactDisplayTime || ''
+          });
+        } catch (error) {
+          alert('刪除失敗：' + error.message);
+        }
       }
     };
 
@@ -507,7 +531,10 @@ export function useBookingActions(ctx) {
     };
 
     const handleSaveEditAppt = async () => {
-      if (isSavingEditAppt) return;
+      if (isSavingEditAppt || !editingAppt?.id) return;
+      if (!editFormData.date || !editFormData.advisorId) {
+        return alert('請先選擇新日期與負責顧問！');
+      }
       if (editFormData.timeSlots.length === 0) return alert('請至少選擇一個時段！');
 
       const sortedSlots = [...editFormData.timeSlots].sort();
@@ -524,6 +551,27 @@ export function useBookingActions(ctx) {
 
       setIsSavingEditAppt(true);
       try {
+        // Server-side double-booking verification (excluding the appointment being edited)
+        const conflictQuery = query(
+          collection(db, 'appointments'),
+          where('advisorId', '==', editFormData.advisorId),
+          where('date', '==', editFormData.date)
+        );
+        const conflictSnap = await getDocs(conflictQuery);
+        const serverBooked = [];
+        conflictSnap.forEach((docSnap) => {
+          if (docSnap.id === editingAppt.id) return;
+          const d = docSnap.data();
+          if (d.status !== '已取消') {
+            serverBooked.push(...(d.timeSlots || []));
+          }
+        });
+        if (sortedSlots.some((slot) => serverBooked.includes(slot))) {
+          alert('⚠️ 所選新時段剛剛已被其他預約佔用，請重新選擇時段！');
+          setEditFormData((prev) => ({ ...prev, timeSlots: [] }));
+          return;
+        }
+
         await setDoc(
           doc(db, 'appointments', editingAppt.id),
           {
@@ -552,7 +600,7 @@ export function useBookingActions(ctx) {
           advisorName: finalAdvisorName,
           calendarId: getAdvisorCalendarId(editFormData.advisorId),
           service: `[${editingAppt.customerType || '預約'}] ${editingAppt.serviceType || '一般服務'} (指定：${finalAdvisorName})`,
-          needs: editingAppt.needs || ''
+          needs: updatedNeeds.trim()
         });
         alert(`✅ 改期成功！\n已更新為：${newDateStr}`);
         setEditingAppt(null);

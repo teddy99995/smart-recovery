@@ -97,6 +97,7 @@ export default function PublicBookingView({
   setClientSearchPhone,
   clientAppts,
   hasSearched,
+  setHasSearched,
   isSearchingAppt,
   handleSearchAppt,
   studioConfig,
@@ -124,7 +125,6 @@ export default function PublicBookingView({
   const trackingLineBound =
     hasSearched &&
     !isSearchingAppt &&
-    clientAppts.length > 0 &&
     trackingNormPhone &&
     trackingBindCheck.phone === trackingNormPhone
       ? trackingBindCheck.bound
@@ -160,7 +160,7 @@ export default function PublicBookingView({
 
   // Also check LINE OA binding status when returning client searches their booking
   useEffect(() => {
-    if (!hasSearched || isSearchingAppt || clientAppts.length === 0 || !trackingNormPhone) {
+    if (!hasSearched || isSearchingAppt || !trackingNormPhone) {
       return undefined;
     }
 
@@ -190,7 +190,7 @@ export default function PublicBookingView({
     return () => {
       cancelled = true;
     };
-  }, [hasSearched, isSearchingAppt, clientAppts.length, trackingNormPhone, customerByNormPhone]);
+  }, [hasSearched, isSearchingAppt, trackingNormPhone, customerByNormPhone]);
 
   const isFirstTimeBooking =
     successData?.isFirstTime === 'yes' || successData?.customerType === '首次評估';
@@ -777,7 +777,10 @@ export default function PublicBookingView({
             <input
               type="text"
               value={clientSearchPhone}
-              onChange={(e) => setClientSearchPhone(e.target.value)}
+              onChange={(e) => {
+                setClientSearchPhone(e.target.value);
+                if (hasSearched) setHasSearched?.(false);
+              }}
               placeholder="請輸入您預約時的 10 碼手機號碼"
               className="flex-1 p-4 bg-[#f6f5f0] border border-stone-200/80 rounded-xl text-base outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] font-bold transition-all tabular-nums"
               required

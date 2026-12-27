@@ -140,6 +140,7 @@ export function usePosActions(ctx) {
       const nowDate = new Date();
       const nowIso = nowDate.toISOString();
       const nowTimeStr = nowDate.toLocaleTimeString('zh-TW', {
+        timeZone: 'Asia/Taipei',
         hour: '2-digit',
         minute: '2-digit',
         hour12: false
@@ -422,6 +423,7 @@ export function usePosActions(ctx) {
           const nextSessions = currentRemaining - 1;
           finalRemaining = nextSessions;
           const nowTimeStr = new Date().toLocaleTimeString('zh-TW', {
+            timeZone: 'Asia/Taipei',
             hour: '2-digit',
             minute: '2-digit',
             hour12: false
@@ -441,7 +443,7 @@ export function usePosActions(ctx) {
               advisorName: appt.advisorName || currentUser?.name || '',
               remainingAfter: nextSessions
             }
-          ].slice(-20);
+          ].slice(-30);
 
           transaction.update(custRef, {
             remainingSessions: nextSessions,
@@ -470,6 +472,7 @@ export function usePosActions(ctx) {
             advisorId: appt.advisorId,
             customerName: appt.name || freshCust.name || '',
             customerPhone: normalizeContact(appt.phone || ''),
+            appointmentId: appt.id,
             apptId: appt.id,
             items: [{ name: `[套票核銷] ${appt.serviceType}`, price: 0, qty: 1, isBase: true }],
             isDesignated: false,
@@ -564,6 +567,7 @@ export function usePosActions(ctx) {
           finalRemaining = nextSessions;
           holderDisplayName = freshMain.name || mainCust.name || '';
           const nowTimeStr = new Date().toLocaleTimeString('zh-TW', {
+            timeZone: 'Asia/Taipei',
             hour: '2-digit',
             minute: '2-digit',
             hour12: false
@@ -585,7 +589,7 @@ export function usePosActions(ctx) {
           const nextHolderLogs = [
             ...(Array.isArray(freshMain.packageLogs) ? freshMain.packageLogs : []),
             deductEntry
-          ].slice(-20);
+          ].slice(-30);
 
           transaction.update(mainRef, {
             remainingSessions: nextSessions,
@@ -597,7 +601,7 @@ export function usePosActions(ctx) {
             const nextTargetLogs = [
               ...(Array.isArray(freshTarget.packageLogs) ? freshTarget.packageLogs : []),
               deductEntry
-            ].slice(-20);
+            ].slice(-30);
             transaction.update(targetRef, { packageLogs: nextTargetLogs });
           }
 
@@ -628,6 +632,7 @@ export function usePosActions(ctx) {
             advisorId: appt.advisorId,
             customerName: appt.name || '',
             customerPhone: normApptPhone,
+            appointmentId: appt.id,
             apptId: appt.id,
             items: [
               {
@@ -708,6 +713,7 @@ export function usePosActions(ctx) {
               refundedHolderLabel = freshHolder.name || refundedHolderLabel;
               const nextRemaining = (Number(freshHolder.remainingSessions) || 0) + 1;
               const nowTimeStr = new Date().toLocaleTimeString('zh-TW', {
+                timeZone: 'Asia/Taipei',
                 hour: '2-digit',
                 minute: '2-digit',
                 hour12: false
@@ -725,7 +731,7 @@ export function usePosActions(ctx) {
                   advisorName: currentUser?.name || '',
                   remainingAfter: nextRemaining
                 }
-              ].slice(-20);
+              ].slice(-30);
 
               transaction.update(holderRef, {
                 remainingSessions: nextRemaining,

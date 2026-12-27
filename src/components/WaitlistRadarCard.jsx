@@ -13,7 +13,8 @@ import { getLocalDateStr, copyToClipboard, SUITE_URLS } from '../utils/shared';
 export default function WaitlistRadarCard({
   waitlist = [],
   appointments = [],
-  schedules = {},
+  schedules = [],
+  activeAdvisors = [],
   isBossOrAdmin,
   currentUser,
   onResolveWaitlist,
@@ -25,6 +26,11 @@ export default function WaitlistRadarCard({
   const todayStr = getLocalDateStr();
 
   const activeItems = useMemo(() => {
+    const activeAdvisorSet =
+      Array.isArray(activeAdvisors) && activeAdvisors.length > 0
+        ? new Set(activeAdvisors)
+        : null;
+
     return (waitlist || [])
       .filter((w) => {
         if (w.status === 'resolved' || w.status === 'cancelled') return false;
@@ -41,7 +47,7 @@ export default function WaitlistRadarCard({
         return true;
       })
       .map((w) => {
-        // Check if any schedule slot on w.date is currently unbooked!
+        // Check if any schedule slot on w.date is currently unbooked
         const bookedSet = new Set();
         (appointments || []).forEach((a) => {
           if (a.date === w.date && a.status !== '已取消') {
@@ -50,20 +56,42 @@ export default function WaitlistRadarCard({
         });
 
         let openSlotCount = 0;
-        Object.keys(schedules || {}).forEach((key) => {
-          if (!key.endsWith(`_${w.date}`)) return;
-          const advId = key.slice(0, key.length - w.date.length - 1);
-          if (w.advisorId && w.advisorId !== 'any' && advId !== w.advisorId) return;
-          const slots = Array.isArray(schedules[key]) ? schedules[key] : [];
-          slots.forEach((s) => {
-            if (!bookedSet.has(`${advId}:${s}`)) openSlotCount++;
+        if (Array.isArray(schedules)) {
+          schedules.forEach((sched) => {
+            if (!sched || sched.date !== w.date) return;
+            const advId = sched.advisorId;
+            if (!advId) return;
+            if (w.advisorId && w.advisorId !== 'any') {
+              if (advId !== w.advisorId) return;
+            } else if (activeAdvisorSet && !activeAdvisorSet.has(advId)) {
+              return;
+            }
+            const slots = Array.isArray(sched.slots) ? sched.slots : [];
+            slots.forEach((s) => {
+              if (!bookedSet.has(`${advId}:${s}`)) openSlotCount++;
+            });
           });
-        });
+        } else if (schedules && typeof schedules === 'object') {
+          Object.keys(schedules).forEach((key) => {
+            if (!key.endsWith(`_${w.date}`)) return;
+            const advId = key.slice(0, key.length - w.date.length - 1);
+            if (w.advisorId && w.advisorId !== 'any' && advId !== w.advisorId) return;
+            const rawVal = schedules[key];
+            const slots = Array.isArray(rawVal)
+              ? rawVal
+              : Array.isArray(rawVal?.slots)
+                ? rawVal.slots
+                : [];
+            slots.forEach((s) => {
+              if (!bookedSet.has(`${advId}:${s}`)) openSlotCount++;
+            });
+          });
+        }
 
         return { ...w, openSlotCount };
       })
       .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
-  }, [waitlist, appointments, schedules, todayStr, isBossOrAdmin, currentUser]);
+  }, [waitlist, appointments, schedules, activeAdvisors, todayStr, isBossOrAdmin, currentUser]);
 
   if (activeItems.length === 0) return null;
 

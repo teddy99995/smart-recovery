@@ -222,7 +222,7 @@ export default function App() {
   const [receiptCopied, setReceiptCopied] = useState(false);
 
   // Schedule editor state
-  const [scheduleDate, setScheduleDate] = useState('');
+  const [scheduleDate, setScheduleDate] = useState(() => getLocalDateStr());
   const [scheduleAdvisorId, setScheduleAdvisorId] = useState('');
   const [selectedSlots, setSelectedSlots] = useState([]);
   const [additionalDates, setAdditionalDates] = useState([]);
@@ -271,7 +271,15 @@ export default function App() {
 
   // Unified Auto-Update System (pauses auto-reload while staff has an editing modal open)
   const autoUpdate = useAutoUpdate({
-    isBusy: Boolean(showPOS || showRebookModal || editingAppt || editingRevenue || showHistoryModal),
+    isBusy: Boolean(
+      showPOS ||
+        showRebookModal ||
+        editingAppt ||
+        editingRevenue ||
+        showHistoryModal ||
+        showDailyClosingModal ||
+        isSavingStudioConfig
+    ),
   });
 
   // AI state
@@ -449,14 +457,32 @@ export default function App() {
             const nextBasicId = typeof data.lineOaBasicId === 'string' ? data.lineOaBasicId : '';
             const nextInviteUrl = data.lineOaInviteUrl || 'https://lin.ee/SaYoB3y';
             const nextCheckinKey = data.inStoreCheckinKey || 'SR-INSTORE-2026';
+            const nextMapsUrl = typeof data.studioMapsUrl === 'string' ? data.studioMapsUrl : '';
+            const nextReviewUrl = typeof data.googleReviewUrl === 'string' ? data.googleReviewUrl : '';
+            const nextTgToken = typeof data.telegramBotToken === 'string' ? data.telegramBotToken : '';
+            const nextTgChat = typeof data.telegramChatId === 'string' ? data.telegramChatId : '';
+            const nextDiscord = typeof data.discordWebhookUrl === 'string' ? data.discordWebhookUrl : '';
+            const nextInternalLine = data.internalLinePushEnabled !== false;
             setStudioConfig({
               lineOaBasicId: nextBasicId,
               lineOaInviteUrl: nextInviteUrl,
-              inStoreCheckinKey: nextCheckinKey
+              inStoreCheckinKey: nextCheckinKey,
+              studioMapsUrl: nextMapsUrl,
+              googleReviewUrl: nextReviewUrl,
+              telegramBotToken: nextTgToken,
+              telegramChatId: nextTgChat,
+              discordWebhookUrl: nextDiscord,
+              internalLinePushEnabled: nextInternalLine
             });
             setStudioConfigDraft({
               lineOaBasicId: nextBasicId,
-              lineOaInviteUrl: nextInviteUrl
+              lineOaInviteUrl: nextInviteUrl,
+              studioMapsUrl: nextMapsUrl,
+              googleReviewUrl: nextReviewUrl,
+              telegramBotToken: nextTgToken,
+              telegramChatId: nextTgChat,
+              discordWebhookUrl: nextDiscord,
+              internalLinePushEnabled: nextInternalLine
             });
           }
         },
@@ -923,8 +949,11 @@ export default function App() {
   const clientAvailableSlots = useMemo(() => {
     if (!formData.date || !formData.advisorId) return [];
     if (formData.advisorId === 'any') {
+      const validActiveIds = activeAdvisors.filter((advId) =>
+        teamMembers.some((m) => m.id === advId)
+      );
       const allAvailable = new Set();
-      activeAdvisors.forEach((advId) => {
+      validActiveIds.forEach((advId) => {
         const dailySchedule = schedules.find((s) => s.advisorId === advId && s.date === formData.date);
         const bookedSlots = appointments
           .filter((a) => a.advisorId === advId && a.date === formData.date && a.status !== '已取消')
@@ -945,7 +974,7 @@ export default function App() {
       .filter((a) => a.advisorId === formData.advisorId && a.date === formData.date && a.status !== '已取消')
       .flatMap((a) => a.timeSlots || []);
     return dailySchedule.slots.filter((slot) => !bookedSlots.includes(slot)).sort();
-  }, [formData.date, formData.advisorId, schedules, appointments, activeAdvisors]);
+  }, [formData.date, formData.advisorId, schedules, appointments, activeAdvisors, teamMembers]);
 
   const rebookAvailableSlots = useMemo(() => {
     if (!rebookFormData.date || !rebookFormData.consultant) return [];
@@ -1058,7 +1087,7 @@ export default function App() {
   const [isReorderingTeam, setIsReorderingTeam] = useState(false);
 
   // 操作邏輯（拆至 src/hooks/）
-  const { handleLogin, handleLogout, handleUpdatePassword, handleUpdateCommission, getAdvisorCalendarId, handleUpdateCalendarId, handleTogglePaid, handleUpdateRevenue, handleDeleteRevenue, exportToGoogleSheets, handleSaveStudioConfig, handleMarkCareDone, handleResolveWaitlist, handleDeleteWaitlist, handleRotateStoreKey, handleUnbindCustomerLine, handleAddProduct, handleDeleteProduct, handleAddPlan, handleDeletePlan, handleStartEditPlan, handleSaveEditPlan } = useAdminActions({ currentUser, displayTeam, editPlanForm, editingRevenue, establishStaffSession, isBossOrAdmin, isRotatingStoreKey, loginForm, newPlan, newProduct, payrollSnapshots, priceList, revenueRecords, setAdditionalDates, setAdminTab, setCurrentUser, setEditPlanForm, setEditingAppt, setEditingPlanId, setEditingRevenue, setIsRotatingStoreKey, setIsSavingStudioConfig, setLoginForm, setNewPlan, setNewProduct, setRangeEndDate, setRangeStartDate, setRealtimeEvents, setReceiptCopied, setReceiptCopyBanner, setShowHistoryModal, setShowLoginModal, setShowPOS, setShowPwdModal, setShowRebookModal, setStudioConfigDraft, setStudioConfigSaved, setUserNewPwd, studioConfigDraft, teamMembers });
+  const { handleLogin, handleLogout, handleUpdatePassword, handleUpdateCommission, getAdvisorCalendarId, handleUpdateCalendarId, handleTogglePaid, handleUpdateRevenue, handleDeleteRevenue, exportToGoogleSheets, handleSaveStudioConfig, handleMarkCareDone, handleResolveWaitlist, handleDeleteWaitlist, handleRotateStoreKey, handleUnbindCustomerLine, handleAddProduct, handleDeleteProduct, handleAddPlan, handleDeletePlan, handleStartEditPlan, handleSaveEditPlan } = useAdminActions({ currentUser, customerByNormPhone, displayTeam, editPlanForm, editingRevenue, establishStaffSession, isBossOrAdmin, isRotatingStoreKey, loginForm, newPlan, newProduct, payrollSnapshots, priceList, revenueRecords, setAdditionalDates, setAdminTab, setCurrentUser, setEditPlanForm, setEditingAppt, setEditingPlanId, setEditingRevenue, setIsRotatingStoreKey, setIsSavingStudioConfig, setLoginForm, setNewPlan, setNewProduct, setRangeEndDate, setRangeStartDate, setRealtimeEvents, setReceiptCopied, setReceiptCopyBanner, setShowDailyClosingModal, setShowHistoryModal, setShowLoginModal, setShowPOS, setShowPwdModal, setShowQrModal, setShowRebookModal, setStudioConfigDraft, setStudioConfigSaved, setUserNewPwd, studioConfigDraft, teamMembers });
   const { handleAddCartItem, handleAddCustomItem, handleClosePos, handleSelectTodayAppt, handleConfirmPayment, handleQuickCheckout, handleOpenPosForCustomer, handleDeductPackage, handleDeductFamilyPackage, handleUpdateApptStatus } = usePosActions({ appointments, calcAdvisor, calcDiscount, calcFinalAmount, cart, cartTotal, currentUser, customItem, customerByNormPhone, customers, getAdvisorCalendarId, isDesignated, isProcessingPkg, isSubmittingPos, isUpdatingStatus, paymentMethod, posApptId, posCustomer, setCalcAdvisor, setCalcDiscount, setCart, setCustomItem, setIsDesignated, setIsProcessingPkg, setIsSubmittingPos, setIsUpdatingStatus, setPaymentMethod, setPosApptId, setPosCustomer, setReceiptCopied, setReceiptCopyBanner, setShowPOS, teamMembers, todayAppointments });
   const { handleEmptySlotClick, handleOpenRebookModal, handleSubmitRebook, handleOpenHistoryModal, handleSaveMemo, handleRemoveBlacklist, handleSubmit, handleSearchAppt, handleInputChange, handleToggleClientSlot, toggleBodyPart, handleDelete, handleOpenEditModal, handleToggleEditSlot, handleSaveEditAppt } = useBookingActions({ activeAdvisors, calTargetAdvisor, clientSearchPhone, editFormData, editingAppt, formData, getAdvisorCalendarId, isRebooking, isSavingEditAppt, isSubmitting, memoByNormPhone, memoInput, rebookCustomer, rebookFormData, schedules, setClientAppts, setConflictError, setEditFormData, setEditingAppt, setFormData, setHasSearched, setIsRebooking, setIsSavingEditAppt, setIsSearchingAppt, setIsSubmitting, setRebookCustomer, setRebookFormData, setShowHistoryModal, setShowRebookModal, setSuccessData, showHistoryModal, statusInput, teamMembers });
   const { handleMoveAdvisorOrder, handleAddAdvisor, handleDeleteAdvisor, handleToggleAdminVisibility, handleSectionSelect, toggleAdminSlot, toggleExtraDate, handleBatchAddRange, handleSaveSchedule, handleDeleteFullDay, handleToggleAdvisor, handleAIGetRecommendation, applyAiService, generatePostSessionAdvice, copyAdvice } = useTeamScheduleActions({ activeAdvisors, additionalDates, adviceMap, aiInput, aiRec, currentUser, isAdminHidden, isBossOrAdmin, isReorderingTeam, newAdvisor, rangeEndDate, rangeStartDate, scheduleAdvisorId, scheduleDate, selectedSlots, setActiveAdvisors, setAdditionalDates, setAdviceMap, setAiRec, setFormData, setIsReorderingTeam, setIsSavingSchedule, setLoadingAi, setNewAdvisor, setRangeEndDate, setRangeStartDate, setSelectedSlots, teamMembers });
@@ -1274,6 +1303,7 @@ export default function App() {
             setClientSearchPhone={setClientSearchPhone}
             clientAppts={clientAppts}
             hasSearched={hasSearched}
+            setHasSearched={setHasSearched}
             isSearchingAppt={isSearchingAppt}
             handleSearchAppt={handleSearchAppt}
             studioConfig={studioConfig}
@@ -1584,6 +1614,7 @@ export default function App() {
                     adminViewAdvisor={adminViewAdvisor}
                     setAdminViewAdvisor={setAdminViewAdvisor}
                     teamMembers={teamMembers}
+                    activeAdvisors={activeAdvisors}
                     apptFilter={apptFilter}
                     setApptFilter={setApptFilter}
                     appointments={appointments}
@@ -1595,6 +1626,8 @@ export default function App() {
                     displayAppointments={displayAppointments}
                     monthlyFilteredOrders={monthlyFilteredOrders}
                     selectedMonth={selectedMonth}
+                    setSelectedMonth={setSelectedMonth}
+                    availableMonths={availableMonths}
                     isProcessingPkg={isProcessingPkg}
                     isUpdatingStatus={isUpdatingStatus}
                     adviceMap={adviceMap}
@@ -1613,7 +1646,6 @@ export default function App() {
                     handleOpenEditModal={handleOpenEditModal}
                     handleDelete={handleDelete}
                     handleOpenRebookModal={handleOpenRebookModal}
-                    getAdvisorCalendarId={getAdvisorCalendarId}
                   />
                 </Suspense>
               )}
@@ -1628,10 +1660,12 @@ export default function App() {
                     setCalBaseDate={setCalBaseDate}
                     calTargetAdvisor={calTargetAdvisor}
                     setCalTargetAdvisor={setCalTargetAdvisor}
+                    isBossOrAdmin={isBossOrAdmin}
                     currentUser={currentUser}
                     teamMembers={teamMembers}
                     appointments={appointments}
                     schedules={schedules}
+                    customerByNormPhone={customerByNormPhone}
                     currentTimeLine={currentTimeLine}
                     onEmptySlotClick={handleEmptySlotClick}
                     onAppointmentClick={handleOpenRebookModal}
@@ -1771,7 +1805,7 @@ export default function App() {
       )}
 
       {/* 到店報到 & LINE 綁定 QR 彈窗 */}
-      {showQrModal && (
+      {showQrModal && currentUser && (
         <Suspense fallback={LAZY_FALLBACK}>
           <CheckinQrModal
             studioConfig={studioConfig}

@@ -189,7 +189,7 @@ export default function TomorrowRemindersCard({
                           <button
                             type="button"
                             onClick={() => onUnbindLine(normPhone, appt.name || normPhone)}
-                            className="ml-0.5 px-1.5 py-0.2 rounded-full bg-white/90 hover:bg-rose-50 text-rose-600 border border-rose-200/80 text-[10px] font-black transition-colors"
+                            className="ml-0.5 px-1.5 py-0.5 rounded-full bg-white/90 hover:bg-rose-50 text-rose-600 border border-rose-200/80 text-[10px] font-black transition-colors"
                             title="僅管理員／執行長可用：解除此客戶的官方 LINE 綁定"
                           >
                             解綁

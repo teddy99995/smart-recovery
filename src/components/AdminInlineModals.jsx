@@ -52,7 +52,13 @@ export default function AdminInlineModals({
                 <label className="text-sm font-bold text-slate-600">選擇帳號</label>
                 <button
                   type="button"
-                  onClick={() => setIsManualLogin(!isManualLogin)}
+                  onClick={() => {
+                    const nextManual = !isManualLogin;
+                    setIsManualLogin(nextManual);
+                    if (!nextManual && !displayTeam.some((m) => m.id === loginForm.account)) {
+                      setLoginForm({ ...loginForm, account: displayTeam[0]?.id || '' });
+                    }
+                  }}
                   className="text-xs text-[#192039] hover:text-[#9aa486] hover:underline font-bold transition-colors"
                 >
                   {isManualLogin ? '切換為下拉選單' : '手動輸入帳號'}

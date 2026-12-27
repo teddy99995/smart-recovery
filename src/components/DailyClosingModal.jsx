@@ -45,20 +45,24 @@ export default function DailyClosingModal({
     let transferTotal = 0;
     let otherPayTotal = 0;
     let totalRevenue = 0;
-    const paidPhones = new Set();
+    const unlinkedPaidPhones = new Set();
     const paidApptIds = new Set();
 
     dayRevs.forEach((r) => {
-      const amt = Number(r.finalAmount || 0);
+      const amt = Number(r.finalAmount ?? r.amount ?? 0);
       totalRevenue += amt;
       const pm = String(r.paymentMethod || '');
       if (pm.includes('現金')) cashTotal += amt;
       else if (pm.includes('轉帳') || pm.includes('匯款')) transferTotal += amt;
       else otherPayTotal += amt;
 
-      const normP = normalizeContact(r.customerPhone || '');
-      if (normP) paidPhones.add(normP);
-      if (r.appointmentId) paidApptIds.add(r.appointmentId);
+      const linkedId = r.appointmentId || r.apptId || '';
+      if (linkedId && !r.isPackageDeduction) {
+        paidApptIds.add(linkedId);
+      } else if (!linkedId && !r.isPackageDeduction) {
+        const normP = normalizeContact(r.customerPhone || '');
+        if (normP) unlinkedPaidPhones.add(normP);
+      }
     });
 
     let pkgDeductedCount = 0;
@@ -69,7 +73,7 @@ export default function DailyClosingModal({
       const normP = normalizeContact(appt.phone || '');
       const hasPkg = Boolean(appt.packageDeducted);
       if (hasPkg) pkgDeductedCount++;
-      const hasPos = paidApptIds.has(appt.id) || (normP && paidPhones.has(normP));
+      const hasPos = paidApptIds.has(appt.id) || Boolean(!hasPkg && normP && unlinkedPaidPhones.has(normP));
       const billingOk = hasPkg || hasPos;
       const recordOk = Boolean(appt.isRecordWritten);
 
