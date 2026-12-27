@@ -3,16 +3,17 @@ import { Calendar, Clock, X, RefreshCw, AlertTriangle } from 'lucide-react';
 import { collection, doc, getDocs, query, updateDoc, where } from 'firebase/firestore';
 import { signInAnonymously } from 'firebase/auth';
 import { db, auth } from '../config/firebase';
-import { formatTimeSlots, getDayLabel } from '../utils/shared';
+import { getDayLabel } from '../utils/shared';
+import { formatBookingTimeRange } from '../utils/bookingSlots';
 import { sendWebhook } from '../utils/webhook';
 import { showToast } from '../utils/uiFeedback';
 
-function findContiguousBlocks(availableSlots, count) {
+function findContiguousBlocks(availableSlots, count, durationMinutes) {
   const sorted = [...new Set(availableSlots)].sort();
   if (count <= 1) {
     return sorted.map((s) => ({
       slots: [s],
-      label: s
+      label: formatBookingTimeRange([s], durationMinutes)
     }));
   }
   const blocks = [];
@@ -26,9 +27,7 @@ function findContiguousBlocks(availableSlots, count) {
       }
     }
     if (contiguous) {
-      const start = slice[0].split('-')[0];
-      const end = slice[slice.length - 1].split('-')[1];
-      blocks.push({ slots: slice, label: `${start}-${end}` });
+      blocks.push({ slots: slice, label: formatBookingTimeRange(slice, durationMinutes) });
     }
   }
   return blocks;
@@ -57,6 +56,9 @@ export default function ClientRescheduleModal({
         ? 2
         : 1
   );
+  const resolvedDurationMinutes =
+    Number(appt?.durationMinutes) ||
+    (appt?.isFirstTime === 'yes' ? 40 : requiredSlots * 30);
 
   const availableByDate = useMemo(() => {
     const map = {};
@@ -87,13 +89,13 @@ export default function ClientRescheduleModal({
         return true;
       });
 
-      const blocks = findContiguousBlocks(openSlots, requiredSlots);
+      const blocks = findContiguousBlocks(openSlots, requiredSlots, resolvedDurationMinutes);
       if (blocks.length > 0) {
         map[dateStr] = blocks;
       }
     });
     return map;
-  }, [advisorId, next28Days, schedules, appointments, appt?.id, requiredSlots, nowMs]);
+  }, [advisorId, next28Days, schedules, appointments, appt?.id, requiredSlots, resolvedDurationMinutes, nowMs]);
 
   const validDates = useMemo(() => Object.keys(availableByDate).sort(), [availableByDate]);
   const dayBlocks = selectedDate ? availableByDate[selectedDate] || [] : [];
@@ -131,8 +133,8 @@ export default function ClientRescheduleModal({
       }
 
       const sortedSlots = [...selectedBlock.slots].sort();
-      const exactDisplayTime = formatTimeSlots(sortedSlots);
-      const gasTime = `${sortedSlots[0].split('-')[0]}-${sortedSlots[sortedSlots.length - 1].split('-')[1]}`;
+      const exactDisplayTime = formatBookingTimeRange(sortedSlots, resolvedDurationMinutes);
+      const gasTime = exactDisplayTime;
       const oldLabel = `${appt.date} ${appt.exactDisplayTime || ''}`.trim();
       const newLabel = `${selectedDate} ${exactDisplayTime}`;
       const updatedNeeds = `${appt.needs || ''}\n🔄 [客戶自助改期: 由 ${oldLabel} 改至 ${newLabel}]`.trim();
@@ -216,7 +218,7 @@ export default function ClientRescheduleModal({
               原預約：<span className="tabular-nums">{appt?.date} {appt?.exactDisplayTime}</span>
             </p>
             <p className="text-xs font-semibold text-slate-500">
-              {appt?.serviceType} · 顧問：{appt?.advisorName}（系統將維持原 {requiredSlots * 30} 分鐘長度）
+              {appt?.serviceType} · 顧問：{appt?.advisorName}（系統將維持原 {resolvedDurationMinutes} 分鐘長度）
             </p>
           </div>
 

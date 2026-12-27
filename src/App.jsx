@@ -183,6 +183,7 @@ export default function App() {
     name: savedInfo.name || '',
     phone: savedInfo.phone || '',
     isFirstTime: '',
+    durationMinutes: 0,
     advisorId: '',
     date: '',
     timeSlots: [],
@@ -300,10 +301,7 @@ export default function App() {
     ),
   });
 
-  // AI state
-  const [aiInput, setAiInput] = useState('');
-  const [aiRec, setAiRec] = useState('');
-  const [loadingAi, setLoadingAi] = useState(false);
+  // AI state (staff post-session advice)
   const [adviceMap, setAdviceMap] = useState({});
 
   // Real-time notification center & Browser Push state
@@ -1091,36 +1089,6 @@ export default function App() {
     return dailySchedule.slots.filter((slot) => !bookedSlots.includes(slot)).sort();
   }, [editFormData.date, editFormData.advisorId, schedules, appointments, editingAppt]);
 
-  const clientAvailableSlots = useMemo(() => {
-    if (!formData.date || !formData.advisorId) return [];
-    if (formData.advisorId === 'any') {
-      const validActiveIds = activeAdvisors.filter((advId) =>
-        teamMembers.some((m) => m.id === advId)
-      );
-      const allAvailable = new Set();
-      validActiveIds.forEach((advId) => {
-        const dailySchedule = schedules.find((s) => s.advisorId === advId && s.date === formData.date);
-        const bookedSlots = appointments
-          .filter((a) => a.advisorId === advId && a.date === formData.date && a.status !== '已取消')
-          .flatMap((a) => a.timeSlots || []);
-        if (dailySchedule?.slots) {
-          dailySchedule.slots.forEach((slot) => {
-            if (!bookedSlots.includes(slot)) allAvailable.add(slot);
-          });
-        }
-      });
-      return Array.from(allAvailable).sort();
-    }
-    const dailySchedule = schedules.find(
-      (s) => s.advisorId === formData.advisorId && s.date === formData.date
-    );
-    if (!dailySchedule?.slots) return [];
-    const bookedSlots = appointments
-      .filter((a) => a.advisorId === formData.advisorId && a.date === formData.date && a.status !== '已取消')
-      .flatMap((a) => a.timeSlots || []);
-    return dailySchedule.slots.filter((slot) => !bookedSlots.includes(slot)).sort();
-  }, [formData.date, formData.advisorId, schedules, appointments, activeAdvisors, teamMembers]);
-
   const rebookAvailableSlots = useMemo(() => {
     if (!rebookFormData.date || !rebookFormData.consultant) return [];
     const dailySchedule = schedules.find(
@@ -1239,8 +1207,8 @@ export default function App() {
   // 操作邏輯（拆至 src/hooks/）
   const { handleLogin, handleLogout, handleUpdatePassword, handleUpdateCommission, getAdvisorCalendarId, handleUpdateCalendarId, handleUpdateAdvisorProfile, handleUpdateFeedbackStatus, handleTogglePaid, handleUpdateRevenue, handleDeleteRevenue, exportToGoogleSheets, handleSaveStudioConfig, handleMarkCareDone, handleResolveWaitlist, handleDeleteWaitlist, handleRotateStoreKey, handleUnbindCustomerLine, handleAddProduct, handleDeleteProduct, handleAddPlan, handleDeletePlan, handleStartEditPlan, handleSaveEditPlan } = useAdminActions({ currentUser, customerByNormPhone, displayTeam, editPlanForm, editingRevenue, establishStaffSession, isBossOrAdmin, isRotatingStoreKey, loginForm, newPlan, newProduct, payrollSnapshots, priceList, revenueRecords, setAdditionalDates, setAdminTab, setClientFeedbacks, setCurrentUser, setEditPlanForm, setEditingAppt, setEditingPlanId, setEditingRevenue, setIsRotatingStoreKey, setIsSavingStudioConfig, setLoginForm, setNewPlan, setNewProduct, setRangeEndDate, setRangeStartDate, setRealtimeEvents, setReceiptCopied, setReceiptCopyBanner, setShowDailyClosingModal, setShowHistoryModal, setShowLoginModal, setShowPOS, setShowPwdModal, setShowQrModal, setShowRebookModal, setStudioConfig, setStudioConfigDraft, setStudioConfigSaved, setUserNewPwd, studioConfigDraft, teamMembers });
   const { handleAddCartItem, handleAddCustomItem, handleClosePos, handleSelectTodayAppt, handleConfirmPayment, handleQuickCheckout, handleOpenPosForCustomer, handleDeductPackage, handleDeductFamilyPackage, handleUpdateApptStatus } = usePosActions({ appointments, calcAdvisor, calcDiscount, calcFinalAmount, cart, cartTotal, currentUser, customItem, customerByNormPhone, customers, getAdvisorCalendarId, isDesignated, isProcessingPkg, isSubmittingPos, isUpdatingStatus, paymentMethod, posApptId, posCustomer, setCalcAdvisor, setCalcDiscount, setCart, setCustomItem, setIsDesignated, setIsProcessingPkg, setIsSubmittingPos, setIsUpdatingStatus, setPaymentMethod, setPosApptId, setPosCustomer, setReceiptCopied, setReceiptCopyBanner, setShowPOS, teamMembers, todayAppointments });
-  const { handleEmptySlotClick, handleOpenRebookModal, handleSubmitRebook, handleOpenHistoryModal, handleSaveMemo, handleRemoveBlacklist, handleSubmit, handleSearchAppt, handleInputChange, handleToggleClientSlot, toggleBodyPart, handleDelete, handleOpenEditModal, handleToggleEditSlot, handleSaveEditAppt } = useBookingActions({ activeAdvisors, calTargetAdvisor, clientSearchPhone, editFormData, editingAppt, formData, getAdvisorCalendarId, isRebooking, isSavingEditAppt, isSubmitting, memoByNormPhone, memoInput, rebookCustomer, rebookFormData, schedules, setClientAppts, setConflictError, setEditFormData, setEditingAppt, setFormData, setHasSearched, setIsRebooking, setIsSavingEditAppt, setIsSearchingAppt, setIsSubmitting, setMemoInput, setRebookCustomer, setRebookFormData, setShowHistoryModal, setShowRebookModal, setStatusInput, setSuccessData, showHistoryModal, statusInput, teamMembers });
-  const { handleMoveAdvisorOrder, handleAddAdvisor, handleDeleteAdvisor, handleToggleAdminVisibility, handleSectionSelect, toggleAdminSlot, toggleExtraDate, handleBatchAddRange, handleSaveSchedule, handleCopyLastWeekSingleDay, handleCopyLastWeekFullWeek, handleDeleteFullDay, handleToggleAdvisor, handleAIGetRecommendation, applyAiService, generatePostSessionAdvice, copyAdvice } = useTeamScheduleActions({ activeAdvisors, additionalDates, adviceMap, aiInput, aiRec, currentUser, isAdminHidden, isBossOrAdmin, isReorderingTeam, newAdvisor, rangeEndDate, rangeStartDate, scheduleAdvisorId, scheduleDate, schedules, selectedSlots, setActiveAdvisors, setAdditionalDates, setAdviceMap, setAiRec, setFormData, setIsReorderingTeam, setIsSavingSchedule, setLoadingAi, setNewAdvisor, setRangeEndDate, setRangeStartDate, setSelectedSlots, teamMembers });
+  const { handleEmptySlotClick, handleOpenRebookModal, handleSubmitRebook, handleOpenHistoryModal, handleSaveMemo, handleRemoveBlacklist, handleSubmit, handleSearchAppt, handleInputChange, toggleBodyPart, handleDelete, handleOpenEditModal, handleToggleEditSlot, handleSaveEditAppt } = useBookingActions({ activeAdvisors, calTargetAdvisor, clientSearchPhone, editFormData, editingAppt, formData, getAdvisorCalendarId, isRebooking, isSavingEditAppt, isSubmitting, memoByNormPhone, memoInput, rebookCustomer, rebookFormData, schedules, setClientAppts, setConflictError, setEditFormData, setEditingAppt, setFormData, setHasSearched, setIsRebooking, setIsSavingEditAppt, setIsSearchingAppt, setIsSubmitting, setMemoInput, setRebookCustomer, setRebookFormData, setShowHistoryModal, setShowRebookModal, setStatusInput, setSuccessData, showHistoryModal, statusInput, teamMembers });
+  const { handleMoveAdvisorOrder, handleAddAdvisor, handleDeleteAdvisor, handleToggleAdminVisibility, handleSectionSelect, toggleAdminSlot, toggleExtraDate, handleBatchAddRange, handleSaveSchedule, handleCopyLastWeekSingleDay, handleCopyLastWeekFullWeek, handleDeleteFullDay, handleToggleAdvisor, generatePostSessionAdvice, copyAdvice } = useTeamScheduleActions({ activeAdvisors, additionalDates, adviceMap, currentUser, isAdminHidden, isBossOrAdmin, isReorderingTeam, newAdvisor, rangeEndDate, rangeStartDate, scheduleAdvisorId, scheduleDate, schedules, selectedSlots, setActiveAdvisors, setAdditionalDates, setAdviceMap, setIsReorderingTeam, setIsSavingSchedule, setNewAdvisor, setRangeEndDate, setRangeStartDate, setSelectedSlots, teamMembers });
 
 
   const isFeedbackRoute =
@@ -1410,9 +1378,17 @@ export default function App() {
       )}
 
       {/* 主要頁面架構 */}
-      <div className="max-w-7xl mx-auto space-y-6 w-full flex-1">
-        <header className="flex flex-col items-center justify-center gap-4 text-center pt-2 sm:pt-4">
-          <div className="relative w-32 h-32 sm:w-40 sm:h-40 aspect-square shrink-0 rounded-full p-[3px] bg-gradient-to-b from-[#e3b5a1]/65 to-[#9aa486]/55 shadow-[0_16px_40px_-12px_rgba(0,0,0,0.55)] flex items-center justify-center">
+      <div className={`max-w-7xl mx-auto w-full flex-1 ${!currentUser ? 'space-y-4' : 'space-y-6'}`}>
+        <header
+          className={`flex flex-col items-center justify-center text-center ${
+            !currentUser ? 'gap-2.5 pt-0 sm:pt-2' : 'gap-4 pt-2 sm:pt-4'
+          }`}
+        >
+          <div
+            className={`relative aspect-square shrink-0 rounded-full p-[2.5px] bg-gradient-to-b from-[#e3b5a1]/65 to-[#9aa486]/55 shadow-[0_14px_36px_-12px_rgba(0,0,0,0.5)] flex items-center justify-center ${
+              !currentUser ? 'w-20 h-20 sm:w-28 sm:h-28' : 'w-32 h-32 sm:w-40 sm:h-40'
+            }`}
+          >
             <div className="w-full h-full aspect-square shrink-0 rounded-full overflow-hidden bg-[#121b3a] flex items-center justify-center">
               <img
                 src="/logo.png"
@@ -1426,28 +1402,29 @@ export default function App() {
               />
             </div>
           </div>
-          <div className="space-y-1">
-            <h1 className="text-3xl md:text-4xl font-extrabold tracking-[0.26em] text-white">
+          <div className="space-y-0.5">
+            <h1
+              className={`font-extrabold tracking-[0.22em] text-white ${
+                !currentUser ? 'text-2xl sm:text-3xl' : 'text-3xl md:text-4xl'
+              }`}
+            >
               智理運動恢復
             </h1>
-            <p className="text-lg sm:text-xl tracking-[0.24em] font-extrabold text-[#e3b5a1] uppercase">
+            <p
+              className={`tracking-[0.22em] font-extrabold text-[#e3b5a1] uppercase ${
+                !currentUser ? 'text-sm sm:text-base' : 'text-lg sm:text-xl'
+              }`}
+            >
               Smart Recovery
             </p>
           </div>
-          <div className="flex items-center justify-center gap-3 pt-0.5">
-            <span className="h-px w-6 bg-white/15" />
-            <p className="text-xs sm:text-sm tracking-[0.24em] font-semibold text-[#9aa486] uppercase">
-              Movement &amp; Recovery
-            </p>
-            <span className="h-px w-6 bg-white/15" />
-          </div>
-          {!currentUser && (
-            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] sm:text-xs font-medium text-white/55 tracking-wider">
-              <span>動作評估與體態優化</span>
-              <span className="text-[#9aa486]">·</span>
-              <span>運動防護與肌筋膜恢復</span>
-              <span className="text-[#9aa486]">·</span>
-              <span>專項表現與功能訓練</span>
+          {currentUser && (
+            <div className="flex items-center justify-center gap-3 pt-0.5">
+              <span className="h-px w-6 bg-white/15" />
+              <p className="text-xs sm:text-sm tracking-[0.24em] font-semibold text-[#9aa486] uppercase">
+                Movement &amp; Recovery
+              </p>
+              <span className="h-px w-6 bg-white/15" />
             </div>
           )}
         </header>
@@ -1461,24 +1438,16 @@ export default function App() {
             formData={formData}
             setFormData={setFormData}
             handleInputChange={handleInputChange}
-            handleToggleClientSlot={handleToggleClientSlot}
             toggleBodyPart={toggleBodyPart}
             handleSubmit={handleSubmit}
             conflictError={conflictError}
             isSubmitting={isSubmitting}
             teamMembers={teamMembers}
+            teamLoaded={teamLoaded}
             activeAdvisors={activeAdvisors}
-            clientAvailableSlots={clientAvailableSlots}
             schedules={schedules}
             appointments={appointments}
             next28Days={next28Days}
-            priceList={priceList}
-            aiInput={aiInput}
-            setAiInput={setAiInput}
-            aiRec={aiRec}
-            loadingAi={loadingAi}
-            handleAIGetRecommendation={handleAIGetRecommendation}
-            applyAiService={applyAiService}
             clientSearchPhone={clientSearchPhone}
             setClientSearchPhone={setClientSearchPhone}
             clientAppts={clientAppts}

@@ -2,7 +2,7 @@ import { syncPublicTeamDoc } from '../utils/sso';
 import { showToast, confirmDialog } from '../utils/uiFeedback';
 import { deleteDoc, doc, setDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../config/firebase';
-import { SERVICE_TYPES, ALL_TIME_SLOTS, getLocalDateStr, copyToClipboard } from '../utils/shared';
+import { ALL_TIME_SLOTS, getLocalDateStr, copyToClipboard } from '../utils/shared';
 import { callGeminiAPI } from '../utils/gemini';
 import { logAuditEvent } from '../utils/audit';
 
@@ -15,8 +15,6 @@ export function useTeamScheduleActions(ctx) {
     activeAdvisors,
     additionalDates,
     adviceMap,
-    aiInput,
-    aiRec,
     currentUser,
     isAdminHidden,
     isBossOrAdmin,
@@ -31,11 +29,8 @@ export function useTeamScheduleActions(ctx) {
     setActiveAdvisors,
     setAdditionalDates,
     setAdviceMap,
-    setAiRec,
-    setFormData,
     setIsReorderingTeam,
     setIsSavingSchedule,
-    setLoadingAi,
     setNewAdvisor,
     setRangeEndDate,
     setRangeStartDate,
@@ -307,31 +302,6 @@ export function useTeamScheduleActions(ctx) {
       }
     };
 
-    // AI handlers
-    const handleAIGetRecommendation = async () => {
-      if (!aiInput.trim()) return;
-      setLoadingAi(true);
-      const prompt = `客人描述身體狀況：「${aiInput}」。請從以下 Smart Recovery 的服務中，推薦一個最適合的項目，並給予一句溫暖簡短的建議原因。服務選項：${SERVICE_TYPES.join('、')}。回應格式：【推薦項目】：(填入服務名稱)\n【建議原因】：(填入簡短原因)`;
-      try {
-        const res = await callGeminiAPI(prompt);
-        setAiRec(res.trim());
-      } catch {
-        setAiRec('抱歉，目前 AI 顧問有點忙碌，請稍後再試。');
-      } finally {
-        setLoadingAi(false);
-      }
-    };
-
-    const applyAiService = () => {
-      const matchedService = SERVICE_TYPES.find((s) => aiRec && aiRec.includes(s));
-      if (matchedService) {
-        setFormData((prev) => ({ ...prev, serviceType: matchedService }));
-        showToast(`✅ 已為您自動套用服務：${matchedService}`);
-      } else {
-        showToast('請手動在下方表單選擇對應的服務喔！');
-      }
-    };
-
     const generatePostSessionAdvice = async (apptId, customerName, service, note) => {
       setAdviceMap((prev) => ({ ...prev, [apptId]: '✨ 正在為客人量身打造課後保養建議...' }));
       const prompt = `您是專業運動恢復顧問。您剛為客人「${customerName}」完成了「${service}」服務。客人備註：「${note || '無'}」。請生成一段溫暖的 LINE 課後關心訊息。包含：1.溫馨問候 2.針對服務的3個居家伸展建議(條列式) 3.結語。`;
@@ -350,5 +320,5 @@ export function useTeamScheduleActions(ctx) {
       if (ok) showToast('✅ 已複製！可直接貼上至 LINE 傳給客人');
     };
 
-  return { handleMoveAdvisorOrder, handleAddAdvisor, handleDeleteAdvisor, handleToggleAdminVisibility, handleSectionSelect, toggleAdminSlot, toggleExtraDate, handleBatchAddRange, handleSaveSchedule, handleCopyLastWeekSingleDay, handleCopyLastWeekFullWeek, handleDeleteFullDay, handleToggleAdvisor, handleAIGetRecommendation, applyAiService, generatePostSessionAdvice, copyAdvice };
+  return { handleMoveAdvisorOrder, handleAddAdvisor, handleDeleteAdvisor, handleToggleAdminVisibility, handleSectionSelect, toggleAdminSlot, toggleExtraDate, handleBatchAddRange, handleSaveSchedule, handleCopyLastWeekSingleDay, handleCopyLastWeekFullWeek, handleDeleteFullDay, handleToggleAdvisor, generatePostSessionAdvice, copyAdvice };
 }

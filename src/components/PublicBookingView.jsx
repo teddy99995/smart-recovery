@@ -1,16 +1,48 @@
 import { showToast } from '../utils/uiFeedback';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
-  Calendar, CheckCircle, MessageSquare, PlusCircle,
-  RefreshCw, Sparkles, AlertTriangle, FileText, Copy, Check, ExternalLink, X, MapPin, Download
+  Calendar,
+  CheckCircle,
+  Sparkles,
+  AlertTriangle,
+  FileText,
+  Copy,
+  Check,
+  ExternalLink,
+  X,
+  MapPin,
+  Download,
+  Clock,
+  ChevronDown,
+  ChevronUp,
+  UserCheck,
+  Plus,
+  RefreshCw,
+  MessageSquare
 } from 'lucide-react';
 import { doc, getDoc, collection, addDoc } from 'firebase/firestore';
 import { signInAnonymously } from 'firebase/auth';
 import { db, auth } from '../config/firebase';
+import { callGeminiAPI } from '../utils/gemini';
 import {
-  BODY_PARTS, SERVICE_TYPES, SERVICE_CARD_META, SUITE_URLS, normalizeContact,
-  getLocalDateStr, generateGoogleCalendarLink, exportSingleClientApptToIcs, copyToClipboard
+  BODY_PARTS,
+  SUITE_URLS,
+  normalizeContact,
+  getLocalDateStr,
+  generateGoogleCalendarLink,
+  exportSingleClientApptToIcs,
+  copyToClipboard,
+  getDayLabel
 } from '../utils/shared';
+import {
+  BOOKING_PLANS,
+  resolveBookingPlan,
+  getBookingPlanByKey,
+  inferBodyPartsAndPlanFallback,
+  getAggregatedDayAvailability,
+  getQuickDatePills,
+  getNearbyRecommendations
+} from '../utils/bookingSlots';
 import LineBindCard from './LineBindCard';
 import ClientPassportSection from './ClientPassportSection';
 
@@ -19,52 +51,46 @@ const BookingDisclaimer = () => {
 
   return (
     <div
-      className={`bg-[#f4f7f0]/95 border border-[#9aa486]/45 rounded-2xl mb-6 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] text-slate-700 text-left transition-all duration-200 animate-fade-up ${
-        isOpen ? 'p-5 sm:p-6' : 'px-5 py-3.5'
+      className={`bg-[#f4f7f0]/95 border border-[#9aa486]/45 rounded-2xl shadow-[0_2px_10px_-4px_rgba(25,32,57,0.06)] text-slate-700 text-left transition-all duration-200 animate-fade-up ${
+        isOpen ? 'p-4 sm:p-5' : 'px-4 py-2.5'
       }`}
     >
       <div
         className="flex justify-between items-center gap-3 cursor-pointer select-none"
         onClick={() => setIsOpen(!isOpen)}
       >
-        <div className="min-w-0">
-          <h3 className="text-base sm:text-lg font-bold text-[#192039] flex items-center gap-2 m-0 tracking-tight">
-            🌿 智理 Smart Recovery 專屬預約小叮嚀
-          </h3>
-          {!isOpen && (
-            <p className="text-xs sm:text-sm text-[#5c674c]/85 mt-0.5 truncate">
-              預約須知・遲到與 24 小時取消規範・點此展開
-            </p>
-          )}
+        <div className="min-w-0 flex items-center gap-2">
+          <span className="text-sm font-bold text-[#192039] truncate">
+            🌿 預約小叮嚀（24h 前異動・遲到須知）
+          </span>
         </div>
         <button
           type="button"
-          className="shrink-0 text-[#6f7b5b] font-bold bg-white px-3 py-1.5 rounded-lg border border-[#9aa486]/35 hover:bg-[#9aa486] hover:text-white transition-colors text-xs sm:text-sm shadow-sm"
+          className="shrink-0 text-[#5c674c] font-bold bg-white px-2.5 py-1 rounded-lg border border-[#9aa486]/35 hover:bg-[#9aa486] hover:text-white transition-colors text-xs"
         >
-          {isOpen ? '▲ 收合' : '▼ 展開詳情'}
+          {isOpen ? '收合' : '詳情'}
         </button>
       </div>
 
       {isOpen && (
-        <div className="mt-5 animate-fade-up">
-          <p className="font-bold mb-4 text-base sm:text-lg text-[#192039]">【歡迎來到 ✨智理運動恢復 Smart Recovery✨ 】</p>
-          <p className="text-base sm:text-lg leading-relaxed mb-6">
-            為了給您最完整、專屬的陪伴與動作優化體驗，我們採全預約制。以下為您準備了預約小叮嚀，希望能保障您的最高服務品質：
-          </p>
-          <div className="space-y-4 text-base sm:text-lg leading-relaxed">
-            <div className="bg-white/80 p-4 rounded-xl border border-[#9aa486]/20">
-              <h4 className="font-bold text-[#192039] mb-1">1. 關於時間與遲到（把最棒的狀態留給自己）</h4>
-              <p>您的專屬時段是我們為您精心預留的。如果您不小心遲到了，為了不壓縮到下一位朋友的權益，我們的服務還是會在原定時間結束喔（費用將維持原預約時段計算）。建議您提早 5-10 分鐘抵達，先喝口水、喘口氣，讓身體在最放鬆的狀態下開始！</p>
-            </div>
-            <div className="bg-white/80 p-4 rounded-xl border border-[#9aa486]/20">
-              <h4 className="font-bold text-[#192039] mb-1">2. 關於行程變更（謝謝您的體諒）</h4>
-              <p>我們完全理解生活中總有突發狀況！若您的行程有異動，麻煩您最晚於預約時間的 <span className="text-rose-600 font-bold">24 小時前</span> 透過系統或官方 LINE 告訴我們，讓我們能把這個時段安排給其他同樣需要幫助的朋友。</p>
-              <p className="mt-2 text-sm sm:text-base text-slate-500 font-bold">⚠️ 提醒您，若有「無故未到」或「24 小時內臨時取消」累計達 2 次的狀況，未來可能就只能麻煩您當天碰碰運氣、預約當日的空檔了，非常感謝您的體諒與配合！</p>
-            </div>
-            <div className="bg-white/80 p-4 rounded-xl border border-[#9aa486]/20">
-              <h4 className="font-bold text-[#192039] mb-1">3. 我們的專業承諾</h4>
-              <p>智理專注於「動作評估、健康促進與高階運動恢復」，非屬傳統醫療診斷與治療行為。若在評估過程中，發現您的身體需要進一步的醫療協助，我們也會為您提供最專業的轉介建議，陪您一起找到最適合的健康方案。</p>
-            </div>
+        <div className="mt-3.5 space-y-2.5 text-sm leading-relaxed animate-fade-up">
+          <div className="bg-white/85 p-3.5 rounded-xl border border-[#9aa486]/20">
+            <h4 className="font-bold text-[#192039] mb-0.5">1. 提早 5–10 分鐘抵達</h4>
+            <p className="text-slate-600">
+              採全預約制，若遲到仍於原定時間結束以保障下一位貴賓權益。建議提早抵達先喘口氣再開始！
+            </p>
+          </div>
+          <div className="bg-white/85 p-3.5 rounded-xl border border-[#9aa486]/20">
+            <h4 className="font-bold text-[#192039] mb-0.5">2. 行程變更請於 24 小時前通知</h4>
+            <p className="text-slate-600">
+              若需改期或取消，請於預約時間 <span className="text-rose-600 font-bold">24 小時前</span> 透過系統或官方 LINE 告知；無故未到或臨時取消累計 2 次者，未來僅受理當日空檔預約。
+            </p>
+          </div>
+          <div className="bg-white/85 p-3.5 rounded-xl border border-[#9aa486]/20">
+            <h4 className="font-bold text-[#192039] mb-0.5">3. 專業定位承諾</h4>
+            <p className="text-slate-600">
+              智理專注於動作評估、健康促進與運動恢復，非屬醫療診斷與治療行為；如有醫療需求將協助提供轉介建議。
+            </p>
           </div>
         </div>
       )}
@@ -80,24 +106,16 @@ export default function PublicBookingView({
   formData,
   setFormData,
   handleInputChange,
-  handleToggleClientSlot,
   toggleBodyPart,
   handleSubmit,
   conflictError,
   isSubmitting,
   teamMembers,
+  teamLoaded = true,
   activeAdvisors,
-  clientAvailableSlots,
   schedules = [],
   appointments = [],
   next28Days = [],
-  priceList,
-  aiInput,
-  setAiInput,
-  aiRec,
-  loadingAi,
-  handleAIGetRecommendation,
-  applyAiService,
   clientSearchPhone,
   setClientSearchPhone,
   clientAppts,
@@ -109,10 +127,28 @@ export default function PublicBookingView({
   studioConfig,
   customerByNormPhone
 }) {
+  const [nowMs] = useState(() => Date.now());
+  const todayStr = useMemo(() => getLocalDateStr(new Date(nowMs)), [nowMs]);
+
   const [copiedIntake, setCopiedIntake] = useState(false);
   const [successBindCheck, setSuccessBindCheck] = useState({ phone: '', bound: null });
   const [dismissedPopupForPhone, setDismissedPopupForPhone] = useState('');
   const [trackingBindCheck, setTrackingBindCheck] = useState({ phone: '', bound: null });
+
+  const [showNearbyRec, setShowNearbyRec] = useState(false);
+  const [recAdvisorId, setRecAdvisorId] = useState('any');
+  const [expandedRecDates, setExpandedRecDates] = useState({});
+
+  const [showWaitlistForm, setShowWaitlistForm] = useState(false);
+  const [waitlistPeriod, setWaitlistPeriod] = useState('不限時段');
+  const [waitlistNote, setWaitlistNote] = useState('');
+  const [isSavingWaitlist, setIsSavingWaitlist] = useState(false);
+  const [waitlistSuccess, setWaitlistSuccess] = useState(false);
+
+  const [showAiHelper, setShowAiHelper] = useState(false);
+  const [aiInput, setAiInput] = useState('');
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiResult, setAiResult] = useState(null);
 
   const successNormPhone = normalizeContact(successData?.phone || '');
   const trackingNormPhone = normalizeContact(clientSearchPhone || clientAppts?.[0]?.phone || '');
@@ -121,13 +157,13 @@ export default function PublicBookingView({
     successData && successNormPhone && successBindCheck.phone === successNormPhone
       ? successBindCheck.bound
       : null;
+  const popupSessionKey = `${successNormPhone}:${successData?.date || ''}:${successData?.time || ''}`;
   const showLineBindPopup = Boolean(
     successData &&
       successNormPhone &&
       successLineBound === false &&
-      dismissedPopupForPhone !== `${successNormPhone}:${successData?.date || ''}:${successData?.time || ''}`
+      dismissedPopupForPhone !== popupSessionKey
   );
-  const popupSessionKey = `${successNormPhone}:${successData?.date || ''}:${successData?.time || ''}`;
   const trackingLineBound =
     hasSearched &&
     !isSearchingAppt &&
@@ -136,7 +172,7 @@ export default function PublicBookingView({
       ? trackingBindCheck.bound
       : null;
 
-  // Check real LINE OA binding status right after booking (works for both new & returning public clients)
+  // Check real LINE OA binding status right after booking
   useEffect(() => {
     if (!successData || !successNormPhone) return undefined;
 
@@ -164,7 +200,7 @@ export default function PublicBookingView({
     };
   }, [successData, successNormPhone, customerByNormPhone]);
 
-  // Also check LINE OA binding status when returning client searches their booking
+  // Check LINE OA binding status when returning client searches their booking
   useEffect(() => {
     if (!hasSearched || isSearchingAppt || !trackingNormPhone) {
       return undefined;
@@ -198,6 +234,368 @@ export default function PublicBookingView({
     };
   }, [hasSearched, isSearchingAppt, trackingNormPhone, customerByNormPhone]);
 
+  const activeTeamMembers = useMemo(
+    () => teamMembers.filter((m) => activeAdvisors.includes(m.id)),
+    [teamMembers, activeAdvisors]
+  );
+
+  // Derive selected plan from formData (first-time 40/70 min vs returning 30/60/90 min)
+  const selectedPlan = useMemo(
+    () => resolveBookingPlan(formData.isFirstTime, formData.durationMinutes),
+    [formData.isFirstTime, formData.durationMinutes]
+  );
+
+  const requiredSlots = selectedPlan?.requiredSlots || 1;
+  const durationMinutes = selectedPlan?.durationMinutes || 30;
+
+  const quickDatePills = useMemo(() => {
+    if (!selectedPlan) return [];
+    return getQuickDatePills({
+      todayStr,
+      daysCount: 10,
+      advisors: activeTeamMembers,
+      schedules,
+      appointments,
+      requiredSlots,
+      durationMinutes,
+      nowMs
+    });
+  }, [selectedPlan, todayStr, activeTeamMembers, schedules, appointments, requiredSlots, durationMinutes, nowMs]);
+
+  const dayBlocks = useMemo(() => {
+    if (!selectedPlan || !formData.date) return [];
+    return getAggregatedDayAvailability({
+      dateStr: formData.date,
+      advisors: activeTeamMembers,
+      schedules,
+      appointments,
+      requiredSlots,
+      durationMinutes,
+      todayStr,
+      nowMs,
+      filterAdvisorId: 'any'
+    });
+  }, [selectedPlan, formData.date, activeTeamMembers, schedules, appointments, requiredSlots, durationMinutes, todayStr, nowMs]);
+
+  const selectedStartTime =
+    Array.isArray(formData.timeSlots) && formData.timeSlots.length > 0
+      ? [...formData.timeSlots].sort()[0].split('-')[0]
+      : '';
+
+  const selectedBlock = useMemo(() => {
+    if (!selectedStartTime) return null;
+    return dayBlocks.find((b) => b.startTime === selectedStartTime) || null;
+  }, [dayBlocks, selectedStartTime]);
+
+  const availableAdvisorsForSlot = useMemo(
+    () => selectedBlock?.availableAdvisors || [],
+    [selectedBlock]
+  );
+
+  const isAdvisorValidForSlot = Boolean(
+    formData.advisorId &&
+      (formData.advisorId === 'any' ||
+        availableAdvisorsForSlot.some((m) => m.id === formData.advisorId))
+  );
+
+  const selectedAdvisorObj =
+    formData.advisorId && formData.advisorId !== 'any'
+      ? availableAdvisorsForSlot.find((m) => m.id === formData.advisorId) ||
+        activeTeamMembers.find((m) => m.id === formData.advisorId)
+      : null;
+
+  const isRecOpen = Boolean(
+    selectedPlan && formData.date && teamLoaded && (dayBlocks.length === 0 || showNearbyRec)
+  );
+
+  const nearbyRecommendations = useMemo(() => {
+    if (!isRecOpen || !selectedPlan) {
+      return { nearbyDays: [], nextAvailableDay: null };
+    }
+    return getNearbyRecommendations({
+      anchorDateStr: formData.date || todayStr,
+      todayStr,
+      advisors: activeTeamMembers,
+      schedules,
+      appointments,
+      requiredSlots,
+      durationMinutes,
+      nowMs,
+      filterAdvisorId: recAdvisorId
+    });
+  }, [
+    isRecOpen,
+    selectedPlan,
+    formData.date,
+    todayStr,
+    activeTeamMembers,
+    schedules,
+    appointments,
+    requiredSlots,
+    durationMinutes,
+    nowMs,
+    recAdvisorId
+  ]);
+
+  const selectedDateLabel = useMemo(() => {
+    if (!formData.date) return '';
+    const { date, weekday } = getDayLabel(formData.date);
+    return `${date} (週${weekday})`;
+  }, [formData.date]);
+
+  const handleSelectPlan = (plan) => {
+    const autoPills = getQuickDatePills({
+      todayStr,
+      daysCount: 10,
+      advisors: activeTeamMembers,
+      schedules,
+      appointments,
+      requiredSlots: plan.requiredSlots,
+      durationMinutes: plan.durationMinutes,
+      nowMs
+    });
+    const firstOpen = autoPills.find((p) => p.availableCount > 0)?.dateStr;
+    const nextDate = formData.date || firstOpen || todayStr;
+
+    setFormData((prev) => ({
+      ...prev,
+      isFirstTime: plan.isFirstTime,
+      durationMinutes: plan.durationMinutes,
+      serviceType: plan.serviceType,
+      date: nextDate,
+      timeSlots: [],
+      advisorId: ''
+    }));
+    setShowNearbyRec(false);
+    setRecAdvisorId('any');
+    setExpandedRecDates({});
+    setShowWaitlistForm(false);
+  };
+
+  const handleSelectReturnMode = () => {
+    if (formData.isFirstTime === 'no') return;
+    if (formData.bodyParts.length > 2) {
+      handleSelectPlan(BOOKING_PLANS.RETURN_60);
+      return;
+    }
+    setFormData((prev) => ({
+      ...prev,
+      isFirstTime: 'no',
+      durationMinutes: 0,
+      serviceType: '',
+      timeSlots: [],
+      advisorId: ''
+    }));
+    setShowNearbyRec(false);
+    setRecAdvisorId('any');
+    setExpandedRecDates({});
+    setShowWaitlistForm(false);
+  };
+
+  const handleToggleFirstTimeExtra30 = () => {
+    const nextPlan =
+      Number(formData.durationMinutes) === 70
+        ? BOOKING_PLANS.FIRST_40
+        : BOOKING_PLANS.FIRST_70;
+    handleSelectPlan(nextPlan);
+  };
+
+  const handleToggleReturnExtra30 = () => {
+    const nextPlan =
+      Number(formData.durationMinutes) === 90
+        ? BOOKING_PLANS.RETURN_60
+        : BOOKING_PLANS.RETURN_90;
+    handleSelectPlan(nextPlan);
+  };
+
+  const handleAskAiHelper = async () => {
+    const text = aiInput.trim();
+    if (!text || aiLoading) return;
+    setAiLoading(true);
+    setAiResult(null);
+
+    const fallback = inferBodyPartsAndPlanFallback({
+      text,
+      isFirstTimeHint: formData.isFirstTime,
+      currentBodyParts: formData.bodyParts
+    });
+
+    const prompt = [
+      '你是「智理運動恢復 Smart Recovery」的預約評估小幫手（非醫療機構）。',
+      `客人描述：「${text}」`,
+      formData.isFirstTime === 'yes'
+        ? '客人目前勾選：首次來店'
+        : formData.isFirstTime === 'no'
+          ? '客人目前勾選：舊客回訪'
+          : '客人尚未勾選是否首次來店',
+      `客人目前已勾選不適部位：${formData.bodyParts.join('、') || '無'}`,
+      `可選部位標籤僅限：${BODY_PARTS.join('、')}`,
+      '規則：',
+      '- 首次來店為「first_40」（評估＋調理40分，約1~2處重點）；若超過2處想一次完整處理可選「first_70」（含加時30分）。',
+      '- 舊客回訪：1~2處部位建議「return_30」（30分）；超過2處建議「return_60」（60分）；全身多處深度加強可選「return_90」（含加時30分）。',
+      '- 嚴禁提及任何價格或醫療診斷／治療字眼；若描述疑似急性外傷、明顯紅腫發熱、劇烈麻痺無力或發燒，reply 內請溫和提醒先就醫確認。',
+      '- reply 限 65 字內，溫暖精簡直接給建議。',
+      '請只回傳合法 JSON（不要加其他說明文字）：',
+      '{"reply":"...","planKey":"first_40|first_70|return_30|return_60|return_90","bodyParts":["..."]}'
+    ].join('\n');
+
+    try {
+      const raw = await callGeminiAPI(prompt, 2, 700);
+      const cleaned = String(raw || '')
+        .trim()
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/, '')
+        .trim();
+      let parsed = null;
+      try {
+        parsed = JSON.parse(cleaned);
+      } catch {
+        const match = cleaned.match(/\{[\s\S]*\}/);
+        if (match) {
+          try {
+            parsed = JSON.parse(match[0]);
+          } catch {
+            parsed = null;
+          }
+        }
+      }
+
+      const validPlan = parsed?.planKey ? getBookingPlanByKey(parsed.planKey) : null;
+      const resolvedPlan = validPlan || getBookingPlanByKey(fallback.planKey) || BOOKING_PLANS.FIRST_40;
+      const aiParts = Array.isArray(parsed?.bodyParts)
+        ? parsed.bodyParts.filter((p) => BODY_PARTS.includes(p))
+        : [];
+      const mergedParts = BODY_PARTS.filter(
+        (p) => aiParts.includes(p) || fallback.bodyParts.includes(p)
+      );
+      const replyText =
+        typeof parsed?.reply === 'string' && parsed.reply.trim()
+          ? parsed.reply.trim()
+          : cleaned && !cleaned.startsWith('{')
+            ? cleaned
+            : `依您的描述，建議先預約「${resolvedPlan.shortLabel}」，讓顧問為您安排重點評估與放鬆。`;
+
+      setAiResult({
+        reply: replyText,
+        plan: resolvedPlan,
+        bodyParts: mergedParts,
+        sourceText: text,
+        isFallback: false
+      });
+    } catch {
+      const fallbackPlan = getBookingPlanByKey(fallback.planKey) || BOOKING_PLANS.FIRST_40;
+      setAiResult({
+        reply:
+          fallback.bodyParts.length > 2
+            ? `您提到較多部位不適（${fallback.bodyParts.join('、')}），建議選擇「${fallbackPlan.shortLabel}」，讓顧問有更充裕時間處理。若有急性紅腫熱痛或劇烈麻痺，建議先就醫確認喔！`
+            : `依您的描述，建議選擇「${fallbackPlan.shortLabel}」，到店後由顧問為您重點評估與調整。若有急性紅腫熱痛，建議先就醫確認喔！`,
+        plan: fallbackPlan,
+        bodyParts: fallback.bodyParts,
+        sourceText: text,
+        isFallback: true
+      });
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const handleApplyAiSuggestion = () => {
+    if (!aiResult?.plan) return;
+    const plan = aiResult.plan;
+    const autoPills = getQuickDatePills({
+      todayStr,
+      daysCount: 10,
+      advisors: activeTeamMembers,
+      schedules,
+      appointments,
+      requiredSlots: plan.requiredSlots,
+      durationMinutes: plan.durationMinutes,
+      nowMs
+    });
+    const firstOpen = autoPills.find((p) => p.availableCount > 0)?.dateStr;
+    const nextDate = formData.date || firstOpen || todayStr;
+
+    setFormData((prev) => {
+      const mergedParts = BODY_PARTS.filter(
+        (p) => prev.bodyParts.includes(p) || aiResult.bodyParts.includes(p)
+      );
+      const existingNeeds = (prev.needs || '').trim();
+      const sourceText = (aiResult.sourceText || '').trim();
+      const nextNeeds =
+        !sourceText
+          ? existingNeeds
+          : existingNeeds.includes(sourceText)
+            ? existingNeeds
+            : existingNeeds
+              ? `${existingNeeds}\n${sourceText}`
+              : sourceText;
+
+      return {
+        ...prev,
+        isFirstTime: plan.isFirstTime,
+        durationMinutes: plan.durationMinutes,
+        serviceType: plan.serviceType,
+        date: nextDate,
+        timeSlots: [],
+        advisorId: '',
+        bodyParts: mergedParts,
+        needs: nextNeeds
+      };
+    });
+    setShowNearbyRec(false);
+    setRecAdvisorId('any');
+    setExpandedRecDates({});
+    setShowWaitlistForm(false);
+    setShowAiHelper(false);
+    showToast(`已套用「${plan.shortLabel}」，並自動勾選部位與帶入備註！`, 'success');
+  };
+
+  const handleSelectDate = (dateStr) => {
+    setFormData((prev) => ({
+      ...prev,
+      date: dateStr,
+      timeSlots: [],
+      advisorId: ''
+    }));
+    setShowNearbyRec(false);
+    setExpandedRecDates({});
+    setShowWaitlistForm(false);
+  };
+
+  const handleSelectSlotBlock = (block) => {
+    setFormData((prev) => {
+      const stillFree =
+        prev.advisorId === 'any' ||
+        (prev.advisorId && block.availableAdvisors.some((m) => m.id === prev.advisorId));
+      return {
+        ...prev,
+        timeSlots: block.slots,
+        advisorId: stillFree ? prev.advisorId : ''
+      };
+    });
+    setShowNearbyRec(false);
+  };
+
+  const handlePickRecommendedSlot = (dateStr, block) => {
+    setFormData((prev) => ({
+      ...prev,
+      date: dateStr,
+      timeSlots: block.slots,
+      advisorId: recAdvisorId && recAdvisorId !== 'any' ? recAdvisorId : ''
+    }));
+    setShowNearbyRec(false);
+    setExpandedRecDates({});
+    const { date, weekday } = getDayLabel(dateStr);
+    showToast(`已帶入 ${date} (週${weekday}) ${block.displayRange}`, 'success');
+  };
+
+  const handleSelectAdvisor = (advId) => {
+    setFormData((prev) => ({
+      ...prev,
+      advisorId: advId
+    }));
+  };
+
   const isFirstTimeBooking =
     successData?.isFirstTime === 'yes' || successData?.customerType === '首次評估';
   const intakeUrl = isFirstTimeBooking
@@ -216,21 +614,15 @@ export default function PublicBookingView({
     }
   };
 
-  const [showWaitlistForm, setShowWaitlistForm] = useState(false);
-  const [waitlistPeriod, setWaitlistPeriod] = useState('不限時段');
-  const [waitlistNote, setWaitlistNote] = useState('');
-  const [isSavingWaitlist, setIsSavingWaitlist] = useState(false);
-  const [waitlistSuccess, setWaitlistSuccess] = useState(false);
-
   const handleSubmitWaitlist = async () => {
     const cleanName = (formData.name || '').trim();
     const cleanPhone = normalizeContact(formData.phone || '');
     if (!cleanName || !cleanPhone) {
-      showToast('請先在上方填寫您的「姓名」與「聯絡電話」，即可一鍵登記候補！');
+      showToast('請先在下方「聯絡資訊」填寫姓名與電話，即可一鍵登記候補！');
       return;
     }
     if (!formData.date) {
-      showToast('請先選擇您希望候補的「日期」！');
+      showToast('請先選擇您希望候補的日期！');
       return;
     }
     setIsSavingWaitlist(true);
@@ -238,18 +630,16 @@ export default function PublicBookingView({
       if (!auth.currentUser) {
         await signInAnonymously(auth);
       }
-      const advObj = teamMembers.find((m) => m.id === formData.advisorId);
+      const targetAdvId = recAdvisorId || formData.advisorId || 'any';
+      const advObj = teamMembers.find((m) => m.id === targetAdvId);
       await addDoc(collection(db, 'waitlist'), {
         name: cleanName,
         phone: cleanPhone,
         date: formData.date,
         preferredPeriod: waitlistPeriod,
         serviceType: formData.serviceType || '運動恢復調理',
-        advisorId: formData.advisorId || 'any',
-        advisorName:
-          formData.advisorId === 'any' || !formData.advisorId
-            ? '不指定顧問'
-            : advObj?.name || formData.advisorId,
+        advisorId: targetAdvId,
+        advisorName: targetAdvId === 'any' ? '不指定顧問' : advObj?.name || targetAdvId,
         note: waitlistNote.trim(),
         status: 'waiting',
         createdAt: new Date().toISOString()
@@ -267,9 +657,80 @@ export default function PublicBookingView({
     }
   };
 
+  const step1Done = Boolean(selectedPlan);
+  const step2Done = Boolean(step1Done && formData.date && selectedBlock);
+  const step3Done = Boolean(step2Done && isAdvisorValidForSlot);
+  const step4Ready = step3Done;
+  const canSubmit = Boolean(step3Done && formData.name?.trim() && formData.phone?.trim());
+
+  const steps = [
+    { num: '1', label: '體況與時長', done: step1Done, active: !step1Done },
+    { num: '2', label: '日期時段', done: step2Done, active: step1Done && !step2Done },
+    { num: '3', label: '選擇顧問', done: step3Done, active: step2Done && !step3Done },
+    { num: '4', label: '聯絡確認', done: false, active: step4Ready }
+  ];
+
+  const renderAdvisorCard = (advisor, isSelected, onClick) => {
+    const specs = Array.isArray(advisor.specialties) ? advisor.specialties.slice(0, 2) : [];
+    return (
+      <button
+        key={advisor.id}
+        type="button"
+        onClick={onClick}
+        className={`text-left p-3 rounded-2xl border-2 transition-all flex items-center gap-3 ${
+          isSelected
+            ? 'border-[#192039] bg-[#192039]/[0.04] shadow-sm'
+            : 'border-stone-200/80 bg-white hover:border-[#e3b5a1]'
+        }`}
+      >
+        {advisor.avatarUrl ? (
+          <img
+            src={advisor.avatarUrl}
+            alt={advisor.name}
+            className="w-11 h-11 rounded-full object-cover border-2 border-[#e3b5a1]/70 shrink-0 bg-[#192039]"
+            onError={(e) => {
+              e.currentTarget.style.display = 'none';
+            }}
+          />
+        ) : (
+          <div className="w-11 h-11 rounded-full bg-[#192039] text-[#e3b5a1] font-black text-base flex items-center justify-center shrink-0 border border-[#e3b5a1]/45">
+            {(advisor.name || '?').slice(0, 1)}
+          </div>
+        )}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-black text-sm text-[#192039] truncate">{advisor.name}</span>
+            {isSelected && (
+              <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-[#192039] text-[#e3b5a1] shrink-0">
+                已選
+              </span>
+            )}
+          </div>
+          {specs.length > 0 ? (
+            <div className="flex flex-wrap gap-1 mt-1">
+              {specs.map((sp) => (
+                <span
+                  key={sp}
+                  className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#f3ece4] text-[#7c5340] border border-[#e3b5a1]/50"
+                >
+                  {sp}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs font-medium text-slate-500 mt-0.5 truncate">
+              {advisor.bio || '動作評估與運動恢復顧問'}
+            </p>
+          )}
+        </div>
+      </button>
+    );
+  };
+
   return (
-    <div className="max-w-2xl mx-auto space-y-6">
-      <div className="flex bg-[#12182b]/90 backdrop-blur-md p-1.5 rounded-2xl max-w-md mx-auto mb-8 border border-white/10 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.35)] gap-1">
+    <div className="max-w-xl mx-auto space-y-4 pb-16 sm:pb-8">
+      {/* Top Segmented Tabs */}
+      <div className="flex bg-[#12182b]/90 backdrop-blur-md p-1.5 rounded-2xl max-w-md mx-auto border border-white/10 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.35)] gap-1">
         <button
           type="button"
           onClick={() => setAppMode('booking')}
@@ -361,7 +822,12 @@ export default function PublicBookingView({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-2.5">
                 <a
-                  href={generateGoogleCalendarLink(successData?.date, successData?.time, successData?.service, successData?.advisor)}
+                  href={generateGoogleCalendarLink(
+                    successData?.date,
+                    successData?.time,
+                    successData?.service,
+                    successData?.advisor
+                  )}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="bg-blue-50/80 hover:bg-blue-100/80 text-blue-700 border border-blue-200/80 py-3.5 px-3 rounded-xl font-bold text-sm sm:text-base flex items-center justify-center gap-2 transition-colors"
@@ -371,7 +837,9 @@ export default function PublicBookingView({
                 <button
                   type="button"
                   onClick={() => {
-                    const mapsUrl = (studioConfig?.studioMapsUrl || '').trim() || 'https://www.google.com/maps/search/?api=1&query=智理運動恢復';
+                    const mapsUrl =
+                      (studioConfig?.studioMapsUrl || '').trim() ||
+                      'https://www.google.com/maps/search/?api=1&query=智理運動恢復';
                     const ok = exportSingleClientApptToIcs({
                       name: successData?.name,
                       date: successData?.date,
@@ -392,7 +860,10 @@ export default function PublicBookingView({
                 </button>
               </div>
               <a
-                href={(studioConfig?.studioMapsUrl || '').trim() || 'https://www.google.com/maps/search/?api=1&query=智理運動恢復'}
+                href={
+                  (studioConfig?.studioMapsUrl || '').trim() ||
+                  'https://www.google.com/maps/search/?api=1&query=智理運動恢復'
+                }
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full bg-[#eef5ec] hover:bg-[#e1eedd] text-[#3d6b47] border border-[#9aa486]/50 py-3 rounded-xl font-bold text-sm sm:text-base flex items-center justify-center gap-2 mb-4 transition-colors"
@@ -410,26 +881,36 @@ export default function PublicBookingView({
                   </div>
                   <div className="flex justify-between items-center border-b border-stone-200/70 pb-3">
                     <span className="text-slate-500 text-base">客戶屬性</span>
-                    <span className="bg-white border border-stone-200/80 text-[#192039] px-3 py-1 rounded-lg text-base font-bold">{successData?.customerType || '無'}</span>
+                    <span className="bg-white border border-stone-200/80 text-[#192039] px-3 py-1 rounded-lg text-base font-bold">
+                      {successData?.customerType || '無'}
+                    </span>
                   </div>
                   <div className="flex justify-between items-center border-b border-stone-200/70 pb-3">
                     <span className="text-slate-500 text-base">預約項目</span>
-                    <span className="text-[#192039] font-bold text-base text-right max-w-[160px] truncate">{successData?.service || '無'}</span>
+                    <span className="text-[#192039] font-bold text-base text-right max-w-[185px] truncate">
+                      {successData?.service || '無'}
+                    </span>
                   </div>
                   <div className="flex justify-between items-center border-b border-stone-200/70 pb-3">
                     <span className="text-slate-500 text-base">安排顧問</span>
                     <span className="text-[#192039] font-bold text-base">
                       {successData?.advisor || '無'}
-                      {successData?.wasAutoAssigned && <span className="ml-1 text-xs text-emerald-600">(系統自動指派)</span>}
+                      {successData?.wasAutoAssigned && (
+                        <span className="ml-1 text-xs text-emerald-600">(系統自動指派)</span>
+                      )}
                     </span>
                   </div>
                   <div className="flex justify-between items-center border-b border-stone-200/70 pb-3">
                     <span className="text-slate-500 text-base">預約日期</span>
-                    <span className="bg-emerald-50 text-emerald-700 border border-emerald-200/70 px-3 py-1 rounded-lg text-base font-bold tabular-nums">{successData?.date || '無'}</span>
+                    <span className="bg-emerald-50 text-emerald-700 border border-emerald-200/70 px-3 py-1 rounded-lg text-base font-bold tabular-nums">
+                      {successData?.date || '無'}
+                    </span>
                   </div>
                   <div className="flex justify-between items-center pb-1">
                     <span className="text-slate-500 text-base">預約時間</span>
-                    <span className="bg-[#192039] text-[#e3b5a1] px-3 py-1 rounded-lg text-base font-bold tabular-nums">{successData?.time || '無'}</span>
+                    <span className="bg-[#192039] text-[#e3b5a1] px-3 py-1 rounded-lg text-base font-bold tabular-nums">
+                      {successData?.time || '無'}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -439,7 +920,11 @@ export default function PublicBookingView({
                 customerByNormPhone={customerByNormPhone}
                 isBoundOverride={successLineBound}
               />
-              <button type="button" onClick={() => setSuccessData(null)} className="text-base text-slate-400 hover:text-slate-600 underline mt-2 transition-colors">
+              <button
+                type="button"
+                onClick={() => setSuccessData(null)}
+                className="text-base text-slate-400 hover:text-slate-600 underline mt-2 transition-colors"
+              >
                 返回首頁
               </button>
 
@@ -494,274 +979,805 @@ export default function PublicBookingView({
               )}
             </div>
           ) : (
-            <div className="space-y-6">
-              {/* 3 步驟預約進度條 */}
-              {(() => {
-                const step1Done = Boolean(formData.isFirstTime && formData.date && formData.timeSlots?.length > 0);
-                const step2Done = Boolean(formData.name?.trim() && formData.phone?.trim() && formData.serviceType);
-                const steps = [
-                  { num: '1', label: '時段與方式', done: step1Done, active: !step1Done },
-                  { num: '2', label: '聯絡與體況', done: step2Done, active: step1Done && !step2Done },
-                  { num: '3', label: '確認送出', done: false, active: step1Done && step2Done }
-                ];
-                return (
-                  <div className="bg-[#f6f5f0] border border-stone-200/80 rounded-2xl px-4 py-3 flex items-center justify-between gap-2">
-                    {steps.map((st, idx) => (
-                      <div key={st.num} className="flex items-center flex-1 min-w-0 last:flex-initial">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span
-                            className={`w-6 h-6 rounded-full text-xs font-black flex items-center justify-center shrink-0 transition-all ${
-                              st.done
-                                ? 'bg-[#9aa486] text-white'
-                                : st.active
-                                  ? 'bg-[#192039] text-[#e3b5a1] ring-2 ring-[#e3b5a1]/45'
-                                  : 'bg-stone-200 text-slate-500'
-                            }`}
-                          >
-                            {st.done ? '✓' : st.num}
-                          </span>
-                          <span
-                            className={`text-[11px] sm:text-xs font-bold truncate ${
-                              st.done || st.active ? 'text-[#192039]' : 'text-slate-400'
-                            }`}
-                          >
-                            {st.label}
-                          </span>
-                        </div>
-                        {idx < steps.length - 1 && (
-                          <div
-                            className={`h-[2px] flex-1 mx-2 rounded-full transition-colors ${
-                              st.done ? 'bg-[#9aa486]' : 'bg-stone-200'
-                            }`}
-                          />
-                        )}
-                      </div>
-                    ))}
+            <div className="space-y-3.5">
+              {/* Compact Single-Line 4-Step Progress Bar */}
+              <div className="bg-[#f6f5f0] border border-stone-200/80 rounded-2xl px-3 sm:px-4 py-2.5 flex items-center justify-between gap-1.5">
+                {steps.map((st, idx) => (
+                  <div key={st.num} className="flex items-center flex-1 min-w-0 last:flex-initial">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className={`w-5 h-5 rounded-full text-[11px] font-black flex items-center justify-center shrink-0 transition-all ${
+                          st.done
+                            ? 'bg-[#9aa486] text-white'
+                            : st.active
+                              ? 'bg-[#192039] text-[#e3b5a1] ring-2 ring-[#e3b5a1]/45'
+                              : 'bg-stone-200 text-slate-500'
+                        }`}
+                      >
+                        {st.done ? '✓' : st.num}
+                      </span>
+                      <span
+                        className={`text-[11px] font-bold truncate ${
+                          st.done || st.active ? 'text-[#192039]' : 'text-slate-400'
+                        }`}
+                      >
+                        {st.label}
+                      </span>
+                    </div>
+                    {idx < steps.length - 1 && (
+                      <div
+                        className={`h-[2px] flex-1 mx-1.5 rounded-full transition-colors ${
+                          st.done ? 'bg-[#9aa486]' : 'bg-stone-200'
+                        }`}
+                      />
+                    )}
                   </div>
-                );
-              })()}
+                ))}
+              </div>
 
               <BookingDisclaimer />
 
-              <div className="bg-white p-5 sm:p-6 rounded-2xl border border-stone-200/80 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] hover:shadow-[0_8px_24px_-8px_rgba(25,32,57,0.12)] transition-shadow duration-200 space-y-5">
-                <div>
-                  <label className="block text-base font-bold text-[#192039] mb-2 flex items-center gap-2">
-                    <span>目前的疼痛/緊繃程度 (1-10分) :</span>
-                    <span className="text-[#7e8a69] font-extrabold text-lg tabular-nums">{formData.painLevel} 分</span>
-                  </label>
-                  <input
-                    type="range"
-                    min="1"
-                    max="10"
-                    value={formData.painLevel}
-                    onChange={(e) => setFormData({ ...formData, painLevel: parseInt(e.target.value, 10) })}
-                    className="w-full accent-[#9aa486]"
-                  />
-                  <div className="flex justify-between text-sm text-slate-400 font-bold px-1 mt-1 tabular-nums">
-                    <span>1 (輕微)</span>
-                    <span>10 (極度不適)</span>
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-base font-bold text-[#192039] mb-2">主要不適部位 (可複選)</label>
-                  <div className="flex flex-wrap gap-2">
-                    {BODY_PARTS.map((part) => (
-                      <button
-                        key={part}
-                        type="button"
-                        onClick={() => toggleBodyPart(part)}
-                        className={`px-4 py-2 rounded-xl text-base font-bold border transition-all duration-200 ${
-                          formData.bodyParts.includes(part)
-                            ? 'bg-[#192039] text-[#e3b5a1] border-[#192039] shadow-sm'
-                            : 'bg-[#f6f5f0] text-slate-600 border-stone-200/80 hover:border-[#9aa486]/60'
-                        }`}
-                      >
-                        {part}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-base font-bold text-[#192039] mb-1.5">其他文字備註</label>
-                  <textarea
-                    name="needs"
-                    value={formData.needs}
-                    onChange={handleInputChange}
-                    rows="2"
-                    placeholder="例如：右膝蓋之前有開過刀..."
-                    className="w-full p-4 bg-[#f6f5f0] border border-stone-200/80 rounded-xl text-base outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] transition-all"
-                  />
-                </div>
-              </div>
+              {/* Single Streamlined Booking Card */}
+              <div className="bg-white rounded-3xl border border-stone-200/80 shadow-[0_8px_30px_-8px_rgba(25,32,57,0.14)] p-5 sm:p-7 relative overflow-hidden">
+                <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#9aa486] via-[#d5b9a5] to-[#e3b5a1]" />
 
-              <div className="bg-gradient-to-br from-[#faf6f1] to-white rounded-3xl shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] hover:shadow-[0_8px_24px_-8px_rgba(25,32,57,0.12)] transition-shadow duration-200 p-6 sm:p-8 border border-[#e3b5a1]/45">
-                <h2 className="text-lg md:text-xl font-bold mb-3 flex items-center gap-2 text-[#192039] tracking-tight">
-                  <MessageSquare className="text-[#c58e75]" /> AI 智慧恢復顧問
-                </h2>
-                <p className="text-base text-slate-500 mb-4">不知道該預約什麼項目嗎？告訴我們您哪裡不舒服吧！</p>
-                <textarea
-                  value={aiInput}
-                  onChange={(e) => setAiInput(e.target.value)}
-                  rows="2"
-                  className="w-full p-4 bg-white border border-stone-200/80 rounded-2xl outline-none focus:ring-2 focus:ring-[#e3b5a1] text-base resize-none transition-all"
-                  placeholder="例如：最近跑步完膝蓋外側緊緊的，或是肩膀一直很僵硬..."
-                />
-                <button
-                  type="button"
-                  onClick={handleAIGetRecommendation}
-                  disabled={loadingAi || !aiInput.trim()}
-                  className="mt-3 bg-gradient-to-b from-[#192039] to-[#12182b] hover:from-[#232d48] hover:to-[#192039] text-[#e3b5a1] font-bold py-3 px-6 rounded-xl text-base transition-all duration-200 flex items-center justify-center gap-2 w-full sm:w-auto disabled:opacity-50 shadow-sm"
-                >
-                  {loadingAi ? <RefreshCw className="animate-spin" size={18} /> : <Sparkles size={18} />} 請 AI 給予專業建議
-                </button>
-                {aiRec && (
-                  <div className="mt-5 p-4 bg-[#f6f5f0] border border-[#e3b5a1]/50 rounded-xl animate-fade-up">
-                    <p className="text-base text-[#192039] leading-relaxed font-medium whitespace-pre-line">{aiRec}</p>
-                    <button
-                      type="button"
-                      onClick={applyAiService}
-                      className="mt-4 w-full sm:w-auto text-base bg-white border border-[#e3b5a1] text-[#192039] font-bold px-4 py-2 rounded-lg hover:bg-[#e3b5a1]/20 transition-all flex items-center justify-center gap-1.5 shadow-sm"
-                    >
-                      <CheckCircle size={16} className="text-[#9aa486]" /> 👉 聽從建議，自動套用此服務
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              <div className="bg-white rounded-3xl border border-stone-200/80 shadow-[0_8px_30px_-8px_rgba(25,32,57,0.14)] p-6 sm:p-8 relative overflow-hidden">
-                <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#9aa486] via-[#d5b9a5] to-[#e3b5a1]"></div>
-                <h2 className="text-xl font-bold mb-6 flex items-center gap-2 text-[#192039] border-b border-stone-200/80 pb-4 tracking-tight">
-                  <PlusCircle size={24} className="text-[#9aa486]" /> 線上預約專屬時段
-                </h2>
                 <form onSubmit={handleSubmit} className="space-y-6">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                    <div>
-                      <label className="block text-base font-bold text-slate-600 mb-2">姓名 *</label>
-                      <input
-                        type="text"
-                        name="name"
-                        value={formData.name}
-                        onChange={handleInputChange}
-                        className="w-full p-4 bg-[#f6f5f0] border border-stone-200/80 rounded-2xl text-base outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] transition-all"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-base font-bold text-slate-600 mb-2">聯絡電話 / LINE ID *</label>
-                      <input
-                        type="text"
-                        name="phone"
-                        value={formData.phone}
-                        onChange={handleInputChange}
-                        placeholder="09XX... 或 LINE ID"
-                        className="w-full p-4 bg-[#f6f5f0] border border-stone-200/80 rounded-2xl text-base outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] transition-all tabular-nums"
-                        required
-                      />
-                    </div>
-                  </div>
-                  <div className="bg-[#f6f5f0] p-5 rounded-2xl border border-stone-200/80">
-                    <label className="block text-base font-bold text-[#192039] mb-3">首次來店？ *</label>
-                    <div className="flex gap-3">
-                      <button
-                        type="button"
-                        onClick={() => setFormData({ ...formData, isFirstTime: 'yes', timeSlots: [] })}
-                        className={`flex-1 py-4 rounded-xl border-2 font-bold text-base transition-all duration-200 ${
-                          formData.isFirstTime === 'yes'
-                            ? 'bg-[#192039] text-[#e3b5a1] border-[#192039] shadow-sm'
-                            : 'bg-white text-slate-600 border-stone-200/80 hover:border-[#192039]/30'
-                        }`}
-                      >
-                        是，首次評估
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setFormData({ ...formData, isFirstTime: 'no', timeSlots: [] })}
-                        className={`flex-1 py-4 rounded-xl border-2 font-bold text-base transition-all duration-200 ${
-                          formData.isFirstTime === 'no'
-                            ? 'bg-[#192039] text-[#e3b5a1] border-[#192039] shadow-sm'
-                            : 'bg-white text-slate-600 border-stone-200/80 hover:border-[#192039]/30'
-                        }`}
-                      >
-                        否，我來過
-                      </button>
-                    </div>
-                  </div>
-                  <div className="space-y-6">
-                    <div>
-                      <div className="flex items-center justify-between gap-2 mb-2.5">
-                        <label className="block text-base font-bold text-slate-600">預約項目 *</label>
-                        <span className="text-[11px] font-bold text-[#7c5340] bg-[#faf1ec] border border-[#e3b5a1]/60 px-2.5 py-0.5 rounded-full tabular-nums">
-                          標準單堂 NT${(priceList?.services?.[0]?.price || 1600).toLocaleString()} 起
+                  {/* Step 1: Body Check + Collapsible AI Helper + First-Time / Duration & +30m Add-on (No Prices) */}
+                  <section className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="text-base font-black text-[#192039] flex items-center gap-2">
+                        <span className="w-6 h-6 rounded-full bg-[#192039] text-[#e3b5a1] text-xs font-black flex items-center justify-center shrink-0">
+                          1
                         </span>
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        {SERVICE_TYPES.map((type) => {
-                          const selected = formData.serviceType === type;
-                          const meta = SERVICE_CARD_META[type] || {
-                            badge: '推薦服務',
-                            durationHint: '60 分鐘建議',
-                            tagline: '專屬客製運動恢復與身體調整'
-                          };
-                          return (
+                        身體狀況與預約時長
+                      </h2>
+                      <button
+                        type="button"
+                        onClick={() => setShowAiHelper((p) => !p)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
+                          showAiHelper
+                            ? 'bg-[#192039] text-[#e3b5a1] border-[#192039] shadow-xs'
+                            : 'bg-[#faf6f1] text-[#7c5340] border-[#e3b5a1]/75 hover:bg-[#f3ece4]'
+                        }`}
+                      >
+                        <Sparkles size={13} />
+                        <span>{showAiHelper ? '收合 AI 顧問' : '不確定怎麼選？問 AI 顧問'}</span>
+                      </button>
+                    </div>
+
+                    {/* Collapsible AI Recovery Helper (Option C) */}
+                    {showAiHelper && (
+                      <div className="bg-gradient-to-br from-[#faf6f1] to-white border border-[#e3b5a1]/70 rounded-2xl p-4 space-y-3 animate-fade-up">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-1.5 text-sm font-black text-[#192039]">
+                            <MessageSquare size={15} className="text-[#c58e75]" />
+                            <span>AI 評估小幫手</span>
+                          </div>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-[#e3b5a1]/50 text-[#7c5340]">
+                            幫您挑時長＋帶入備註
+                          </span>
+                        </div>
+                        <textarea
+                          value={aiInput}
+                          onChange={(e) => setAiInput(e.target.value)}
+                          rows={2}
+                          placeholder="例如：第一次來，最近深蹲後下背、右髖跟大腿都很緊，需要加時嗎？"
+                          className="w-full p-3 bg-white border border-stone-200/90 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#e3b5a1] resize-none transition-all"
+                        />
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={handleAskAiHelper}
+                            disabled={aiLoading || !aiInput.trim()}
+                            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#192039] hover:bg-[#232d48] text-[#e3b5a1] text-xs font-black disabled:opacity-50 transition-colors shadow-xs"
+                          >
+                            {aiLoading ? (
+                              <RefreshCw size={14} className="animate-spin" />
+                            ) : (
+                              <Sparkles size={14} />
+                            )}
+                            <span>{aiLoading ? '評估中...' : '請 AI 幫我評估建議'}</span>
+                          </button>
+                          <span className="text-[11px] font-medium text-slate-400">
+                            也歡迎點右下角 LINE 由專人評估
+                          </span>
+                        </div>
+
+                        {aiResult && (
+                          <div className="bg-white border border-[#9aa486]/45 rounded-xl p-3.5 space-y-2.5 animate-fade-up">
+                            <p className="text-sm text-[#192039] leading-relaxed font-medium">
+                              {aiResult.reply}
+                            </p>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-[11px] font-black px-2.5 py-0.5 rounded-full bg-[#192039] text-[#e3b5a1]">
+                                推薦：{aiResult.plan.shortLabel}
+                              </span>
+                              {aiResult.bodyParts.map((part) => (
+                                <span
+                                  key={part}
+                                  className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#eef2e8] text-[#4a5738] border border-[#9aa486]/35"
+                                >
+                                  {part}
+                                </span>
+                              ))}
+                            </div>
                             <button
-                              key={type}
                               type="button"
-                              onClick={() => setFormData((prev) => ({ ...prev, serviceType: type }))}
-                              className={`text-left p-3.5 rounded-2xl border-2 transition-all flex flex-col gap-1.5 ${
-                                selected
-                                  ? 'border-[#192039] bg-[#192039]/[0.04] shadow-sm'
-                                  : 'border-stone-200/80 bg-white hover:border-[#e3b5a1]'
+                              onClick={handleApplyAiSuggestion}
+                              className="w-full py-2.5 px-3 rounded-xl bg-[#9aa486] hover:bg-[#879272] text-white text-xs sm:text-sm font-black flex items-center justify-center gap-1.5 transition-colors shadow-xs"
+                            >
+                              <CheckCircle size={15} />
+                              <span>👉 套用建議（自動選好時長、部位並帶入備註）</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Retained Body Check Card: Pain/Tightness Slider + Multi-Select Body Parts */}
+                    <div className="bg-[#faf9f6] border border-stone-200/80 rounded-2xl p-4 space-y-4">
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <label className="text-sm font-bold text-[#192039]">
+                            目前的疼痛 / 緊繃程度 (1-10分)
+                          </label>
+                          <span className="text-sm font-black text-[#5c674c] bg-[#eef2e8] border border-[#9aa486]/35 px-2.5 py-0.5 rounded-full tabular-nums">
+                            {formData.painLevel} 分
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min="1"
+                          max="10"
+                          value={formData.painLevel}
+                          onChange={(e) =>
+                            setFormData((prev) => ({
+                              ...prev,
+                              painLevel: parseInt(e.target.value, 10)
+                            }))
+                          }
+                          className="w-full accent-[#9aa486]"
+                          aria-label="目前的疼痛或緊繃程度"
+                        />
+                        <div className="flex justify-between text-[11px] font-bold text-slate-400 mt-0.5 tabular-nums">
+                          <span>1 (輕微)</span>
+                          <span>10 (極度不適)</span>
+                        </div>
+                      </div>
+
+                      <div className="pt-3 border-t border-stone-200/70 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                          <label className="text-sm font-bold text-[#192039]">
+                            主要不適部位（可複選）
+                          </label>
+                          <span className="text-[11px] font-bold text-[#6f7b5b] tabular-nums">
+                            {formData.bodyParts.length > 0
+                              ? `已選 ${formData.bodyParts.length} 處${
+                                  formData.bodyParts.length > 2 ? '（建議 60 分或加時）' : ''
+                                }`
+                              : '30分約 1–2 處・3 處以上建議 60 分'}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {BODY_PARTS.map((part) => (
+                            <button
+                              key={part}
+                              type="button"
+                              onClick={() => toggleBodyPart(part)}
+                              className={`px-3 py-1.5 rounded-xl text-sm font-bold border transition-all duration-150 ${
+                                formData.bodyParts.includes(part)
+                                  ? 'bg-[#192039] text-[#e3b5a1] border-[#192039] shadow-xs'
+                                  : 'bg-white text-slate-600 border-stone-200/80 hover:border-[#9aa486]/60'
                               }`}
                             >
-                              <div className="flex items-start justify-between gap-2">
-                                <span className="font-black text-sm text-[#192039] leading-snug">
-                                  {type}
-                                </span>
-                                {selected ? (
-                                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-[#192039] text-[#e3b5a1] shrink-0">
-                                    已選
-                                  </span>
-                                ) : (
-                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#f3ece4] text-[#7c5340] border border-[#e3b5a1]/45 shrink-0">
-                                    {meta.badge}
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-[11px] font-semibold text-slate-500 leading-snug">
-                                {meta.tagline}
-                              </p>
-                              <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px] font-bold text-[#556045] tabular-nums">
-                                <span>⏱ {meta.durationHint}</span>
-                                {!type.startsWith('其他') && (
-                                  <span className="text-[#8e5b46]">
-                                    單堂參考 NT${(priceList?.services?.[0]?.price || 1600).toLocaleString()}
-                                  </span>
-                                )}
-                              </div>
+                              {part}
                             </button>
-                          );
-                        })}
+                          ))}
+                        </div>
                       </div>
                     </div>
-                    <div>
-                      <label className="block text-base font-bold text-slate-600 mb-2.5">
-                        選擇專屬顧問 *
-                      </label>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+
+                    {/* First-Time / Returning + Duration + Optional +30m Add-on */}
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-sm font-bold text-[#192039]">
+                          您是首次來店嗎？ *
+                        </label>
+                        {selectedPlan && (
+                          <span className="text-xs font-bold text-[#5c674c] bg-[#f4f7f0] border border-[#9aa486]/35 px-2.5 py-0.5 rounded-full tabular-nums">
+                            共 {selectedPlan.durationMinutes} 分鐘
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2.5">
                         <button
                           type="button"
-                          onClick={() => setFormData((prev) => ({ ...prev, advisorId: 'any', timeSlots: [] }))}
-                          className={`text-left p-3.5 rounded-2xl border-2 transition-all flex items-center gap-3 ${
+                          onClick={() => handleSelectPlan(BOOKING_PLANS.FIRST_40)}
+                          className={`text-left p-3.5 rounded-2xl border-2 transition-all duration-200 ${
+                            formData.isFirstTime === 'yes'
+                              ? 'bg-[#192039] text-white border-[#192039] shadow-sm'
+                              : 'bg-[#faf9f6] text-[#192039] border-stone-200/80 hover:border-[#e3b5a1]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-black text-sm sm:text-base">首次來店</span>
+                            <span
+                              className={`text-[11px] font-black px-2 py-0.5 rounded-full tabular-nums ${
+                                formData.isFirstTime === 'yes'
+                                  ? 'bg-[#e3b5a1] text-[#192039]'
+                                  : 'bg-[#f3ece4] text-[#7c5340]'
+                              }`}
+                            >
+                              {formData.isFirstTime === 'yes' && Number(formData.durationMinutes) === 70
+                                ? '70 分鐘'
+                                : '40 分鐘'}
+                            </span>
+                          </div>
+                          <p
+                            className={`text-xs font-medium mt-1 leading-snug ${
+                              formData.isFirstTime === 'yes' ? 'text-white/75' : 'text-slate-500'
+                            }`}
+                          >
+                            評估＋1～2 處重點調理
+                          </p>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={handleSelectReturnMode}
+                          className={`text-left p-3.5 rounded-2xl border-2 transition-all duration-200 ${
+                            formData.isFirstTime === 'no'
+                              ? 'bg-[#192039] text-white border-[#192039] shadow-sm'
+                              : 'bg-[#faf9f6] text-[#192039] border-stone-200/80 hover:border-[#e3b5a1]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-black text-sm sm:text-base">舊客回訪</span>
+                            <span
+                              className={`text-[11px] font-black px-2 py-0.5 rounded-full tabular-nums ${
+                                formData.isFirstTime === 'no'
+                                  ? 'bg-[#e3b5a1] text-[#192039]'
+                                  : 'bg-[#eef2e8] text-[#4a5738]'
+                              }`}
+                            >
+                              {formData.isFirstTime === 'no' && Number(formData.durationMinutes) === 90
+                                ? '90 分鐘'
+                                : '30 / 60 分'}
+                            </span>
+                          </div>
+                          <p
+                            className={`text-xs font-medium mt-1 leading-snug ${
+                              formData.isFirstTime === 'no' ? 'text-white/75' : 'text-slate-500'
+                            }`}
+                          >
+                            依今日不適部位數選擇
+                          </p>
+                        </button>
+                      </div>
+
+                      {/* First-time optional +30m add-on */}
+                      {formData.isFirstTime === 'yes' && (
+                        <div className="space-y-2 animate-fade-up">
+                          <button
+                            type="button"
+                            onClick={handleToggleFirstTimeExtra30}
+                            className={`w-full px-3.5 py-2.5 rounded-xl border-2 text-left flex items-center justify-between gap-2 transition-all ${
+                              Number(formData.durationMinutes) === 70
+                                ? 'bg-[#9aa486]/15 border-[#9aa486] text-[#192039]'
+                                : 'bg-white border-dashed border-stone-300 text-slate-600 hover:border-[#9aa486]'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span
+                                className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 border ${
+                                  Number(formData.durationMinutes) === 70
+                                    ? 'bg-[#9aa486] border-[#9aa486] text-white'
+                                    : 'bg-[#f6f5f0] border-stone-300 text-slate-400'
+                                }`}
+                              >
+                                {Number(formData.durationMinutes) === 70 ? (
+                                  <Check size={13} />
+                                ) : (
+                                  <Plus size={13} />
+                                )}
+                              </span>
+                              <span className="text-xs sm:text-sm font-bold truncate">
+                                加時 30 分鐘（共 70 分鐘・適合超過 2 處不適）
+                              </span>
+                            </div>
+                            <span className="text-[11px] font-black text-[#5c674c] shrink-0">
+                              {Number(formData.durationMinutes) === 70 ? '已加時' : '選填'}
+                            </span>
+                          </button>
+
+                          {formData.bodyParts.length > 2 && Number(formData.durationMinutes) !== 70 && (
+                            <p className="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200/80 rounded-xl px-3 py-2 leading-relaxed">
+                              💡 您勾選了 {formData.bodyParts.length} 處不適（40 分鐘約處理 1～2 處重點），若想一次完整處理可點選上方「加時 30 分鐘」，或到店由顧問評估優先順序。
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Returning client 30/60 + optional +30m add-on */}
+                      {formData.isFirstTime === 'no' && (
+                        <div className="bg-[#f6f5f0] p-2.5 rounded-2xl border border-stone-200/80 space-y-2 animate-fade-up">
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleSelectPlan(BOOKING_PLANS.RETURN_30)}
+                              className={`py-2.5 px-3 rounded-xl border-2 transition-all text-left ${
+                                Number(formData.durationMinutes) === 30
+                                  ? 'bg-[#9aa486] text-white border-[#9aa486] shadow-sm'
+                                  : 'bg-white text-[#192039] border-stone-200/80 hover:border-[#9aa486]'
+                              }`}
+                            >
+                              <div className="font-black text-sm">30 分鐘</div>
+                              <div
+                                className={`text-xs font-medium mt-0.5 ${
+                                  Number(formData.durationMinutes) === 30
+                                    ? 'text-white/90'
+                                    : 'text-slate-500'
+                                }`}
+                              >
+                                處理 1～2 個不適部位
+                              </div>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleSelectPlan(BOOKING_PLANS.RETURN_60)}
+                              className={`py-2.5 px-3 rounded-xl border-2 transition-all text-left ${
+                                Number(formData.durationMinutes) === 60 ||
+                                Number(formData.durationMinutes) === 90
+                                  ? 'bg-[#9aa486] text-white border-[#9aa486] shadow-sm'
+                                  : 'bg-white text-[#192039] border-stone-200/80 hover:border-[#9aa486]'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="font-black text-sm">60 分鐘</span>
+                                {formData.bodyParts.length > 2 && (
+                                  <span
+                                    className={`text-[10px] font-black px-1.5 py-0.5 rounded-full ${
+                                      Number(formData.durationMinutes) === 60 ||
+                                      Number(formData.durationMinutes) === 90
+                                        ? 'bg-white/25 text-white'
+                                        : 'bg-[#f3ece4] text-[#7c5340]'
+                                    }`}
+                                  >
+                                    推薦
+                                  </span>
+                                )}
+                              </div>
+                              <div
+                                className={`text-xs font-medium mt-0.5 ${
+                                  Number(formData.durationMinutes) === 60 ||
+                                  Number(formData.durationMinutes) === 90
+                                    ? 'text-white/90'
+                                    : 'text-slate-500'
+                                }`}
+                              >
+                                超過 2 個部位・深層調理
+                              </div>
+                            </button>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={handleToggleReturnExtra30}
+                            className={`w-full px-3.5 py-2.5 rounded-xl border-2 text-left flex items-center justify-between gap-2 transition-all ${
+                              Number(formData.durationMinutes) === 90
+                                ? 'bg-[#192039] border-[#192039] text-[#e3b5a1]'
+                                : 'bg-white border-dashed border-stone-300 text-slate-600 hover:border-[#9aa486]'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span
+                                className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 border ${
+                                  Number(formData.durationMinutes) === 90
+                                    ? 'bg-[#e3b5a1] border-[#e3b5a1] text-[#192039]'
+                                    : 'bg-[#f6f5f0] border-stone-300 text-slate-400'
+                                }`}
+                              >
+                                {Number(formData.durationMinutes) === 90 ? (
+                                  <Check size={13} />
+                                ) : (
+                                  <Plus size={13} />
+                                )}
+                              </span>
+                              <span className="text-xs sm:text-sm font-bold truncate">
+                                加時 30 分鐘（共 90 分鐘・多部位／全身深度加強）
+                              </span>
+                            </div>
+                            <span className="text-[11px] font-black shrink-0">
+                              {Number(formData.durationMinutes) === 90 ? '已加時' : '選填'}
+                            </span>
+                          </button>
+
+                          {formData.bodyParts.length > 2 && Number(formData.durationMinutes) === 30 && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 bg-amber-50 border border-amber-200/90 rounded-xl px-3 py-2 text-xs text-amber-900">
+                              <span className="font-bold">
+                                💡 您選了 {formData.bodyParts.length} 處不適，30 分鐘較建議處理 1～2 處。
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleSelectPlan(BOOKING_PLANS.RETURN_60)}
+                                className="px-2.5 py-1 rounded-lg bg-[#192039] text-[#e3b5a1] font-black shrink-0"
+                              >
+                                改選 60 分鐘
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </section>
+
+                  {/* Step 2: Date & Time Slots */}
+                  {selectedPlan && (
+                    <section className="space-y-3.5 pt-5 border-t border-stone-200/75 animate-fade-up">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h2 className="text-base font-black text-[#192039] flex items-center gap-2">
+                          <span className="w-6 h-6 rounded-full bg-[#192039] text-[#e3b5a1] text-xs font-black flex items-center justify-center shrink-0">
+                            2
+                          </span>
+                          選擇日期與時段
+                        </h2>
+                        {selectedBlock && (
+                          <span className="text-xs font-black text-[#192039] bg-[#f3ece4] border border-[#e3b5a1]/60 px-2.5 py-0.5 rounded-full tabular-nums">
+                            {selectedDateLabel} {selectedBlock.displayRange}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Quick 10-day horizontal strip + date picker */}
+                      <div className="flex items-stretch gap-2">
+                        <div className="flex-1 flex gap-1.5 overflow-x-auto pb-1 -mx-0.5 px-0.5">
+                          {quickDatePills.map((pill) => {
+                            const active = formData.date === pill.dateStr;
+                            const isFull = teamLoaded && pill.availableCount === 0;
+                            return (
+                              <button
+                                key={pill.dateStr}
+                                type="button"
+                                onClick={() => handleSelectDate(pill.dateStr)}
+                                className={`shrink-0 min-w-[58px] py-2 px-2 rounded-xl border text-center transition-all tabular-nums flex flex-col items-center justify-center gap-0.5 ${
+                                  active
+                                    ? 'bg-[#192039] text-[#e3b5a1] border-[#192039] shadow-sm'
+                                    : isFull
+                                      ? 'bg-stone-50 text-slate-400 border-stone-200/70'
+                                      : 'bg-[#faf9f6] text-[#192039] border-stone-200/80 hover:border-[#9aa486]'
+                                }`}
+                              >
+                                <span className="text-[10px] font-bold opacity-80">
+                                  {pill.isToday ? '今天' : pill.isTomorrow ? '明天' : `週${pill.weekday}`}
+                                </span>
+                                <span className="text-xs font-black leading-tight">{pill.shortDate}</span>
+                                <span className="h-2.5 flex items-center justify-center">
+                                  {!teamLoaded ? (
+                                    <span className="w-1.5 h-1.5 rounded-full bg-stone-300" />
+                                  ) : pill.availableCount > 0 ? (
+                                    <span
+                                      className={`w-1.5 h-1.5 rounded-full ${
+                                        active ? 'bg-[#e3b5a1]' : 'bg-[#9aa486]'
+                                      }`}
+                                    />
+                                  ) : (
+                                    <span className="text-[10px] font-bold text-slate-400 leading-none">
+                                      滿
+                                    </span>
+                                  )}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <label
+                          className="shrink-0 w-12 rounded-xl bg-[#f6f5f0] border border-stone-200/80 hover:border-[#e3b5a1] flex flex-col items-center justify-center cursor-pointer relative overflow-hidden"
+                          title="選擇其他日期"
+                        >
+                          <Calendar size={17} className="text-[#192039]" />
+                          <span className="text-[10px] font-bold text-slate-500 mt-0.5">更多</span>
+                          <input
+                            type="date"
+                            name="date"
+                            value={formData.date}
+                            onChange={handleInputChange}
+                            min={todayStr}
+                            className="absolute inset-0 opacity-0 cursor-pointer"
+                            aria-label="選擇其他預約日期"
+                          />
+                        </label>
+                      </div>
+
+                      {/* Slot buttons */}
+                      {!teamLoaded ? (
+                        <div className="p-5 rounded-2xl bg-[#f6f5f0] text-center text-sm font-bold text-slate-500">
+                          正在載入可預約時段...
+                        </div>
+                      ) : activeTeamMembers.length === 0 ? (
+                        <div className="p-5 rounded-2xl bg-amber-50 border border-amber-200 text-center space-y-2">
+                          <p className="text-sm font-bold text-amber-800">
+                            目前尚未開放線上可預約顧問，歡迎透過官方 LINE 聯繫我們安排！
+                          </p>
+                        </div>
+                      ) : !formData.date ? (
+                        <div className="p-5 rounded-2xl bg-[#f6f5f0] border border-dashed border-stone-300 text-center text-sm text-slate-500">
+                          請先點選上方日期
+                        </div>
+                      ) : dayBlocks.length === 0 ? (
+                        <div className="p-4 rounded-2xl bg-rose-50/75 border border-rose-200/80 text-center">
+                          <p className="text-sm font-bold text-rose-700">
+                            {selectedDateLabel} 目前已額滿或未開放，下方為您推薦前後 1～2 天時段
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="space-y-2.5">
+                          <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                            {dayBlocks.map((block) => {
+                              const isSelected = selectedStartTime === block.startTime;
+                              return (
+                                <button
+                                  key={block.startTime}
+                                  type="button"
+                                  onClick={() => handleSelectSlotBlock(block)}
+                                  className={`py-2.5 px-2 rounded-xl border text-sm font-black tabular-nums transition-all duration-150 ${
+                                    isSelected
+                                      ? 'bg-[#192039] text-[#e3b5a1] border-[#192039] shadow-sm'
+                                      : 'bg-white text-[#192039] border-stone-200/80 hover:border-[#9aa486] hover:bg-[#faf9f6]'
+                                  }`}
+                                >
+                                  {block.startTime}
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                            <button
+                              type="button"
+                              onClick={() => setShowNearbyRec((p) => !p)}
+                              className="text-xs font-bold text-[#6f7b5b] hover:text-[#192039] inline-flex items-center gap-1 underline underline-offset-4 transition-colors"
+                            >
+                              {showNearbyRec ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                              沒有您想要的時間？看看前後 1～2 天推薦時段
+                            </button>
+                            {selectedBlock && (
+                              <span className="text-xs font-bold text-slate-500 tabular-nums">
+                                <Clock size={12} className="inline -mt-0.5 mr-0.5" />
+                                {selectedBlock.displayRange}（{durationMinutes}分鐘）
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Nearby ±1~2 Days Recommendation Panel (Asks Advisor Preference First) */}
+                      {isRecOpen && (
+                        <div className="p-4 rounded-2xl bg-[#faf8f4] border border-[#e3b5a1]/75 space-y-3.5 animate-fade-up">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <h3 className="text-sm font-black text-[#192039] flex items-center gap-1.5">
+                                <Sparkles size={15} className="text-[#c58e75]" />
+                                前後 1～2 天近期推薦時段
+                              </h3>
+                              <p className="text-xs text-slate-500 mt-0.5">
+                                先告訴我們：您有需要指定顧問嗎？
+                              </p>
+                            </div>
+                            {dayBlocks.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setShowNearbyRec(false)}
+                                className="text-xs font-bold text-slate-400 hover:text-[#192039] px-2 py-1"
+                              >
+                                收合
+                              </button>
+                            )}
+                          </div>
+
+                          {/* Ask advisor preference */}
+                          <div className="flex flex-wrap gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setRecAdvisorId('any')}
+                              className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
+                                recAdvisorId === 'any'
+                                  ? 'bg-[#192039] text-[#e3b5a1] border-[#192039]'
+                                  : 'bg-white text-slate-600 border-stone-200 hover:border-[#e3b5a1]'
+                              }`}
+                            >
+                              ✨ 不指定顧問（最快可約）
+                            </button>
+                            {activeTeamMembers.map((adv) => (
+                              <button
+                                key={adv.id}
+                                type="button"
+                                onClick={() => setRecAdvisorId(adv.id)}
+                                className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
+                                  recAdvisorId === adv.id
+                                    ? 'bg-[#192039] text-[#e3b5a1] border-[#192039]'
+                                    : 'bg-white text-slate-600 border-stone-200 hover:border-[#e3b5a1]'
+                                }`}
+                              >
+                                {adv.name}
+                              </button>
+                            ))}
+                          </div>
+
+                          {/* Nearby ±2 days results */}
+                          {nearbyRecommendations.nearbyDays.length > 0 ? (
+                            <div className="space-y-2.5">
+                              {nearbyRecommendations.nearbyDays.map((day) => {
+                                const isExpanded = Boolean(expandedRecDates[day.dateStr]);
+                                const visibleBlocks = isExpanded
+                                  ? day.blocks
+                                  : day.blocks.slice(0, 6);
+                                const remainingCount = day.blocks.length - visibleBlocks.length;
+                                return (
+                                  <div
+                                    key={day.dateStr}
+                                    className="bg-white rounded-xl border border-stone-200/80 p-3 space-y-2"
+                                  >
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="text-xs font-black text-[#192039] tabular-nums">
+                                        {day.shortDate} (週{day.weekday})
+                                      </span>
+                                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#eef2e8] text-[#4a5738]">
+                                        {day.relativeLabel}
+                                      </span>
+                                    </div>
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {visibleBlocks.map((block) => (
+                                        <button
+                                          key={`${day.dateStr}-${block.startTime}`}
+                                          type="button"
+                                          onClick={() => handlePickRecommendedSlot(day.dateStr, block)}
+                                          className="px-3 py-1.5 rounded-lg bg-[#f6f5f0] hover:bg-[#192039] hover:text-[#e3b5a1] border border-stone-200/80 text-xs font-black text-[#192039] tabular-nums transition-colors"
+                                        >
+                                          {block.startTime}
+                                        </button>
+                                      ))}
+                                      {remainingCount > 0 && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setExpandedRecDates((prev) => ({
+                                              ...prev,
+                                              [day.dateStr]: true
+                                            }))
+                                          }
+                                          className="px-2.5 py-1.5 rounded-lg text-xs font-bold text-[#6f7b5b] hover:text-[#192039] underline underline-offset-2"
+                                        >
+                                          還有 {remainingCount} 個時段
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <div className="bg-white rounded-xl border border-stone-200/80 p-3.5 text-center space-y-2.5">
+                              <p className="text-xs font-bold text-slate-600">
+                                {recAdvisorId !== 'any'
+                                  ? '此顧問前後 1～2 天暫無空檔'
+                                  : '前後 1～2 天目前皆已額滿'}
+                              </p>
+                              <div className="flex flex-wrap justify-center gap-2">
+                                {recAdvisorId !== 'any' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setRecAdvisorId('any')}
+                                    className="px-3 py-1.5 rounded-xl bg-[#f3ece4] hover:bg-[#e3b5a1]/40 text-[#7c5340] text-xs font-bold border border-[#e3b5a1]/60 transition-colors"
+                                  >
+                                    改為不指定顧問，查看其他顧問空檔
+                                  </button>
+                                )}
+                                {nearbyRecommendations.nextAvailableDay && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleSelectDate(nearbyRecommendations.nextAvailableDay.dateStr)
+                                    }
+                                    className="px-3 py-1.5 rounded-xl bg-[#192039] text-[#e3b5a1] text-xs font-bold transition-colors tabular-nums"
+                                  >
+                                    前往最近可預約日期：
+                                    {nearbyRecommendations.nextAvailableDay.shortDate} (週
+                                    {nearbyRecommendations.nextAvailableDay.weekday})
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Optional compact waitlist toggle */}
+                          <div className="pt-1 border-t border-[#e3b5a1]/35 flex justify-end">
+                            <button
+                              type="button"
+                              onClick={() => setShowWaitlistForm((p) => !p)}
+                              className="text-xs font-bold text-slate-500 hover:text-[#192039] underline underline-offset-4 transition-colors"
+                            >
+                              {showWaitlistForm ? '收合候補登記' : `⚡ 仍想等 ${selectedDateLabel}？登記候補通知`}
+                            </button>
+                          </div>
+
+                          {showWaitlistForm && formData.date && (
+                            <div className="p-3 rounded-xl bg-white border border-stone-200/80 space-y-2.5 animate-fade-up">
+                              <p className="text-xs text-slate-600 leading-relaxed">
+                                請先在下方填妥「姓名」與「聯絡電話」。若 {formData.date} 有時段釋出，將優先通知您！
+                              </p>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <select
+                                  value={waitlistPeriod}
+                                  onChange={(e) => setWaitlistPeriod(e.target.value)}
+                                  className="p-2.5 rounded-xl bg-[#f6f5f0] border border-stone-200 text-xs font-bold text-[#192039] outline-none"
+                                >
+                                  <option value="不限時段">不限時段皆可</option>
+                                  <option value="上午時段 (10:00-13:00)">上午時段 (10:00-13:00)</option>
+                                  <option value="下午時段 (13:00-18:00)">下午時段 (13:00-18:00)</option>
+                                  <option value="晚間時段 (18:00-21:30)">晚間時段 (18:00-21:30)</option>
+                                </select>
+                                <input
+                                  type="text"
+                                  value={waitlistNote}
+                                  onChange={(e) => setWaitlistNote(e.target.value)}
+                                  placeholder="方便的時間備註（選填）"
+                                  className="p-2.5 rounded-xl bg-[#f6f5f0] border border-stone-200 text-xs outline-none"
+                                />
+                              </div>
+                              {waitlistSuccess ? (
+                                <div className="p-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800 text-center">
+                                  ✅ 已為您排入候補名單！
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={isSavingWaitlist}
+                                  onClick={handleSubmitWaitlist}
+                                  className="w-full py-2 rounded-xl bg-[#192039] hover:bg-[#232d48] text-[#e3b5a1] text-xs font-bold transition-colors disabled:opacity-60"
+                                >
+                                  {isSavingWaitlist ? '登記候補中...' : '送出候補登記'}
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </section>
+                  )}
+
+                  {/* Step 3: Available Advisors (Appears dynamically ONLY after Date + Slot selected) */}
+                  {selectedBlock && (
+                    <section className="space-y-3 pt-5 border-t border-stone-200/75 animate-fade-up">
+                      <div className="flex items-center justify-between gap-2">
+                        <h2 className="text-base font-black text-[#192039] flex items-center gap-2">
+                          <span className="w-6 h-6 rounded-full bg-[#192039] text-[#e3b5a1] text-xs font-black flex items-center justify-center shrink-0">
+                            3
+                          </span>
+                          選擇此時段可預約顧問
+                        </h2>
+                        <span className="text-xs font-bold text-slate-500 tabular-nums">
+                          {availableAdvisorsForSlot.length} 位可約
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleSelectAdvisor('any')}
+                          className={`text-left p-3 rounded-2xl border-2 transition-all flex items-center gap-3 ${
                             formData.advisorId === 'any'
                               ? 'border-[#192039] bg-[#192039]/[0.04] shadow-sm'
                               : 'border-stone-200/80 bg-[#faf9f6] hover:border-[#e3b5a1]'
                           }`}
                         >
-                          <div className="w-12 h-12 rounded-full bg-[#9aa486]/20 border border-[#9aa486]/45 text-[#4a5738] flex items-center justify-center shrink-0">
-                            <Sparkles size={20} />
+                          <div className="w-11 h-11 rounded-full bg-[#9aa486]/20 border border-[#9aa486]/45 text-[#4a5738] flex items-center justify-center shrink-0">
+                            <Sparkles size={18} />
                           </div>
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-1">
+                            <div className="flex items-center justify-between gap-2">
                               <span className="font-black text-sm text-[#192039]">不指定顧問</span>
                               {formData.advisorId === 'any' && (
                                 <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-[#192039] text-[#e3b5a1]">
@@ -769,196 +1785,134 @@ export default function PublicBookingView({
                                 </span>
                               )}
                             </div>
-                            <p className="text-xs font-semibold text-slate-500 mt-0.5">
-                              自動為您安排最快可預約時段
+                            <p className="text-xs font-medium text-slate-500 mt-0.5">
+                              由系統自動安排此時段顧問
                             </p>
                           </div>
                         </button>
 
-                        {teamMembers
-                          .filter((m) => activeAdvisors.includes(m.id))
-                          .map((m) => {
-                            const selected = formData.advisorId === m.id;
-                            const specs = Array.isArray(m.specialties) ? m.specialties.slice(0, 3) : [];
-                            return (
-                              <button
-                                key={m.id}
-                                type="button"
-                                onClick={() => setFormData((prev) => ({ ...prev, advisorId: m.id, timeSlots: [] }))}
-                                className={`text-left p-3.5 rounded-2xl border-2 transition-all flex items-start gap-3 ${
-                                  selected
-                                    ? 'border-[#192039] bg-[#192039]/[0.04] shadow-sm'
-                                    : 'border-stone-200/80 bg-white hover:border-[#e3b5a1]'
-                                }`}
-                              >
-                                {m.avatarUrl ? (
-                                  <img
-                                    src={m.avatarUrl}
-                                    alt={m.name}
-                                    className="w-12 h-12 rounded-full object-cover border-2 border-[#e3b5a1]/70 shrink-0 bg-[#192039]"
-                                    onError={(e) => {
-                                      e.currentTarget.style.display = 'none';
-                                    }}
-                                  />
-                                ) : (
-                                  <div className="w-12 h-12 rounded-full bg-[#192039] text-[#e3b5a1] font-black text-base flex items-center justify-center shrink-0 border border-[#e3b5a1]/45">
-                                    {(m.name || '?').slice(0, 1)}
-                                  </div>
-                                )}
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex items-center justify-between gap-1">
-                                    <span className="font-black text-sm text-[#192039] truncate">{m.name}</span>
-                                    {selected && (
-                                      <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-[#192039] text-[#e3b5a1] shrink-0">
-                                        已選
-                                      </span>
-                                    )}
-                                  </div>
-                                  <p className="text-[11px] font-semibold text-slate-500 mt-0.5 line-clamp-2 leading-snug">
-                                    {m.bio || '專注動作評估與身體恢復調整'}
-                                  </p>
-                                  {specs.length > 0 && (
-                                    <div className="flex flex-wrap gap-1 mt-1.5">
-                                      {specs.map((sp) => (
-                                        <span
-                                          key={sp}
-                                          className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#f3ece4] text-[#7c5340] border border-[#e3b5a1]/50"
-                                        >
-                                          {sp}
-                                        </span>
-                                      ))}
-                                    </div>
-                                  )}
-                                </div>
-                              </button>
-                            );
-                          })}
-                      </div>
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-base font-bold text-slate-600 mb-2">選擇日期 *</label>
-                    <input
-                      type="date"
-                      name="date"
-                      value={formData.date}
-                      onChange={handleInputChange}
-                      min={getLocalDateStr()}
-                      className="w-full p-4 bg-[#f6f5f0] border border-stone-200/80 rounded-2xl text-base outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] transition-all tabular-nums"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-base font-bold text-slate-600 mb-3">選擇時段 (可複選) *</label>
-                    {!formData.date || !formData.advisorId ? (
-                      <div className="text-base text-slate-400 bg-[#f6f5f0] p-6 rounded-2xl text-center border-dashed border border-stone-300/80">
-                        請先選擇上方「指定顧問」與「日期」
-                      </div>
-                    ) : clientAvailableSlots.length === 0 ? (
-                      <div className="bg-rose-50/70 border border-rose-200/80 p-5 rounded-2xl text-center space-y-2.5">
-                        <p className="text-base text-rose-600 font-bold">該日目前時段已額滿或未開放</p>
-                        <button
-                          type="button"
-                          onClick={() => setShowWaitlistForm(true)}
-                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#192039] text-[#e3b5a1] text-xs sm:text-sm font-bold shadow-sm hover:bg-[#242e52] transition-colors"
-                        >
-                          ⚡ 排入此日候補釋出通知
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="space-y-3">
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                          {clientAvailableSlots.map((slot) => (
-                            <button
-                              key={slot}
-                              type="button"
-                              onClick={() => handleToggleClientSlot(slot)}
-                              className={`py-3 text-base rounded-xl border font-bold tabular-nums transition-all duration-200 ${
-                                formData.timeSlots.includes(slot)
-                                  ? 'bg-[#192039] text-[#e3b5a1] border-[#192039] shadow-sm'
-                                  : 'bg-white text-slate-600 border-stone-200/80 hover:border-[#192039]/35 hover:bg-[#f6f5f0]'
-                              }`}
-                            >
-                              {slot}
-                            </button>
-                          ))}
-                        </div>
-                        <div className="text-right">
-                          <button
-                            type="button"
-                            onClick={() => setShowWaitlistForm((p) => !p)}
-                            className="text-xs font-bold text-slate-500 hover:text-[#192039] underline underline-offset-4 transition-colors"
-                          >
-                            {showWaitlistForm ? '收合候補登記' : '想要的時段已額滿？點此登記候補通知'}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {showWaitlistForm && formData.date && (
-                      <div className="mt-3 p-4 rounded-2xl bg-[#faf8f4] border border-[#e3b5a1]/65 space-y-3 animate-fade-up">
-                        <div className="flex items-center justify-between">
-                          <span className="text-sm font-black text-[#192039]">
-                            ⚡ 登記 {formData.date} 候補通知
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setShowWaitlistForm(false)}
-                            className="text-xs text-slate-400 hover:text-slate-600 font-bold"
-                          >
-                            關閉
-                          </button>
-                        </div>
-                        <p className="text-xs text-slate-600 leading-relaxed">
-                          請先確認上方已填妥「姓名」與「聯絡電話」。一旦有人改期或釋出名額，我們將優先通知您遞補！
-                        </p>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                          <select
-                            value={waitlistPeriod}
-                            onChange={(e) => setWaitlistPeriod(e.target.value)}
-                            className="p-2.5 rounded-xl bg-white border border-stone-200 text-sm font-bold text-[#192039] outline-none"
-                          >
-                            <option value="不限時段">不限時段皆可</option>
-                            <option value="上午時段 (10:00-13:00)">上午時段 (10:00-13:00)</option>
-                            <option value="下午時段 (13:00-18:00)">下午時段 (13:00-18:00)</option>
-                            <option value="晚間時段 (18:00-21:30)">晚間時段 (18:00-21:30)</option>
-                          </select>
-                          <input
-                            type="text"
-                            value={waitlistNote}
-                            onChange={(e) => setWaitlistNote(e.target.value)}
-                            placeholder="方便的時間備註（選填）"
-                            className="p-2.5 rounded-xl bg-white border border-stone-200 text-sm outline-none"
-                          />
-                        </div>
-                        {waitlistSuccess ? (
-                          <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800 text-center">
-                            ✅ 已為您排入候補名單！若有時段釋出將優先通知您。
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={isSavingWaitlist}
-                            onClick={handleSubmitWaitlist}
-                            className="w-full py-2.5 rounded-xl bg-[#192039] hover:bg-[#232d48] text-[#e3b5a1] text-sm font-bold transition-colors disabled:opacity-60"
-                          >
-                            {isSavingWaitlist ? '登記候補中...' : '送出候補登記'}
-                          </button>
+                        {availableAdvisorsForSlot.map((m) =>
+                          renderAdvisorCard(m, formData.advisorId === m.id, () =>
+                            handleSelectAdvisor(m.id)
+                          )
                         )}
                       </div>
-                    )}
-                  </div>
+                    </section>
+                  )}
+
+                  {/* Step 4: Contact Info & Optional Note (Always fillable, highlighted after Step 3) */}
+                  <section
+                    className={`space-y-4 pt-5 border-t transition-colors ${
+                      step4Ready ? 'border-[#9aa486]/60' : 'border-stone-200/75'
+                    }`}
+                  >
+                    <h2 className="text-base font-black text-[#192039] flex items-center gap-2">
+                      <span
+                        className={`w-6 h-6 rounded-full text-xs font-black flex items-center justify-center shrink-0 transition-colors ${
+                          step4Ready
+                            ? 'bg-[#192039] text-[#e3b5a1]'
+                            : 'bg-stone-200 text-slate-600'
+                        }`}
+                      >
+                        4
+                      </span>
+                      聯絡資訊與補充備註
+                    </h2>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-600 mb-1.5">
+                          姓名 *
+                        </label>
+                        <input
+                          type="text"
+                          name="name"
+                          value={formData.name}
+                          onChange={handleInputChange}
+                          placeholder="請輸入真實姓名"
+                          className="w-full p-3.5 bg-[#f6f5f0] border border-stone-200/80 rounded-2xl text-base outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] transition-all"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-600 mb-1.5">
+                          聯絡電話 / LINE ID *
+                        </label>
+                        <input
+                          type="text"
+                          name="phone"
+                          value={formData.phone}
+                          onChange={handleInputChange}
+                          placeholder="09XX... 或 LINE ID"
+                          className="w-full p-3.5 bg-[#f6f5f0] border border-stone-200/80 rounded-2xl text-base outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] transition-all tabular-nums"
+                          required
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 mb-1.5">
+                        其他文字備註（選填）
+                      </label>
+                      <textarea
+                        name="needs"
+                        value={formData.needs}
+                        onChange={handleInputChange}
+                        rows="2"
+                        placeholder="例如：右肩舉高會緊、曾有舊傷（若上方有用 AI 小幫手已自動帶入）"
+                        className="w-full p-3.5 bg-[#f6f5f0] border border-stone-200/80 rounded-2xl text-sm outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] transition-all resize-none"
+                      />
+                    </div>
+                  </section>
+
                   {conflictError && (
-                    <div className="p-4 bg-rose-50 border border-rose-200 text-rose-600 rounded-xl text-base font-bold flex items-center gap-2">
-                      <AlertTriangle size={20} className="shrink-0" /> {conflictError}
+                    <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-600 rounded-xl text-sm font-bold flex items-center gap-2">
+                      <AlertTriangle size={18} className="shrink-0" /> {conflictError}
                     </div>
                   )}
+
+                  {/* Single-row Booking Summary Strip */}
+                  {step3Done && (
+                    <div className="px-4 py-2.5 rounded-2xl bg-[#f4f7f0] border border-[#9aa486]/40 text-xs sm:text-sm font-bold text-[#192039] flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums">
+                      <UserCheck size={15} className="text-[#6f7b5b] shrink-0" />
+                      <span>{selectedPlan.serviceType}</span>
+                      <span className="text-[#9aa486]">·</span>
+                      <span>
+                        {selectedDateLabel} {selectedBlock.displayRange}
+                      </span>
+                      <span className="text-[#9aa486]">·</span>
+                      <span>
+                        {formData.advisorId === 'any'
+                          ? '不指定顧問'
+                          : selectedAdvisorObj?.name || formData.advisorId}
+                      </span>
+                      {formData.bodyParts.length > 0 && (
+                        <>
+                          <span className="text-[#9aa486]">·</span>
+                          <span className="text-[#5c674c]">
+                            {formData.bodyParts.join('、')}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  )}
+
                   <button
                     type="submit"
-                    disabled={isSubmitting}
-                    className="w-full bg-gradient-to-b from-[#192039] to-[#12182b] hover:from-[#232d48] hover:to-[#192039] text-[#e3b5a1] font-bold py-4 rounded-2xl shadow-[0_8px_24px_-8px_rgba(25,32,57,0.4)] mt-6 text-lg transition-all duration-200 active:scale-[0.99] disabled:opacity-70"
+                    disabled={isSubmitting || !canSubmit}
+                    className="w-full bg-gradient-to-b from-[#192039] to-[#12182b] hover:from-[#232d48] hover:to-[#192039] text-[#e3b5a1] font-bold py-4 rounded-2xl shadow-[0_8px_24px_-8px_rgba(25,32,57,0.4)] text-base sm:text-lg transition-all duration-200 active:scale-[0.99] disabled:opacity-50"
                   >
-                    {isSubmitting ? '預約確認中...' : '確認預約時段'}
+                    {isSubmitting
+                      ? '預約確認中...'
+                      : !selectedPlan
+                        ? '請先選擇「首次來店 / 舊客時長」'
+                        : !selectedBlock
+                          ? '請先選擇日期與時段'
+                          : !isAdvisorValidForSlot
+                            ? '請選擇此時段顧問'
+                            : !formData.name?.trim() || !formData.phone?.trim()
+                              ? '請填寫姓名與聯絡電話'
+                              : '確認預約時段'}
                   </button>
                 </form>
               </div>

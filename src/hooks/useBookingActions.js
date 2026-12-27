@@ -2,6 +2,7 @@ import { showToast, confirmDialog } from '../utils/uiFeedback';
 import { collection, addDoc, deleteDoc, doc, setDoc, query, getDocs, getDoc, where } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { SUITE_URLS, SERVICE_TYPES, normalizeContact, formatTimeSlots } from '../utils/shared';
+import { formatBookingTimeRange, getRequiredSlotsForBooking } from '../utils/bookingSlots';
 import { sendWebhook } from '../utils/webhook';
 
 /**
@@ -229,11 +230,22 @@ export function useBookingActions(ctx) {
       }
 
       const sortedSlots = [...formData.timeSlots].sort();
-      if (formData.isFirstTime === 'yes') {
-        if (sortedSlots.length < 2) {
-          setConflictError('首次來店需進行詳細的身體評估，請至少選擇 2 個時段 (共 1 小時) 喔！');
-          return;
-        }
+      const requiredSlots = getRequiredSlotsForBooking(
+        formData.isFirstTime,
+        formData.durationMinutes
+      );
+      if (sortedSlots.length < requiredSlots) {
+        const dur = Number(formData.durationMinutes);
+        setConflictError(
+          dur >= 70
+            ? `此方案共 ${dur} 分鐘（含加時 30 分鐘），請選擇 3 個連續時段！`
+            : formData.isFirstTime === 'yes'
+              ? '首次來店包含評估＋調理（40 分鐘），請選擇 2 個連續時段！'
+              : '60 分鐘調理請選擇 2 個連續時段！'
+        );
+        return;
+      }
+      if (requiredSlots >= 2) {
         let isContinuous = true;
         for (let i = 0; i < sortedSlots.length - 1; i++) {
           if (sortedSlots[i].split('-')[1] !== sortedSlots[i + 1].split('-')[0]) {
@@ -242,7 +254,7 @@ export function useBookingActions(ctx) {
           }
         }
         if (!isContinuous) {
-          setConflictError('⚠️ 首次預約的時段必須是「連續不斷開」的喔！請重新點選相連的時段。');
+          setConflictError('⚠️ 所選時段必須是「連續不斷開」的喔！請重新點選相連的時段。');
           return;
         }
       }
@@ -343,8 +355,11 @@ export function useBookingActions(ctx) {
 
         // 3. Save appointment
         const customerTypeStr = formData.isFirstTime === 'yes' ? '首次評估' : '舊客保養';
-        const gasTime = `${sortedSlots[0].split('-')[0]}-${sortedSlots[sortedSlots.length - 1].split('-')[1]}`;
-        const exactDisplayTime = formatTimeSlots(sortedSlots);
+        const resolvedDuration =
+          Number(formData.durationMinutes) ||
+          (formData.isFirstTime === 'yes' ? 40 : sortedSlots.length * 30);
+        const exactDisplayTime = formatBookingTimeRange(sortedSlots, resolvedDuration);
+        const gasTime = exactDisplayTime;
         const isFirstTimeBooking = formData.isFirstTime === 'yes' || customerTypeStr === '首次評估';
         const intakeUrl = isFirstTimeBooking
           ? `${SUITE_URLS.medical}/intake?name=${encodeURIComponent(formData.name)}&phone=${encodeURIComponent(cleanPhone)}`
@@ -353,6 +368,7 @@ export function useBookingActions(ctx) {
         const apptDocRef = await addDoc(collection(db, 'appointments'), {
           ...formData,
           phone: cleanPhone,
+          durationMinutes: resolvedDuration,
           advisorId: finalAdvisorId,
           advisorName: finalAdvisorName,
           wasAutoAssigned,
@@ -363,6 +379,17 @@ export function useBookingActions(ctx) {
           status: 'confirmed',
           createdAt: new Date().toISOString()
         });
+
+        const webhookNeeds =
+          [
+            formData.painLevel ? `緊繃度 ${formData.painLevel}/10` : '',
+            Array.isArray(formData.bodyParts) && formData.bodyParts.length > 0
+              ? `部位：${formData.bodyParts.join('、')}`
+              : '',
+            (formData.needs || '').trim()
+          ]
+            .filter(Boolean)
+            .join('｜') || '無';
 
         sendWebhook({
           action: 'new',
@@ -375,7 +402,7 @@ export function useBookingActions(ctx) {
           time: gasTime,
           service: `[${customerTypeStr}] ${formData.serviceType} (${wasAutoAssigned ? '系統指派' : '指定'}：${finalAdvisorName})`,
           phone: cleanPhone || '未提供',
-          needs: formData.needs || '無',
+          needs: webhookNeeds,
           ...(intakeUrl ? { intakeUrl } : {})
         });
 
@@ -401,6 +428,7 @@ export function useBookingActions(ctx) {
           ...prev,
           advisorId: '',
           isFirstTime: '',
+          durationMinutes: 0,
           date: '',
           timeSlots: [],
           serviceType: '',
@@ -467,20 +495,14 @@ export function useBookingActions(ctx) {
       const { name, value } = e.target;
       setFormData((prev) => {
         const newData = { ...prev, [name]: value };
-        if (name === 'date' || name === 'advisorId' || name === 'isFirstTime') newData.timeSlots = [];
+        if (name === 'date' || name === 'isFirstTime') {
+          newData.timeSlots = [];
+          newData.advisorId = '';
+        } else if (name === 'advisorId') {
+          newData.timeSlots = [];
+        }
         return newData;
       });
-      setConflictError('');
-      setSuccessData(null);
-    };
-
-    const handleToggleClientSlot = (slot) => {
-      setFormData((prev) => ({
-        ...prev,
-        timeSlots: prev.timeSlots.includes(slot)
-          ? prev.timeSlots.filter((s) => s !== slot)
-          : [...prev.timeSlots, slot]
-      }));
       setConflictError('');
       setSuccessData(null);
     };
@@ -619,5 +641,5 @@ export function useBookingActions(ctx) {
     };
 
 
-  return { handleEmptySlotClick, handleOpenRebookModal, handleSubmitRebook, handleOpenHistoryModal, handleSaveMemo, handleRemoveBlacklist, handleSubmit, handleSearchAppt, handleInputChange, handleToggleClientSlot, toggleBodyPart, handleDelete, handleOpenEditModal, handleToggleEditSlot, handleSaveEditAppt };
+  return { handleEmptySlotClick, handleOpenRebookModal, handleSubmitRebook, handleOpenHistoryModal, handleSaveMemo, handleRemoveBlacklist, handleSubmit, handleSearchAppt, handleInputChange, toggleBodyPart, handleDelete, handleOpenEditModal, handleToggleEditSlot, handleSaveEditAppt };
 }
