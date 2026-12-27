@@ -1,5 +1,5 @@
 import { showToast } from '../utils/uiFeedback';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Calendar,
   CheckCircle,
@@ -46,51 +46,72 @@ import {
 import LineBindCard from './LineBindCard';
 import ClientPassportSection from './ClientPassportSection';
 
-const BookingDisclaimer = () => {
-  const [isOpen, setIsOpen] = useState(false);
-
+const BookingDisclaimer = ({ isOpen, onToggle, sectionRef }) => {
   return (
     <div
-      className={`bg-[#f4f7f0]/95 border border-[#9aa486]/45 rounded-2xl shadow-[0_2px_10px_-4px_rgba(25,32,57,0.06)] text-slate-700 text-left transition-all duration-200 animate-fade-up ${
-        isOpen ? 'p-4 sm:p-5' : 'px-4 py-2.5'
+      ref={sectionRef}
+      className={`bg-[#f4f7f0]/95 border border-[#9aa486]/50 rounded-2xl shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] text-slate-700 text-left transition-all duration-200 animate-fade-up ${
+        isOpen ? 'p-4 sm:p-6' : 'px-4 py-3'
       }`}
     >
       <div
         className="flex justify-between items-center gap-3 cursor-pointer select-none"
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={onToggle}
       >
-        <div className="min-w-0 flex items-center gap-2">
-          <span className="text-sm font-bold text-[#192039] truncate">
-            🌿 預約小叮嚀（24h 前異動・遲到須知）
-          </span>
+        <div className="min-w-0">
+          <h3 className="text-sm sm:text-base font-bold text-[#192039] flex items-center gap-1.5 m-0 tracking-tight">
+            🌿 智理專屬預約小叮嚀
+          </h3>
+          {!isOpen && (
+            <p className="text-xs sm:text-sm text-[#5c674c] font-medium mt-0.5 leading-snug">
+              遲到須知（原定時間結束・費用照計）與 24 小時取消規範・點此展開
+            </p>
+          )}
         </div>
         <button
           type="button"
-          className="shrink-0 text-[#5c674c] font-bold bg-white px-2.5 py-1 rounded-lg border border-[#9aa486]/35 hover:bg-[#9aa486] hover:text-white transition-colors text-xs"
+          className="shrink-0 text-[#5c674c] font-bold bg-white px-3 py-1.5 rounded-lg border border-[#9aa486]/35 hover:bg-[#9aa486] hover:text-white transition-colors text-xs sm:text-sm shadow-xs"
         >
-          {isOpen ? '收合' : '詳情'}
+          {isOpen ? '▲ 收合' : '▼ 展開詳情'}
         </button>
       </div>
 
       {isOpen && (
-        <div className="mt-3.5 space-y-2.5 text-sm leading-relaxed animate-fade-up">
-          <div className="bg-white/85 p-3.5 rounded-xl border border-[#9aa486]/20">
-            <h4 className="font-bold text-[#192039] mb-0.5">1. 提早 5–10 分鐘抵達</h4>
-            <p className="text-slate-600">
-              採全預約制，若遲到仍於原定時間結束以保障下一位貴賓權益。建議提早抵達先喘口氣再開始！
-            </p>
-          </div>
-          <div className="bg-white/85 p-3.5 rounded-xl border border-[#9aa486]/20">
-            <h4 className="font-bold text-[#192039] mb-0.5">2. 行程變更請於 24 小時前通知</h4>
-            <p className="text-slate-600">
-              若需改期或取消，請於預約時間 <span className="text-rose-600 font-bold">24 小時前</span> 透過系統或官方 LINE 告知；無故未到或臨時取消累計 2 次者，未來僅受理當日空檔預約。
-            </p>
-          </div>
-          <div className="bg-white/85 p-3.5 rounded-xl border border-[#9aa486]/20">
-            <h4 className="font-bold text-[#192039] mb-0.5">3. 專業定位承諾</h4>
-            <p className="text-slate-600">
-              智理專注於動作評估、健康促進與運動恢復，非屬醫療診斷與治療行為；如有醫療需求將協助提供轉介建議。
-            </p>
+        <div className="mt-4 animate-fade-up">
+          <p className="font-bold mb-2 text-sm sm:text-base text-[#192039]">
+            【歡迎來到 ✨智理運動恢復 Smart Recovery✨ 】
+          </p>
+          <p className="text-sm sm:text-base leading-relaxed mb-4 text-slate-600">
+            為了給您最完整、專屬的陪伴與動作優化體驗，我們採全預約制。以下為您準備了預約小叮嚀，希望能保障您的最高服務品質：
+          </p>
+          <div className="space-y-3 text-sm sm:text-base leading-relaxed">
+            <div className="bg-white/85 p-3.5 sm:p-4 rounded-xl border border-[#9aa486]/25">
+              <h4 className="font-bold text-[#192039] mb-1">
+                1. 關於時間與遲到（把最棒的狀態留給自己）
+              </h4>
+              <p className="text-slate-600">
+                您的專屬時段是我們為您精心預留的。如果您不小心遲到了，為了不壓縮到下一位朋友的權益，我們的服務還是會在原定時間結束喔（費用將維持原預約時段計算）。建議您提早 5-10 分鐘抵達，先喝口水、喘口氣，讓身體在最放鬆的狀態下開始！
+              </p>
+            </div>
+            <div className="bg-white/85 p-3.5 sm:p-4 rounded-xl border border-[#9aa486]/25">
+              <h4 className="font-bold text-[#192039] mb-1">
+                2. 關於行程變更（謝謝您的體諒）
+              </h4>
+              <p className="text-slate-600">
+                我們完全理解生活中總有突發狀況！若您的行程有異動，麻煩您最晚於預約時間的{' '}
+                <span className="text-rose-600 font-bold">24 小時前</span>{' '}
+                透過系統或官方 LINE 告訴我們，讓我們能把這個時段安排給其他同樣需要幫助的朋友。
+              </p>
+              <p className="mt-2 text-xs sm:text-sm text-slate-500 font-bold">
+                ⚠️ 提醒您，若有「無故未到」或「24 小時內臨時取消」累計達 2 次的狀況，未來可能就只能麻煩您當天碰碰運氣、預約當日的空檔了，非常感謝您的體諒與配合！
+              </p>
+            </div>
+            <div className="bg-white/85 p-3.5 sm:p-4 rounded-xl border border-[#9aa486]/25">
+              <h4 className="font-bold text-[#192039] mb-1">3. 我們的專業承諾</h4>
+              <p className="text-slate-600">
+                智理專注於「動作評估、健康促進與高階運動恢復」，非屬傳統醫療診斷與治療行為。若在評估過程中，發現您的身體需要進一步的醫療協助，我們也會為您提供最專業的轉介建議，陪您一起找到最適合的健康方案。
+              </p>
+            </div>
           </div>
         </div>
       )}
@@ -149,6 +170,16 @@ export default function PublicBookingView({
   const [aiInput, setAiInput] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
   const [aiResult, setAiResult] = useState(null);
+
+  const [isDisclaimerOpen, setIsDisclaimerOpen] = useState(false);
+  const disclaimerRef = useRef(null);
+
+  const handleOpenFullDisclaimer = () => {
+    setIsDisclaimerOpen(true);
+    setTimeout(() => {
+      disclaimerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 50);
+  };
 
   const successNormPhone = normalizeContact(successData?.phone || '');
   const trackingNormPhone = normalizeContact(clientSearchPhone || clientAppts?.[0]?.phone || '');
@@ -1015,7 +1046,11 @@ export default function PublicBookingView({
                 ))}
               </div>
 
-              <BookingDisclaimer />
+              <BookingDisclaimer
+                isOpen={isDisclaimerOpen}
+                onToggle={() => setIsDisclaimerOpen((prev) => !prev)}
+                sectionRef={disclaimerRef}
+              />
 
               {/* Single Streamlined Booking Card */}
               <div className="bg-white rounded-3xl border border-stone-200/80 shadow-[0_8px_30px_-8px_rgba(25,32,57,0.14)] p-5 sm:p-7 relative overflow-hidden">
@@ -1896,6 +1931,20 @@ export default function PublicBookingView({
                       )}
                     </div>
                   )}
+
+                  <div className="px-3.5 py-2.5 rounded-xl bg-[#faf9f6] border border-stone-200/80 text-xs text-slate-600 leading-relaxed flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                    <span>
+                      🌿 <strong className="text-[#192039]">遲到與異動須知：</strong>
+                      遲到仍於原定時間結束（費用照原時段計）；改期／取消請於 24 小時前通知。
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleOpenFullDisclaimer}
+                      className="text-[#5c674c] hover:text-[#192039] font-bold underline underline-offset-2 shrink-0"
+                    >
+                      查看完整須知
+                    </button>
+                  </div>
 
                   <button
                     type="submit"
