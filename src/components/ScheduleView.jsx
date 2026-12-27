@@ -24,6 +24,8 @@ export default function ScheduleView({
   toggleExtraDate,
   handleSaveSchedule,
   isSavingSchedule,
+  handleCopyLastWeekSingleDay,
+  handleCopyLastWeekFullWeek,
   advisorFutureSchedules,
   handleDeleteFullDay
 }) {
@@ -112,7 +114,7 @@ export default function ScheduleView({
           </div>
         )}
 
-        <div className="flex flex-col sm:flex-row gap-4 mb-6">
+        <div className="flex flex-col sm:flex-row gap-4 mb-3">
           <select
             value={scheduleAdvisorId}
             onChange={(e) => setScheduleAdvisorId(e.target.value)}
@@ -130,6 +132,31 @@ export default function ScheduleView({
             min={getLocalDateStr()}
           />
         </div>
+
+        {(handleCopyLastWeekSingleDay || handleCopyLastWeekFullWeek) && (
+          <div className="flex flex-wrap gap-2 mb-5">
+            {handleCopyLastWeekSingleDay && (
+              <button
+                type="button"
+                onClick={handleCopyLastWeekSingleDay}
+                disabled={isSavingSchedule || !scheduleDate || !scheduleAdvisorId}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#faf6f1] hover:bg-[#e3b5a1]/25 border border-[#e3b5a1]/60 text-[#7c5340] text-xs font-bold transition-colors disabled:opacity-50"
+              >
+                <Copy size={13} /> 複製上週同日
+              </button>
+            )}
+            {handleCopyLastWeekFullWeek && (
+              <button
+                type="button"
+                onClick={handleCopyLastWeekFullWeek}
+                disabled={isSavingSchedule || !scheduleDate || !scheduleAdvisorId}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#192039] hover:bg-[#232d48] text-[#e3b5a1] text-xs font-bold transition-colors shadow-xs disabled:opacity-50"
+              >
+                <Calendar size={13} /> 一鍵複製上週 7 天
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Covers ALL slots in ALL_TIME_SLOTS including 09:00-10:00 and 22:00-22:30 */}
         {renderTimeSection('早班 (09:00-14:00)', <Sun size={14} />, 9, 14, 'bg-[#e3b5a1]/25', 'text-[#8e5b46]', 'border-[#e3b5a1]/45')}

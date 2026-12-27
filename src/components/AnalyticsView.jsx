@@ -1,10 +1,14 @@
-import { BarChart, CheckCircle, DollarSign, FileText, Users } from 'lucide-react';
+import { lazy, Suspense } from 'react';
+import { BarChart, CheckCircle, DollarSign, FileText, Star, Users } from 'lucide-react';
 import { db } from '../config/firebase';
 import { openWithSso } from '../utils/sso';
 import { SESSION_PRICE, SUITE_URLS } from '../utils/shared';
 
+const FeedbackInsightsPanel = lazy(() => import('./FeedbackInsightsPanel'));
+
 export default function AnalyticsView({
   currentUser,
+  isBossOrAdmin,
   selectedMonth,
   setSelectedMonth,
   availableMonths,
@@ -19,9 +23,18 @@ export default function AnalyticsView({
   setEditingRevenue,
   handleDeleteRevenue,
   loadAllHistory,
-  onToggleLoadAllHistory
+  onToggleLoadAllHistory,
+  clientFeedbacks = [],
+  onUpdateFeedbackStatus
 }) {
   const handleOpenLedgerPayroll = () => openWithSso(db, { targetBaseUrl: SUITE_URLS.ledger, user: currentUser, params: { tab: 'management', month: selectedMonth } });
+  const fbCount = clientFeedbacks.length;
+  const fbAvg = fbCount > 0
+    ? (clientFeedbacks.reduce((acc, f) => acc + (Number(f.rating) || 0), 0) / fbCount).toFixed(1)
+    : '—';
+  const unresolvedFbCount = clientFeedbacks.filter(
+    (f) => Number(f.rating) <= 3 && f.followUpStatus !== 'resolved'
+  ).length;
 
   return (
     <div className="space-y-6 animate-in fade-in p-6">
@@ -30,6 +43,19 @@ export default function AnalyticsView({
           <BarChart className="text-[#9aa486]" /> 營業營收儀表板
         </h3>
         <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => {
+              document.getElementById('feedback-insights')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
+            className={`px-3.5 py-2 rounded-full text-xs font-bold border transition-all inline-flex items-center gap-1.5 tabular-nums ${
+              unresolvedFbCount > 0
+                ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                : 'bg-[#faf6f1] text-[#7c5340] border-[#e3b5a1]/60 hover:bg-[#e3b5a1]/25'
+            }`}
+          >
+            <Star size={13} className="fill-current" /> 客戶口碑（平均 {fbAvg}★{unresolvedFbCount > 0 ? `｜待追蹤 ${unresolvedFbCount}` : ''}）
+          </button>
           {typeof onToggleLoadAllHistory === 'function' && (
             <button
               type="button"
@@ -341,6 +367,22 @@ export default function AnalyticsView({
           </div>
         </>
       )}
+
+      <Suspense
+        fallback={
+          <div className="bg-white rounded-2xl border border-stone-200/80 p-8 text-center text-sm font-bold text-slate-400">
+            載入客戶口碑儀表板中...
+          </div>
+        }
+      >
+        <FeedbackInsightsPanel
+          clientFeedbacks={clientFeedbacks}
+          teamMembers={teamMembers}
+          selectedMonth={selectedMonth}
+          isBossOrAdmin={isBossOrAdmin}
+          onUpdateFeedbackStatus={onUpdateFeedbackStatus}
+        />
+      </Suspense>
     </div>
   );
 }

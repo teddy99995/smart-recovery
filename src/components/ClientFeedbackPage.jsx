@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Star, Heart, CheckCircle2, MapPin, Copy, Check, Send } from 'lucide-react';
-import { collection, addDoc, doc, updateDoc } from 'firebase/firestore';
+import { collection, addDoc, doc, getDoc, updateDoc } from 'firebase/firestore';
 import { signInAnonymously } from 'firebase/auth';
 import { db, auth } from '../config/firebase';
 import { copyToClipboard } from '../utils/shared';
@@ -32,8 +32,54 @@ export default function ClientFeedbackPage({ studioConfig = {} }) {
   const [comment, setComment] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [alreadySubmitted, setAlreadySubmitted] = useState(null);
   const [copiedComment, setCopiedComment] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  useEffect(() => {
+    if (!meta.apptId) return undefined;
+    let cancelled = false;
+    const checkExisting = async () => {
+      try {
+        const cachedRaw = localStorage.getItem(`sr_fb_${meta.apptId}`);
+        if (cachedRaw) {
+          const parsed = JSON.parse(cachedRaw);
+          if (parsed?.rating && !cancelled) {
+            setAlreadySubmitted(parsed);
+            return;
+          }
+        }
+      } catch {
+        // ignore localStorage read errors
+      }
+      try {
+        if (!auth.currentUser) {
+          await signInAnonymously(auth);
+        }
+        const snap = await getDoc(doc(db, 'appointments', meta.apptId));
+        if (cancelled || !snap.exists()) return;
+        const data = snap.data() || {};
+        if (data.feedbackSubmittedAt || data.feedbackRating) {
+          const found = {
+            rating: Number(data.feedbackRating || 0),
+            submittedAt: data.feedbackSubmittedAt || ''
+          };
+          setAlreadySubmitted(found);
+          try {
+            localStorage.setItem(`sr_fb_${meta.apptId}`, JSON.stringify(found));
+          } catch {
+            // ignore storage errors
+          }
+        }
+      } catch {
+        // ignore read error; keep form usable
+      }
+    };
+    checkExisting();
+    return () => {
+      cancelled = true;
+    };
+  }, [meta.apptId]);
 
   const activeStars = hoverRating || rating;
   const isPositive = rating >= 4;
@@ -60,7 +106,7 @@ export default function ClientFeedbackPage({ studioConfig = {} }) {
       setErrorMsg('請先點選您本次的滿意度星等（1–5 顆星）');
       return;
     }
-    if (isSubmitting) return;
+    if (isSubmitting || alreadySubmitted) return;
     setIsSubmitting(true);
     setErrorMsg('');
 
@@ -88,6 +134,14 @@ export default function ClientFeedbackPage({ studioConfig = {} }) {
           feedbackRating: rating,
           feedbackSubmittedAt: nowIso
         }).catch(() => {});
+        try {
+          localStorage.setItem(
+            `sr_fb_${meta.apptId}`,
+            JSON.stringify({ rating, submittedAt: nowIso })
+          );
+        } catch {
+          // ignore storage errors
+        }
       }
 
       if (rating <= 3) {
@@ -158,7 +212,40 @@ export default function ClientFeedbackPage({ studioConfig = {} }) {
             )}
           </div>
 
-          {!submitted ? (
+          {alreadySubmitted ? (
+            <div className="p-6 sm:p-8 text-center space-y-5">
+              <div className="w-16 h-16 mx-auto rounded-full bg-[#eef5ec] border border-[#9aa486]/50 flex items-center justify-center text-[#3d6b47]">
+                <CheckCircle2 size={34} />
+              </div>
+              <div className="space-y-2">
+                <h3 className="text-xl font-black text-[#192039]">您已完成本次回饋，感謝您的分享！</h3>
+                {alreadySubmitted.rating > 0 && (
+                  <p className="text-sm font-black text-[#b87b62] tabular-nums">
+                    您的評分：{'★'.repeat(alreadySubmitted.rating)}{'☆'.repeat(Math.max(0, 5 - alreadySubmitted.rating))} ({alreadySubmitted.rating} / 5)
+                  </p>
+                )}
+                <p className="text-sm font-semibold text-slate-600 leading-relaxed">
+                  每一份真實回饋都是我們持續進步的動力，期待下次再為您服務！
+                </p>
+              </div>
+              {alreadySubmitted.rating >= 4 && (
+                <a
+                  href={reviewUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full py-3.5 px-4 rounded-2xl bg-[#192039] hover:bg-[#232d48] text-[#e3b5a1] font-black text-base flex items-center justify-center gap-2 shadow-md transition-all"
+                >
+                  <MapPin size={18} /> ⭐ 前往 Google 地圖留好評
+                </a>
+              )}
+              <a
+                href="/"
+                className="inline-block text-xs font-bold text-slate-400 hover:text-[#192039] underline pt-1"
+              >
+                返回智理運動恢復預約首頁
+              </a>
+            </div>
+          ) : !submitted ? (
             <form onSubmit={handleSubmit} className="p-6 sm:p-7 space-y-5">
               <div className="text-center space-y-3">
                 <p className="text-sm font-black text-[#192039]">

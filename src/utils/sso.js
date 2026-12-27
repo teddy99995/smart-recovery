@@ -13,9 +13,13 @@ export function sanitizePublicTeamMember(m) {
   };
 }
 
-export async function syncPublicTeamDoc(db, members) {
+let lastSyncedPublicTeamJson = '';
+
+export async function syncPublicTeamDoc(db, members, { force = false } = {}) {
   if (!db || !Array.isArray(members)) return;
   const sanitized = members.map(sanitizePublicTeamMember).filter(Boolean);
+  const payloadJson = JSON.stringify(sanitized);
+  if (!force && payloadJson === lastSyncedPublicTeamJson) return;
   await setDoc(
     doc(db, 'settings', 'publicTeam'),
     {
@@ -24,6 +28,7 @@ export async function syncPublicTeamDoc(db, members) {
     },
     { merge: true }
   );
+  lastSyncedPublicTeamJson = payloadJson;
 }
 
 function generateRandomToken() {

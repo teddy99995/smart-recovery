@@ -30,6 +30,7 @@ export function useAdminActions(ctx) {
     revenueRecords,
     setAdditionalDates,
     setAdminTab,
+    setClientFeedbacks,
     setCurrentUser,
     setEditPlanForm,
     setEditingAppt,
@@ -111,6 +112,7 @@ export function useAdminActions(ctx) {
         console.error('Firebase Auth 登出失敗：', err);
       }
       setCurrentUser(null);
+      setClientFeedbacks?.([]);
       setAdminTab('appointments');
       setAdditionalDates([]);
       setRangeStartDate('');
@@ -577,7 +579,40 @@ export function useAdminActions(ctx) {
       }
     };
 
+    const handleUpdateFeedbackStatus = async (feedbackId, { followUpStatus, followUpNote }) => {
+      if (!isBossOrAdmin || !feedbackId) return;
+      try {
+        const nextStatus = followUpStatus === 'resolved' ? 'resolved' : 'pending';
+        await setDoc(
+          doc(db, 'client_feedbacks', feedbackId),
+          {
+            followUpStatus: nextStatus,
+            followUpNote: String(followUpNote || '').trim(),
+            resolvedAt: nextStatus === 'resolved' ? new Date().toISOString() : '',
+            resolvedBy: nextStatus === 'resolved' ? (currentUser?.name || currentUser?.id || '') : ''
+          },
+          { merge: true }
+        );
+        logAuditEvent(db, {
+          actorId: currentUser?.id,
+          actorName: currentUser?.name,
+          action: 'update_feedback_status',
+          target: feedbackId,
+          detail:
+            nextStatus === 'resolved'
+              ? `標記客戶回饋 ${feedbackId} 為已關懷結案`
+              : `重新開啟客戶回饋 ${feedbackId} 追蹤狀態`
+        });
+        showToast(
+          nextStatus === 'resolved' ? '✅ 已標記為「已關懷結案」' : '已重新開啟追蹤狀態',
+          'success'
+        );
+      } catch (err) {
+        showToast('更新回饋狀態失敗：' + err.message, 'error');
+      }
+    };
+
     // POS handlers
 
-  return { handleLogin, handleLogout, handleUpdatePassword, handleUpdateCommission, getAdvisorCalendarId, handleUpdateCalendarId, handleUpdateAdvisorProfile, handleTogglePaid, handleUpdateRevenue, handleDeleteRevenue, exportToGoogleSheets, handleSaveStudioConfig, handleMarkCareDone, handleResolveWaitlist, handleDeleteWaitlist, handleRotateStoreKey, handleUnbindCustomerLine, handleAddProduct, handleDeleteProduct, handleAddPlan, handleDeletePlan, handleStartEditPlan, handleSaveEditPlan };
+  return { handleLogin, handleLogout, handleUpdatePassword, handleUpdateCommission, getAdvisorCalendarId, handleUpdateCalendarId, handleUpdateAdvisorProfile, handleUpdateFeedbackStatus, handleTogglePaid, handleUpdateRevenue, handleDeleteRevenue, exportToGoogleSheets, handleSaveStudioConfig, handleMarkCareDone, handleResolveWaitlist, handleDeleteWaitlist, handleRotateStoreKey, handleUnbindCustomerLine, handleAddProduct, handleDeleteProduct, handleAddPlan, handleDeletePlan, handleStartEditPlan, handleSaveEditPlan };
 }

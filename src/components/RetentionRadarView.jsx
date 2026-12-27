@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   Radar, Ticket, Clock, Copy, Check, DollarSign, Activity,
-  CalendarPlus, Search, Flame, Leaf, Sparkles
+  CalendarPlus, Search, Flame, Leaf, Sparkles, Cake
 } from 'lucide-react';
 import {
   SUITE_URLS, normalizeContact, getLocalDateStr, copyToClipboard
@@ -49,12 +49,22 @@ export default function RetentionRadarView({
     }
   };
 
-  const { lowBalanceList, overdueList, activeOverdueCount, maintenanceOverdueCount } = useMemo(() => {
+  const {
+    lowBalanceList,
+    urgentLowBalanceCount,
+    overdueList,
+    activeOverdueCount,
+    maintenanceOverdueCount,
+    birthdayList
+  } = useMemo(() => {
     const targetAdvisorId = isBossOrAdmin
       ? advisorFilter === 'all'
         ? null
         : advisorFilter
       : currentUser?.id || null;
+
+    const currentMonthNum = Number(todayStr.slice(5, 7));
+    const currentDayNum = Number(todayStr.slice(8, 10));
 
     // Normalize customerMemos by normalized phone
     const memoByPhone = {};
@@ -148,6 +158,7 @@ export default function RetentionRadarView({
       if (a.remainingSessions !== b.remainingSessions) return a.remainingSessions - b.remainingSessions;
       return (b.lastVisitDate || '').localeCompare(a.lastVisitDate || '');
     });
+    const urgentLow = lowBalance.filter((x) => x.remainingSessions <= 1).length;
 
     // 2. 流失預警名單 (Overdue Follow-up)
     const overdue = [];
@@ -208,11 +219,53 @@ export default function RetentionRadarView({
       return b.daysSince - a.daysSince;
     });
 
+    // 3. 本月壽星貴賓名單
+    const birthdays = [];
+    const seenBirthdayPhones = new Set();
+    (customers || []).forEach((c) => {
+      const rawBday = String(c.birthday || '').trim();
+      const match = rawBday.match(/^\d{4}[-/](\d{1,2})[-/](\d{1,2})/);
+      if (!match) return;
+      const bMonth = Number(match[1]);
+      const bDay = Number(match[2]);
+      if (bMonth !== currentMonthNum) return;
+
+      const normPhone = normalizeContact(c.phone || c.id || '');
+      if (!normPhone || seenBirthdayPhones.has(normPhone)) return;
+      if (!matchesAdvisorScope(normPhone, c)) return;
+
+      const memo = memoByPhone[normPhone];
+      if (memo?.text && memo.text.includes('【黑名單】')) return;
+
+      seenBirthdayPhones.add(normPhone);
+      const visitInfo = getLastVisitInfo(normPhone, c);
+      birthdays.push({
+        phone: normPhone,
+        name: c.name || (apptsByPhone[normPhone]?.[0]?.name) || '未命名客戶',
+        birthDay: bDay,
+        birthMonthDay: `${String(bMonth).padStart(2, '0')}/${String(bDay).padStart(2, '0')}`,
+        daysUntil: bDay - currentDayNum,
+        lastVisitDate: visitInfo.lastVisitDate,
+        lastService: visitInfo.lastService,
+        lastAdvisorId: visitInfo.lastAdvisorId,
+        lastAdvisorName: visitInfo.lastAdvisorName
+      });
+    });
+
+    birthdays.sort((a, b) => {
+      const aUp = a.daysUntil >= 0;
+      const bUp = b.daysUntil >= 0;
+      if (aUp !== bUp) return aUp ? -1 : 1;
+      return aUp ? a.daysUntil - b.daysUntil : b.daysUntil - a.daysUntil;
+    });
+
     return {
       lowBalanceList: lowBalance,
+      urgentLowBalanceCount: urgentLow,
       overdueList: overdue,
       activeOverdueCount: activeCount,
-      maintenanceOverdueCount: maintCount
+      maintenanceOverdueCount: maintCount,
+      birthdayList: birthdays
     };
   }, [appointments, customers, customerMemos, isBossOrAdmin, advisorFilter, currentUser, todayStr]);
 
@@ -235,6 +288,15 @@ export default function RetentionRadarView({
     );
   }, [overdueList, keyword]);
 
+  const filteredBirthdays = useMemo(() => {
+    if (!keyword) return birthdayList;
+    return birthdayList.filter(
+      (item) =>
+        item.name.toLowerCase().includes(keyword) ||
+        item.phone.toLowerCase().includes(keyword)
+    );
+  }, [birthdayList, keyword]);
+
   const openMedicalForPhone = (phone) =>
     openWithSso(db, {
       targetBaseUrl: SUITE_URLS.medical,
@@ -249,6 +311,9 @@ export default function RetentionRadarView({
     item.phase === 'active'
       ? `您好 ${item.name}！距離上次（${item.lastVisitDate}）來智理調理已經過了 ${item.daysSince} 天囉～目前還在黃金調整期，關心一下您最近身體緊繃或不適的狀況有改善嗎？這週有幾個不錯的空檔，需要幫您先預約回來追蹤調整嗎？🌿`
       : `您好 ${item.name}！好久不見～距離上次來智理保養（${item.lastVisitDate}）已經 ${item.daysSince} 天囉！最近運動或工作還順利嗎？定期回來放鬆一下能讓身體維持在最佳狀態，近期有空的話歡迎隨時跟我約時間喔！✨`;
+
+  const buildBirthdayMessage = (item) =>
+    `Hi ${item.name}，祝您生日快樂！🎂✨ 智理運動恢復全體顧問祝福您新的一歲身體輕盈自在、運動表現更上層樓！本月是您的專屬壽星月，歡迎隨時跟我們預約一趟身心大保養，讓我們為您留一段最放鬆的專屬時光🌿`;
 
   return (
     <div className="space-y-6 animate-in fade-in p-6">
@@ -292,7 +357,7 @@ export default function RetentionRadarView({
       </div>
 
       {/* KPI Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <button
           type="button"
           onClick={() => setSectionFilter(sectionFilter === 'renewal' ? 'all' : 'renewal')}
@@ -311,7 +376,9 @@ export default function RetentionRadarView({
           <div className="text-3xl font-black text-[#192039] tabular-nums">
             {lowBalanceList.length} <span className="text-sm font-bold text-slate-400">位</span>
           </div>
-          <p className="text-[11px] text-slate-500 mt-1 tabular-nums">套票剩餘 ≤ 2 堂的黃金續約名單</p>
+          <p className="text-[11px] text-slate-500 mt-1 tabular-nums">
+            套票剩餘 ≤ 2 堂{urgentLowBalanceCount > 0 ? `（含 ${urgentLowBalanceCount} 位剩 ≤ 1 堂）` : ''}
+          </p>
         </button>
 
         <button
@@ -355,14 +422,38 @@ export default function RetentionRadarView({
           </div>
           <p className="text-[11px] text-slate-500 mt-1 tabular-nums">保養期超過 45 天未回訪且無未來預約</p>
         </button>
+
+        <button
+          type="button"
+          onClick={() => setSectionFilter(sectionFilter === 'birthday' ? 'all' : 'birthday')}
+          className={`text-left p-5 rounded-2xl border transition-all shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] ${
+            sectionFilter === 'birthday'
+              ? 'bg-[#faf1ec] border-[#d49678] ring-2 ring-[#e3b5a1]/50'
+              : 'bg-white border-stone-200/80 hover:border-[#e3b5a1]'
+          }`}
+        >
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-bold text-[#7c5340] bg-[#faf1ec] border border-[#e3b5a1]/70 px-2.5 py-1 rounded-full flex items-center gap-1 tabular-nums">
+              <Cake size={13} /> 本月壽星貴賓
+            </span>
+            <Cake size={18} className="text-[#d49678]" />
+          </div>
+          <div className="text-3xl font-black text-[#192039] tabular-nums">
+            {birthdayList.length} <span className="text-sm font-bold text-slate-400">位</span>
+          </div>
+          <p className="text-[11px] text-slate-500 mt-1 tabular-nums">
+            {Number(todayStr.slice(5, 7))} 月專屬生日禮遇關懷名單
+          </p>
+        </button>
       </div>
 
       {/* Section Filter Pills */}
       <div className="flex gap-2 flex-wrap">
         {[
-          { id: 'all', label: `全部名單 (${filteredLowBalance.length + filteredOverdue.length})` },
+          { id: 'all', label: `全部名單 (${filteredLowBalance.length + filteredOverdue.length + filteredBirthdays.length})` },
           { id: 'renewal', label: `🎫 續約黃金名單 (${filteredLowBalance.length})` },
-          { id: 'overdue', label: `⏰ 流失預警名單 (${filteredOverdue.length})` }
+          { id: 'overdue', label: `⏰ 流失預警名單 (${filteredOverdue.length})` },
+          { id: 'birthday', label: `🎂 本月壽星 (${filteredBirthdays.length})` }
         ].map((tab) => (
           <button
             key={tab.id}
@@ -421,10 +512,16 @@ export default function RetentionRadarView({
                           className={`text-xs font-black px-2.5 py-0.5 rounded-full border tabular-nums ${
                             item.remainingSessions <= 0
                               ? 'bg-rose-50 text-rose-700 border-rose-200'
-                              : 'bg-[#e3b5a1]/25 text-[#8e5b46] border-[#e3b5a1]/50'
+                              : item.remainingSessions === 1
+                                ? 'bg-amber-50 text-amber-800 border-amber-300'
+                                : 'bg-[#e3b5a1]/25 text-[#8e5b46] border-[#e3b5a1]/50'
                           }`}
                         >
-                          剩 {item.remainingSessions} 堂 / 共 {item.totalSessions} 堂
+                          {item.remainingSessions <= 0
+                            ? `⚠️ 堂數已用罄 (共 ${item.totalSessions} 堂)`
+                            : item.remainingSessions === 1
+                              ? `🔥 最後 1 堂 / 共 ${item.totalSessions} 堂`
+                              : `剩 ${item.remainingSessions} 堂 / 共 ${item.totalSessions} 堂`}
                         </span>
                       </div>
                       <div className="text-xs text-slate-500 flex items-center gap-3 flex-wrap tabular-nums">
@@ -546,6 +643,112 @@ export default function RetentionRadarView({
                       >
                         {isCopied ? <Check size={14} /> : <Copy size={14} />}
                         {isCopied ? '已複製回訪訊息！' : '一鍵複製回訪關懷'}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenRebook({
+                            name: item.name,
+                            phone: item.phone,
+                            serviceType: item.lastService,
+                            advisorId: item.lastAdvisorId || currentUser?.id || ''
+                          })
+                        }
+                        className="text-xs bg-[#9aa486] hover:bg-[#849070] text-white px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 shadow-sm transition-all"
+                      >
+                        <CalendarPlus size={14} /> 幫客預約
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => openMedicalForPhone(item.phone)}
+                        className="text-xs bg-[#192039] hover:bg-[#151b2b] text-[#e3b5a1] px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 shadow-sm transition-all"
+                      >
+                        <Activity size={14} /> 查看服務紀錄
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* List C: 本月壽星貴賓名單 */}
+      {(sectionFilter === 'all' || sectionFilter === 'birthday') && (
+        <div className="bg-white rounded-2xl border border-stone-200/80 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] overflow-hidden">
+          <div className="px-5 py-4 bg-gradient-to-r from-[#faf1ec] via-[#faf8f5] to-white border-b border-stone-200/80 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Cake className="text-[#c58e75]" size={20} />
+              <h4 className="font-black text-[#192039] text-base">
+                {Number(todayStr.slice(5, 7))} 月壽星貴賓名單
+              </h4>
+              <span className="text-xs font-bold bg-[#192039] text-[#e3b5a1] px-2.5 py-0.5 rounded-full tabular-nums">
+                {filteredBirthdays.length} 位
+              </span>
+            </div>
+            <span className="text-[11px] text-slate-400 font-bold hidden sm:inline">
+              自動依服務紀錄客戶生日資料偵測
+            </span>
+          </div>
+
+          {filteredBirthdays.length === 0 ? (
+            <div className="p-8 text-center text-slate-400 text-sm font-bold bg-[#faf9f6]/60">
+              本月尚無壽星貴賓（客戶資料填寫生日後將自動顯示於此）
+            </div>
+          ) : (
+            <div className="divide-y divide-stone-200/70">
+              {filteredBirthdays.map((item) => {
+                const copyId = `bday-${item.phone}`;
+                const isCopied = copiedKey === copyId;
+                return (
+                  <div
+                    key={item.phone}
+                    className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-[#faf9f6] transition-colors"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-black text-base text-[#192039]">{item.name}</span>
+                        <span className="text-xs text-slate-500 font-mono bg-[#f6f5f0] border border-stone-200/80 px-2 py-0.5 rounded-md tabular-nums">
+                          {item.phone}
+                        </span>
+                        <span className="text-xs font-black bg-[#faf1ec] text-[#7c5340] border border-[#e3b5a1] px-2.5 py-0.5 rounded-full tabular-nums">
+                          🎂 {item.birthMonthDay}
+                        </span>
+                        {item.daysUntil === 0 ? (
+                          <span className="text-xs font-black bg-[#192039] text-[#e3b5a1] px-2.5 py-0.5 rounded-full">
+                            ✨ 今天生日！
+                          </span>
+                        ) : item.daysUntil > 0 ? (
+                          <span className="text-[11px] font-bold bg-[#9aa486]/20 text-[#3f4a32] border border-[#9aa486]/45 px-2 py-0.5 rounded-full tabular-nums">
+                            還有 {item.daysUntil} 天
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-bold bg-stone-100 text-slate-500 px-2 py-0.5 rounded-full tabular-nums">
+                            本月已過（可補寄祝福）
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-slate-500 flex items-center gap-3 flex-wrap tabular-nums">
+                        <span>最近到店：{item.lastVisitDate || '尚無紀錄'}</span>
+                        {item.lastAdvisorName && <span>顧問：{item.lastAdvisorName}</span>}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => handleCopyMessage(copyId, buildBirthdayMessage(item))}
+                        className={`text-xs px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 border transition-all ${
+                          isCopied
+                            ? 'bg-[#9aa486] text-white border-[#9aa486]'
+                            : 'bg-[#faf1ec] text-[#7c5340] border-[#e3b5a1] hover:bg-[#e3b5a1]/30'
+                        }`}
+                      >
+                        {isCopied ? <Check size={14} /> : <Copy size={14} />}
+                        {isCopied ? '已複製生日祝福！' : '一鍵複製壽星祝福'}
                       </button>
 
                       <button

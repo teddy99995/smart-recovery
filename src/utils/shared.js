@@ -412,3 +412,62 @@ export const ADVISOR_SPECIALTY_PRESETS = [
   '高爾夫旋轉伸展',
   '筋膜結構平衡'
 ];
+
+export const SERVICE_CARD_META = {
+  '運動後疲勞恢復': {
+    badge: '人氣首選',
+    durationHint: '60 分鐘建議',
+    tagline: '賽後與高強度訓練後的肌肉張力釋放與循環加速'
+  },
+  '深層肌肉與筋膜放鬆': {
+    badge: '深層釋放',
+    durationHint: '60–90 分鐘',
+    tagline: '針對肩頸背腰與久坐緊繃肌群進行深層舒緩調整'
+  },
+  '動作控制與體態調整': {
+    badge: '進階調整',
+    durationHint: '60 分鐘建議',
+    tagline: '評估日常與運動代償模式，找回流暢活動角度'
+  },
+  '銀髮族活動力促進': {
+    badge: '溫和守護',
+    durationHint: '60 分鐘建議',
+    tagline: '低負擔漸進式伸展與關節活動引導，維持生活品質'
+  },
+  '專項運動表現優化': {
+    badge: '運動專項',
+    durationHint: '60–90 分鐘',
+    tagline: '依跑步、重訓、球類與高爾夫需求規劃專屬恢復策略'
+  },
+  '日常肌力與體能訓練': {
+    badge: '一對一引導',
+    durationHint: '60 分鐘建議',
+    tagline: '建立核心穩定度與日常動作肌力，降低不適反覆發生'
+  },
+  '身體大保養': {
+    badge: '全面重啟',
+    durationHint: '90 分鐘推薦',
+    tagline: '全身主要肌群與筋膜系統完整梳理，推薦定期保養'
+  },
+  '其他（詳情請打在備註）': {
+    badge: '彈性安排',
+    durationHint: '依需求討論',
+    tagline: '有特殊部位或綜合需求，歡迎於上方備註告訴我們'
+  }
+};
+
+export const getHoursUntilAppt = (appt) => {
+  if (!appt?.date || !/^\d{4}-\d{2}-\d{2}$/.test(appt.date)) return -Infinity;
+  const rawSlot =
+    (Array.isArray(appt.timeSlots) && appt.timeSlots[0]) ||
+    appt.exactDisplayTime ||
+    appt.gasTime ||
+    '';
+  const match = String(rawSlot).match(/(\d{1,2}):(\d{2})/);
+  const hh = match ? String(match[1]).padStart(2, '0') : '10';
+  const mm = match ? match[2] : '00';
+  const dt = new Date(`${appt.date}T${hh}:${mm}:00+08:00`);
+  if (isNaN(dt.getTime())) return -Infinity;
+  return (dt.getTime() - Date.now()) / 3600000;
+};
+

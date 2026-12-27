@@ -1,4 +1,4 @@
-import { showToast } from '../utils/uiFeedback';
+import { showToast, confirmDialog } from '../utils/uiFeedback';
 import { useState, useEffect } from 'react';
 import {
   Calendar,
@@ -8,7 +8,9 @@ import {
   ExternalLink,
   Clock,
   MapPin,
-  Download
+  Download,
+  RefreshCw,
+  XCircle
 } from 'lucide-react';
 import {
   doc,
@@ -26,13 +28,20 @@ import {
   normalizeContact,
   getLocalDateStr,
   generateGoogleCalendarLink,
-  exportSingleClientApptToIcs
+  exportSingleClientApptToIcs,
+  getHoursUntilAppt
 } from '../utils/shared';
+import { sendWebhook } from '../utils/webhook';
 import LineBindCard from './LineBindCard';
+import ClientRescheduleModal from './ClientRescheduleModal';
 
 export default function ClientPassportSection({
   searchPhone,
   clientAppts = [],
+  onClientApptsChange,
+  schedules = [],
+  appointments = [],
+  next28Days = [],
   studioConfig,
   customerByNormPhone,
   isBoundOverride
@@ -46,6 +55,8 @@ export default function ClientPassportSection({
     loading: false
   });
   const [confirmingId, setConfirmingId] = useState('');
+  const [cancellingId, setCancellingId] = useState('');
+  const [reschedulingAppt, setReschedulingAppt] = useState(null);
   const [localConfirmedIds, setLocalConfirmedIds] = useState({});
 
   const normPhone = normalizeContact(searchPhone || clientAppts?.[0]?.phone || '');
@@ -132,6 +143,53 @@ export default function ClientPassportSection({
       showToast('確認出席失敗，請稍後再試：' + err.message);
     } finally {
       setConfirmingId('');
+    }
+  };
+
+  const handleClientRescheduled = (apptId, patch) => {
+    onClientApptsChange?.((prev) =>
+      prev.map((a) => (a.id === apptId ? { ...a, ...patch } : a))
+    );
+  };
+
+  const handleClientCancelAppt = async (appt) => {
+    if (!appt?.id || cancellingId) return;
+    const ok = await confirmDialog(
+      `確定要取消 ${appt.date} ${appt.exactDisplayTime || ''} 的「${appt.serviceType || '預約'}」嗎？\n取消後時段將立即釋出給其他貴賓。`
+    );
+    if (!ok) return;
+
+    setCancellingId(appt.id);
+    try {
+      if (!auth.currentUser) {
+        await signInAnonymously(auth);
+      }
+      const nowIso = new Date().toISOString();
+      await updateDoc(doc(db, 'appointments', appt.id), {
+        status: '已取消',
+        cancelledBy: 'client_self',
+        cancelledAt: nowIso
+      });
+      sendWebhook({
+        action: 'cancel',
+        cancelledBy: 'client_self',
+        appointmentId: appt.id,
+        advisorId: appt.advisorId || '',
+        advisorName: appt.advisorName || '',
+        calendarId: '',
+        name: appt.name,
+        date: appt.date,
+        time: appt.gasTime || appt.exactDisplayTime || '',
+        service: appt.serviceType || ''
+      });
+      onClientApptsChange?.((prev) =>
+        prev.map((a) => (a.id === appt.id ? { ...a, status: '已取消' } : a))
+      );
+      showToast('✅ 已完成自助取消，時段已釋出。', 'success');
+    } catch (err) {
+      showToast('取消失敗，請稍後再試或聯繫官方 LINE：' + err.message, 'error');
+    } finally {
+      setCancellingId('');
     }
   };
 
@@ -390,15 +448,34 @@ export default function ClientPassportSection({
                       >
                         <MapPin size={14} /> 路線導航
                       </a>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          showToast('為確保服務品質，如需微調或變更時段，請透過官方 LINE 聯繫我們由專人為您安排！');
-                        }}
-                        className="text-xs sm:text-sm bg-[#f6f5f0] border border-stone-200/80 text-slate-600 px-3 py-2.5 rounded-xl font-bold hover:bg-stone-200/70 transition-colors"
-                      >
-                        申請變更
-                      </button>
+                      {getHoursUntilAppt(appt) > 24 ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setReschedulingAppt(appt)}
+                            className="text-xs sm:text-sm bg-[#faf6f1] border border-[#e3b5a1] text-[#7c5340] px-3 py-2.5 rounded-xl font-bold hover:bg-[#e3b5a1]/25 transition-colors inline-flex items-center gap-1"
+                          >
+                            <RefreshCw size={14} /> 自助改期
+                          </button>
+                          <button
+                            type="button"
+                            disabled={cancellingId === appt.id}
+                            onClick={() => handleClientCancelAppt(appt)}
+                            className="text-xs sm:text-sm bg-rose-50 border border-rose-200 text-rose-600 px-3 py-2.5 rounded-xl font-bold hover:bg-rose-100 transition-colors inline-flex items-center gap-1 disabled:opacity-50"
+                          >
+                            <XCircle size={14} /> {cancellingId === appt.id ? '取消中...' : '自助取消'}
+                          </button>
+                        </>
+                      ) : (
+                        <a
+                          href={studioConfig?.lineOaInviteUrl || 'https://lin.ee/SaYoB3y'}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-xs bg-amber-50 border border-amber-200 text-amber-800 px-3 py-2 rounded-xl font-bold hover:bg-amber-100 transition-colors inline-flex items-center gap-1"
+                        >
+                          24 小時內改期／取消請洽官方 LINE
+                        </a>
+                      )}
                     </div>
                   )}
                 </div>
@@ -502,6 +579,16 @@ export default function ClientPassportSection({
             ))
           )}
         </div>
+      )}
+      {reschedulingAppt && (
+        <ClientRescheduleModal
+          appt={reschedulingAppt}
+          schedules={schedules}
+          appointments={appointments}
+          next28Days={next28Days}
+          onClose={() => setReschedulingAppt(null)}
+          onRescheduled={handleClientRescheduled}
+        />
       )}
     </div>
   );

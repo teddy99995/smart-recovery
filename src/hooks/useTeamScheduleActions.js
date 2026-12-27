@@ -26,6 +26,7 @@ export function useTeamScheduleActions(ctx) {
     rangeStartDate,
     scheduleAdvisorId,
     scheduleDate,
+    schedules = [],
     selectedSlots,
     setActiveAdvisors,
     setAdditionalDates,
@@ -210,6 +211,78 @@ export function useTeamScheduleActions(ctx) {
       }
     };
 
+    const shiftDateDays = (dateStr, deltaDays) => {
+      const [y, m, d] = String(dateStr || '').split('-').map(Number);
+      if (!y || !m || !d) return '';
+      const dt = new Date(y, m - 1, d);
+      dt.setDate(dt.getDate() + deltaDays);
+      return getLocalDateStr(dt);
+    };
+
+    const handleCopyLastWeekSingleDay = () => {
+      if (!scheduleDate || !scheduleAdvisorId) return showToast('請先選擇顧問與日期！');
+      const prevDateStr = shiftDateDays(scheduleDate, -7);
+      const existing = schedules.find(
+        (s) => s.advisorId === scheduleAdvisorId && s.date === prevDateStr
+      );
+      if (existing && Array.isArray(existing.slots) && existing.slots.length > 0) {
+        setSelectedSlots([...existing.slots].sort());
+        showToast(
+          `✅ 已帶入上週同日（${prevDateStr}）的 ${existing.slots.length} 個時段，可微調後按儲存！`,
+          'success'
+        );
+      } else {
+        showToast(`上週同日（${prevDateStr}）查無排班紀錄。`, 'warning');
+      }
+    };
+
+    const handleCopyLastWeekFullWeek = async () => {
+      if (!scheduleDate || !scheduleAdvisorId) return showToast('請先選擇顧問與日期！');
+      const advisorName =
+        teamMembers.find((m) => m.id === scheduleAdvisorId)?.name || scheduleAdvisorId;
+      const sourceEntries = [];
+      for (let i = 0; i < 7; i++) {
+        const targetDate = shiftDateDays(scheduleDate, i);
+        const sourceDate = shiftDateDays(targetDate, -7);
+        const matched = schedules.find(
+          (s) => s.advisorId === scheduleAdvisorId && s.date === sourceDate
+        );
+        if (matched && Array.isArray(matched.slots) && matched.slots.length > 0) {
+          sourceEntries.push({ targetDate, sourceDate, slots: [...matched.slots].sort() });
+        }
+      }
+      if (sourceEntries.length === 0) {
+        showToast('上週（7 天）查無任何排班紀錄可複製。', 'warning');
+        return;
+      }
+      const ok = await confirmDialog(
+        `確定要將「${advisorName}」上週的 ${sourceEntries.length} 天班表，一鍵複製到 ${scheduleDate} 起的未來 7 天嗎？\n(目標週內沒有上週班表的日子不會更動；已有排班的日子將以新時段覆蓋)`
+      );
+      if (!ok) return;
+
+      setIsSavingSchedule(true);
+      try {
+        const batch = writeBatch(db);
+        const nowIso = new Date().toISOString();
+        sourceEntries.forEach(({ targetDate, slots }) => {
+          batch.set(doc(db, 'schedules', `${scheduleAdvisorId}_${targetDate}`), {
+            advisorId: scheduleAdvisorId,
+            date: targetDate,
+            slots,
+            updatedAt: nowIso
+          });
+        });
+        await batch.commit();
+        const mainDay = sourceEntries.find((e) => e.targetDate === scheduleDate);
+        if (mainDay) setSelectedSlots(mainDay.slots);
+        showToast(`✅ 已成功複製上週 ${sourceEntries.length} 天班表！`, 'success');
+      } catch (err) {
+        showToast('複製班表失敗：' + err.message, 'error');
+      } finally {
+        setIsSavingSchedule(false);
+      }
+    };
+
     const handleDeleteFullDay = async (schedId, sDate) => {
       if (await confirmDialog(`確定要刪除 ${sDate} 的所有排班嗎？\n(若有客人已預約該日，客人的預約紀錄仍會保留)`)) {
         try {
@@ -277,5 +350,5 @@ export function useTeamScheduleActions(ctx) {
       if (ok) showToast('✅ 已複製！可直接貼上至 LINE 傳給客人');
     };
 
-  return { handleMoveAdvisorOrder, handleAddAdvisor, handleDeleteAdvisor, handleToggleAdminVisibility, handleSectionSelect, toggleAdminSlot, toggleExtraDate, handleBatchAddRange, handleSaveSchedule, handleDeleteFullDay, handleToggleAdvisor, handleAIGetRecommendation, applyAiService, generatePostSessionAdvice, copyAdvice };
+  return { handleMoveAdvisorOrder, handleAddAdvisor, handleDeleteAdvisor, handleToggleAdminVisibility, handleSectionSelect, toggleAdminSlot, toggleExtraDate, handleBatchAddRange, handleSaveSchedule, handleCopyLastWeekSingleDay, handleCopyLastWeekFullWeek, handleDeleteFullDay, handleToggleAdvisor, handleAIGetRecommendation, applyAiService, generatePostSessionAdvice, copyAdvice };
 }

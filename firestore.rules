@@ -1,0 +1,165 @@
+rules_version = '2';
+
+// ============================================================================
+// 智理運動恢復 Smart Recovery — Firestore Security Rules 參考範本
+// Firebase Project: smart-recovery-9ec63
+// ============================================================================
+// 說明：
+// 1. 目前三站前端採用 Firebase Anonymous Auth + users/{accountId} 密碼驗證，
+//    因此以下規則以「request.auth != null」作為第一層基準防線，並對公開/敏感
+//    集合做出清楚區分。
+// 2. 若未來進一步升級為 Firebase Auth Email/Password + Custom Claims
+//    （例如 request.auth.token.role == 'admin'），可將下方 marked [進階強化]
+//    的規則再收緊至僅限管理員／員工 UID 讀寫。
+// 3. 部署前請先在 Firebase Console → Firestore → Rules 的「Rules Playground」
+//    測試公開預約、護照查詢、報到表單、SSO 跳轉與管理員登入。
+// ============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidRating(rating) {
+      return rating is int && rating >= 1 && rating <= 5;
+    }
+
+    // ------------------------------------------------------------------------
+    // 公開設定集合（預約頁、護照頁、報到頁讀取）
+    // ------------------------------------------------------------------------
+    match /settings/publicTeam {
+      allow read: if isSignedIn();
+      // [進階強化] 上線 Firebase Auth 後改為僅限 admin 寫入
+      allow write: if isSignedIn();
+    }
+
+    match /settings/studioConfig {
+      allow read: if isSignedIn();
+      // [進階強化] 僅限 admin 寫入
+      allow write: if isSignedIn();
+    }
+
+    match /settings/teamConfig {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn();
+    }
+
+    match /settings/priceList {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn();
+    }
+
+    // 老闆私有通知設定（Telegram Token / Discord Webhook）
+    // [進階強化] 升級 Firebase Auth Custom Claims 後應改為：
+    //   allow read, write: if request.auth.token.role == 'admin';
+    match /settings/notificationConfig {
+      allow read, write: if isSignedIn();
+    }
+
+    match /settings/boss_tax_config {
+      allow read, write: if isSignedIn();
+    }
+
+    match /settings/recurring_expenses {
+      allow read, write: if isSignedIn();
+    }
+
+    // ------------------------------------------------------------------------
+    // 一次性跨站 SSO Token（30 秒有效、消費後即刪）
+    // ------------------------------------------------------------------------
+    match /sso_tokens/{tokenId} {
+      allow get: if isSignedIn() && tokenId.matches('^[a-fA-F0-9]{16,96}$');
+      // 禁止 list 避免列舉所有未過期 token
+      allow list: if false;
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasAll(['userId', 'name', 'role', 'createdAt', 'expiresAt'])
+        && request.resource.data.expiresAt is number
+        && request.resource.data.expiresAt <= request.resource.data.createdAt + 60000;
+      allow delete: if isSignedIn();
+      allow update: if false;
+    }
+
+    // ------------------------------------------------------------------------
+    // 客戶滿意度回饋（公開新增，不可覆寫／刪除；後台可更新追蹤狀態）
+    // ------------------------------------------------------------------------
+    match /client_feedbacks/{feedbackId} {
+      allow create: if isSignedIn()
+        && isValidRating(request.resource.data.rating)
+        && request.resource.data.routedTo in ['google_review', 'private_internal'];
+      // [進階強化] 升級 Firebase Auth 後改為僅限 admin / 顧問讀取與更新 followUpStatus
+      allow read, update: if isSignedIn();
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------------
+    // 預約、排班、候補名單
+    // ------------------------------------------------------------------------
+    match /schedules/{schedId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn();
+    }
+
+    match /appointments/{apptId} {
+      allow read, create, update, delete: if isSignedIn();
+    }
+
+    match /waitlist/{waitlistId} {
+      allow read, create, update, delete: if isSignedIn();
+    }
+
+    // ------------------------------------------------------------------------
+    // 客檔、服務紀錄、備忘錄
+    // ------------------------------------------------------------------------
+    match /customers/{customerId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /customerMemos/{memoId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /medical_records/{recordId} {
+      allow read, write: if isSignedIn();
+    }
+
+    // ------------------------------------------------------------------------
+    // 營收、帳務、薪資快照、稽核日誌
+    // [進階強化] 上線 Firebase Auth 後，下列集合應限縮為 admin / staff UID
+    // ------------------------------------------------------------------------
+    match /deposit_plans/{planId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /revenueRecords/{recordId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /ledger_transactions/{txId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /payroll_snapshots/{snapshotId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /audit_logs/{logId} {
+      allow read, create: if isSignedIn();
+      // 稽核日誌只增不改刪
+      allow update, delete: if false;
+    }
+
+    // ------------------------------------------------------------------------
+    // 員工帳號（禁止未登入讀取；前端僅單筆 getDoc 驗證登入）
+    // [進階強化] 建議未來改用 Firebase Auth + Email/Password 取代 pwd 欄位
+    // ------------------------------------------------------------------------
+    match /users/{userId} {
+      allow read, write: if isSignedIn();
+    }
+
+    // 預設拒絕其他未列舉集合
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

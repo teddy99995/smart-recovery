@@ -63,6 +63,8 @@ export default function AppointmentsWarRoomView({
   handleOpenEditModal,
   handleDelete,
   handleOpenRebookModal,
+  unresolvedFeedbackCount = 0,
+  onOpenFeedbackDashboard,
 }) {
   return (
     <div className="space-y-4 p-6 animate-fade-up">
@@ -122,6 +124,26 @@ export default function AppointmentsWarRoomView({
           </div>
         </div>
       </div>
+
+      {isBossOrAdmin && unresolvedFeedbackCount > 0 && (
+        <div className="bg-[#faf1ec] border border-[#e3b5a1] rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+          <div className="flex items-center gap-2.5 text-sm font-black text-[#192039]">
+            <AlertTriangle size={18} className="text-rose-600 shrink-0" />
+            <span>
+              有 <span className="text-rose-600 tabular-nums">{unresolvedFeedbackCount}</span> 則客戶私密回饋 (1–3★) 待追蹤關懷
+            </span>
+          </div>
+          {onOpenFeedbackDashboard && (
+            <button
+              type="button"
+              onClick={onOpenFeedbackDashboard}
+              className="px-3.5 py-1.5 rounded-xl bg-[#192039] hover:bg-[#232d48] text-[#e3b5a1] text-xs font-black transition-colors shadow-xs"
+            >
+              前往處理
+            </button>
+          )}
+        </div>
+      )}
 
       <TomorrowRemindersCard
         appointments={appointments}

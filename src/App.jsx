@@ -142,13 +142,16 @@ export default function App() {
   const [showDailyClosingModal, setShowDailyClosingModal] = useState(false);
   const [showQuickSearch, setShowQuickSearch] = useState(false);
   const [waitlist, setWaitlist] = useState([]);
+  const [clientFeedbacks, setClientFeedbacks] = useState([]);
   const [isRotatingStoreKey, setIsRotatingStoreKey] = useState(false);
   const [payrollSnapshots, setPayrollSnapshots] = useState({});
   const [activeAdvisors, setActiveAdvisors] = useState([]);
   const [isAdminHidden, setIsAdminHidden] = useState(false);
+  const adminHiddenRef = useRef(false);
 
   // Auth & navigation state
   const [currentUser, setCurrentUser] = useState(null);
+  const isLoggedIn = Boolean(currentUser);
   const isBossOrAdmin = currentUser?.role === 'admin' || currentUser?.id === 'ted';
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [isManualLogin, setIsManualLogin] = useState(false);
@@ -410,9 +413,7 @@ export default function App() {
     let unsubPriceList = () => {};
     let unsubStudioConfig = () => {};
     let unsubPlans = () => {};
-    let unsubTeam = () => {};
 
-    let latestAdminHidden = false;
     const initPublicListeners = async () => {
       try {
         if (!auth.currentUser) {
@@ -439,7 +440,7 @@ export default function App() {
         (docSnap) => {
           if (docSnap.exists()) {
             const hidden = docSnap.data().isAdminHidden || false;
-            latestAdminHidden = hidden;
+            adminHiddenRef.current = hidden;
             setActiveAdvisors(docSnap.data().activeIds || []);
             setIsAdminHidden(hidden);
           }
@@ -506,6 +507,35 @@ export default function App() {
         },
         (err) => console.error('deposit_plans 監聽失敗：', err)
       );
+    };
+
+    initPublicListeners();
+
+    return () => {
+      cancelled = true;
+      unsubSched();
+      unsubSettings();
+      unsubPriceList();
+      unsubStudioConfig();
+      unsubPlans();
+    };
+  }, []);
+
+  // 公開端專用：僅在「未登入」狀態監聽去敏版 settings/publicTeam，避免登入後反向覆蓋完整 users 資料（calendarId、commissionRate）
+  useEffect(() => {
+    if (isLoggedIn) return undefined;
+    let cancelled = false;
+    let unsubTeam = () => {};
+
+    const initPublicTeam = async () => {
+      try {
+        if (!auth.currentUser) {
+          await signInAnonymously(auth);
+        }
+      } catch (err) {
+        console.error('Firebase Auth 匿名登入失敗：', err);
+      }
+      if (cancelled) return;
 
       unsubTeam = onSnapshot(
         doc(db, 'settings', 'publicTeam'),
@@ -528,11 +558,11 @@ export default function App() {
           if (cancelled) return;
           const sorted = sortTeamMembers(members);
           setTeamMembers(sorted);
-          setSelectedAnalyticsAdvisors(sorted.map((m) => m.id));
+          setSelectedAnalyticsAdvisors((prev) => (prev.length > 0 ? prev : sorted.map((m) => m.id)));
           if (sorted.length > 0) {
             setLoginForm((prev) => {
               if (prev.account) return prev;
-              const visible = sorted.filter((m) => !(m.id === 'admin' && latestAdminHidden));
+              const visible = sorted.filter((m) => !(m.id === 'admin' && adminHiddenRef.current));
               return { ...prev, account: visible[0]?.id || sorted[0].id };
             });
           }
@@ -545,18 +575,12 @@ export default function App() {
       );
     };
 
-    initPublicListeners();
-
+    initPublicTeam();
     return () => {
       cancelled = true;
-      unsubSched();
-      unsubSettings();
-      unsubPriceList();
-      unsubStudioConfig();
-      unsubPlans();
       unsubTeam();
     };
-  }, []);
+  }, [isLoggedIn]);
 
 
 
@@ -663,33 +687,30 @@ export default function App() {
     }
   }, [teamLoaded, teamMembers]);
 
-  // Appointments listener:
-  // - When logged out: subscribe to upcoming appointments (date >= today) so public booking sees accurate booked slots!
-  // - When logged in: subscribe to all appointments + memos + revenue + customers + payroll snapshots.
+  const emitRealtimeEvents = (newEvents) => {
+    if (!newEvents || newEvents.length === 0) return;
+    setRealtimeEvents((prev) => [...newEvents, ...prev].slice(0, 30));
+    if (
+      pushEnabledRef.current &&
+      typeof window !== 'undefined' &&
+      'Notification' in window &&
+      Notification.permission === 'granted'
+    ) {
+      newEvents.forEach((ev) => {
+        try {
+          new Notification(ev.title, { body: ev.body });
+        } catch {
+          // ignore push errors
+        }
+      });
+    }
+  };
+
+  // Effect A: Time-windowed listeners (appointments & revenueRecords)
+  // Switching history window only re-subscribes these two collections without tearing down the rest.
   useEffect(() => {
     apptSnapInitRef.current = false;
     prevApptsMapRef.current = new Map();
-    custSnapInitRef.current = false;
-    prevCustIntakeMapRef.current = new Map();
-
-    const emitRealtimeEvents = (newEvents) => {
-      if (!newEvents || newEvents.length === 0) return;
-      setRealtimeEvents((prev) => [...newEvents, ...prev].slice(0, 30));
-      if (
-        pushEnabledRef.current &&
-        typeof window !== 'undefined' &&
-        'Notification' in window &&
-        Notification.permission === 'granted'
-      ) {
-        newEvents.forEach((ev) => {
-          try {
-            new Notification(ev.title, { body: ev.body });
-          } catch {
-            // ignore push errors
-          }
-        });
-      }
-    };
 
     const todayStr = getLocalDateStr();
     const apptQuery = currentUser
@@ -771,18 +792,6 @@ export default function App() {
       };
     }
 
-    const unsubMemos = onSnapshot(
-      query(collection(db, 'customerMemos')),
-      (snapshot) => {
-        const memos = {};
-        snapshot.forEach((docSnap) => {
-          memos[docSnap.id] = docSnap.data();
-        });
-        setCustomerMemos(memos);
-      },
-      (err) => console.error('customerMemos 監聽失敗：', err)
-    );
-
     const revenueQuery = effectiveLoadAllHistory
       ? query(collection(db, 'revenueRecords'))
       : query(collection(db, 'revenueRecords'), where('dateStr', '>=', sixMonthsAgoStr));
@@ -795,6 +804,30 @@ export default function App() {
         setRevenueRecords(records);
       },
       (err) => console.error('revenueRecords 監聽失敗：', err)
+    );
+
+    return () => {
+      unsubAppt();
+      unsubRevenue();
+    };
+  }, [currentUser, effectiveLoadAllHistory, sixMonthsAgoStr]);
+
+  // Effect B: Permanent logged-in listeners (memos, customers, snapshots, waitlist, users, client_feedbacks, notificationConfig)
+  useEffect(() => {
+    if (!currentUser) return undefined;
+    custSnapInitRef.current = false;
+    prevCustIntakeMapRef.current = new Map();
+
+    const unsubMemos = onSnapshot(
+      query(collection(db, 'customerMemos')),
+      (snapshot) => {
+        const memos = {};
+        snapshot.forEach((docSnap) => {
+          memos[docSnap.id] = docSnap.data();
+        });
+        setCustomerMemos(memos);
+      },
+      (err) => console.error('customerMemos 監聽失敗：', err)
     );
 
     const unsubCustomers = onSnapshot(
@@ -856,6 +889,17 @@ export default function App() {
       (err) => console.error('waitlist 監聽失敗：', err)
     );
 
+    const unsubFeedbacks = onSnapshot(
+      collection(db, 'client_feedbacks'),
+      (snapshot) => {
+        const list = [];
+        snapshot.forEach((docSnap) => list.push({ id: docSnap.id, ...docSnap.data() }));
+        list.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+        setClientFeedbacks(list);
+      },
+      (err) => console.error('client_feedbacks 監聽失敗：', err)
+    );
+
     const unsubUsersAuthed = onSnapshot(
       collection(db, 'users'),
       (snapshot) => {
@@ -869,7 +913,15 @@ export default function App() {
         });
         const sorted = sortTeamMembers(members);
         setTeamMembers(sorted);
-        setSelectedAnalyticsAdvisors(sorted.map((m) => m.id));
+        setTeamLoaded(true);
+        setSelectedAnalyticsAdvisors((prev) => {
+          if (prev.length === 0) return sorted.map((m) => m.id);
+          const merged = new Set(prev);
+          sorted.forEach((m) => {
+            if (!merged.has(m.id)) merged.add(m.id);
+          });
+          return Array.from(merged);
+        });
         if (isBossOrAdmin && sorted.length > 0) {
           syncPublicTeamDoc(db, sorted).catch(() => {});
         }
@@ -917,16 +969,15 @@ export default function App() {
     }
 
     return () => {
-      unsubAppt();
       unsubMemos();
-      unsubRevenue();
       unsubCustomers();
       unsubSnapshots();
       unsubWaitlist();
+      unsubFeedbacks();
       unsubUsersAuthed();
       unsubNotifConfig();
     };
-  }, [currentUser, isBossOrAdmin, effectiveLoadAllHistory, sixMonthsAgoStr]);
+  }, [currentUser, isBossOrAdmin]);
 
   // Normalized lookup maps for customers & memos
   const customerByNormPhone = useMemo(() => {
@@ -1180,16 +1231,21 @@ export default function App() {
   // Team management
   const [isReorderingTeam, setIsReorderingTeam] = useState(false);
 
+  const unresolvedFeedbackCount = useMemo(
+    () => clientFeedbacks.filter((f) => Number(f.rating) <= 3 && f.followUpStatus !== 'resolved').length,
+    [clientFeedbacks]
+  );
+
   // 操作邏輯（拆至 src/hooks/）
-  const { handleLogin, handleLogout, handleUpdatePassword, handleUpdateCommission, getAdvisorCalendarId, handleUpdateCalendarId, handleUpdateAdvisorProfile, handleTogglePaid, handleUpdateRevenue, handleDeleteRevenue, exportToGoogleSheets, handleSaveStudioConfig, handleMarkCareDone, handleResolveWaitlist, handleDeleteWaitlist, handleRotateStoreKey, handleUnbindCustomerLine, handleAddProduct, handleDeleteProduct, handleAddPlan, handleDeletePlan, handleStartEditPlan, handleSaveEditPlan } = useAdminActions({ currentUser, customerByNormPhone, displayTeam, editPlanForm, editingRevenue, establishStaffSession, isBossOrAdmin, isRotatingStoreKey, loginForm, newPlan, newProduct, payrollSnapshots, priceList, revenueRecords, setAdditionalDates, setAdminTab, setCurrentUser, setEditPlanForm, setEditingAppt, setEditingPlanId, setEditingRevenue, setIsRotatingStoreKey, setIsSavingStudioConfig, setLoginForm, setNewPlan, setNewProduct, setRangeEndDate, setRangeStartDate, setRealtimeEvents, setReceiptCopied, setReceiptCopyBanner, setShowDailyClosingModal, setShowHistoryModal, setShowLoginModal, setShowPOS, setShowPwdModal, setShowQrModal, setShowRebookModal, setStudioConfig, setStudioConfigDraft, setStudioConfigSaved, setUserNewPwd, studioConfigDraft, teamMembers });
+  const { handleLogin, handleLogout, handleUpdatePassword, handleUpdateCommission, getAdvisorCalendarId, handleUpdateCalendarId, handleUpdateAdvisorProfile, handleUpdateFeedbackStatus, handleTogglePaid, handleUpdateRevenue, handleDeleteRevenue, exportToGoogleSheets, handleSaveStudioConfig, handleMarkCareDone, handleResolveWaitlist, handleDeleteWaitlist, handleRotateStoreKey, handleUnbindCustomerLine, handleAddProduct, handleDeleteProduct, handleAddPlan, handleDeletePlan, handleStartEditPlan, handleSaveEditPlan } = useAdminActions({ currentUser, customerByNormPhone, displayTeam, editPlanForm, editingRevenue, establishStaffSession, isBossOrAdmin, isRotatingStoreKey, loginForm, newPlan, newProduct, payrollSnapshots, priceList, revenueRecords, setAdditionalDates, setAdminTab, setClientFeedbacks, setCurrentUser, setEditPlanForm, setEditingAppt, setEditingPlanId, setEditingRevenue, setIsRotatingStoreKey, setIsSavingStudioConfig, setLoginForm, setNewPlan, setNewProduct, setRangeEndDate, setRangeStartDate, setRealtimeEvents, setReceiptCopied, setReceiptCopyBanner, setShowDailyClosingModal, setShowHistoryModal, setShowLoginModal, setShowPOS, setShowPwdModal, setShowQrModal, setShowRebookModal, setStudioConfig, setStudioConfigDraft, setStudioConfigSaved, setUserNewPwd, studioConfigDraft, teamMembers });
   const { handleAddCartItem, handleAddCustomItem, handleClosePos, handleSelectTodayAppt, handleConfirmPayment, handleQuickCheckout, handleOpenPosForCustomer, handleDeductPackage, handleDeductFamilyPackage, handleUpdateApptStatus } = usePosActions({ appointments, calcAdvisor, calcDiscount, calcFinalAmount, cart, cartTotal, currentUser, customItem, customerByNormPhone, customers, getAdvisorCalendarId, isDesignated, isProcessingPkg, isSubmittingPos, isUpdatingStatus, paymentMethod, posApptId, posCustomer, setCalcAdvisor, setCalcDiscount, setCart, setCustomItem, setIsDesignated, setIsProcessingPkg, setIsSubmittingPos, setIsUpdatingStatus, setPaymentMethod, setPosApptId, setPosCustomer, setReceiptCopied, setReceiptCopyBanner, setShowPOS, teamMembers, todayAppointments });
   const { handleEmptySlotClick, handleOpenRebookModal, handleSubmitRebook, handleOpenHistoryModal, handleSaveMemo, handleRemoveBlacklist, handleSubmit, handleSearchAppt, handleInputChange, handleToggleClientSlot, toggleBodyPart, handleDelete, handleOpenEditModal, handleToggleEditSlot, handleSaveEditAppt } = useBookingActions({ activeAdvisors, calTargetAdvisor, clientSearchPhone, editFormData, editingAppt, formData, getAdvisorCalendarId, isRebooking, isSavingEditAppt, isSubmitting, memoByNormPhone, memoInput, rebookCustomer, rebookFormData, schedules, setClientAppts, setConflictError, setEditFormData, setEditingAppt, setFormData, setHasSearched, setIsRebooking, setIsSavingEditAppt, setIsSearchingAppt, setIsSubmitting, setMemoInput, setRebookCustomer, setRebookFormData, setShowHistoryModal, setShowRebookModal, setStatusInput, setSuccessData, showHistoryModal, statusInput, teamMembers });
-  const { handleMoveAdvisorOrder, handleAddAdvisor, handleDeleteAdvisor, handleToggleAdminVisibility, handleSectionSelect, toggleAdminSlot, toggleExtraDate, handleBatchAddRange, handleSaveSchedule, handleDeleteFullDay, handleToggleAdvisor, handleAIGetRecommendation, applyAiService, generatePostSessionAdvice, copyAdvice } = useTeamScheduleActions({ activeAdvisors, additionalDates, adviceMap, aiInput, aiRec, currentUser, isAdminHidden, isBossOrAdmin, isReorderingTeam, newAdvisor, rangeEndDate, rangeStartDate, scheduleAdvisorId, scheduleDate, selectedSlots, setActiveAdvisors, setAdditionalDates, setAdviceMap, setAiRec, setFormData, setIsReorderingTeam, setIsSavingSchedule, setLoadingAi, setNewAdvisor, setRangeEndDate, setRangeStartDate, setSelectedSlots, teamMembers });
+  const { handleMoveAdvisorOrder, handleAddAdvisor, handleDeleteAdvisor, handleToggleAdminVisibility, handleSectionSelect, toggleAdminSlot, toggleExtraDate, handleBatchAddRange, handleSaveSchedule, handleCopyLastWeekSingleDay, handleCopyLastWeekFullWeek, handleDeleteFullDay, handleToggleAdvisor, handleAIGetRecommendation, applyAiService, generatePostSessionAdvice, copyAdvice } = useTeamScheduleActions({ activeAdvisors, additionalDates, adviceMap, aiInput, aiRec, currentUser, isAdminHidden, isBossOrAdmin, isReorderingTeam, newAdvisor, rangeEndDate, rangeStartDate, scheduleAdvisorId, scheduleDate, schedules, selectedSlots, setActiveAdvisors, setAdditionalDates, setAdviceMap, setAiRec, setFormData, setIsReorderingTeam, setIsSavingSchedule, setLoadingAi, setNewAdvisor, setRangeEndDate, setRangeStartDate, setSelectedSlots, teamMembers });
 
 
   const isFeedbackRoute =
     typeof window !== 'undefined' &&
-    (window.location.pathname === '/feedback' ||
+    (window.location.pathname.replace(/\/+$/, '') === '/feedback' ||
       new URLSearchParams(window.location.search).get('view') === 'feedback');
 
   // ==============================================
@@ -1413,6 +1469,10 @@ export default function App() {
             teamMembers={teamMembers}
             activeAdvisors={activeAdvisors}
             clientAvailableSlots={clientAvailableSlots}
+            schedules={schedules}
+            appointments={appointments}
+            next28Days={next28Days}
+            priceList={priceList}
             aiInput={aiInput}
             setAiInput={setAiInput}
             aiRec={aiRec}
@@ -1422,6 +1482,7 @@ export default function App() {
             clientSearchPhone={clientSearchPhone}
             setClientSearchPhone={setClientSearchPhone}
             clientAppts={clientAppts}
+            setClientAppts={setClientAppts}
             hasSearched={hasSearched}
             setHasSearched={setHasSearched}
             isSearchingAppt={isSearchingAppt}
@@ -1533,13 +1594,26 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setAdminTab('analytics')}
-                      className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center gap-2 lg:gap-3 transition-all duration-200 ${
+                      className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center justify-between gap-2 lg:gap-3 transition-all duration-200 ${
                         adminTab === 'analytics'
                           ? 'bg-[#e3b5a1] text-[#192039] shadow-sm'
                           : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
                       }`}
                     >
-                      <BarChart size={17} className="shrink-0" /> 營業營收
+                      <span className="flex items-center gap-2 lg:gap-3">
+                        <BarChart size={17} className="shrink-0" /> 營業營收
+                      </span>
+                      {unresolvedFeedbackCount > 0 && (
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-black tabular-nums ${
+                            adminTab === 'analytics'
+                              ? 'bg-[#192039] text-[#e3b5a1]'
+                              : 'bg-rose-500 text-white'
+                          }`}
+                        >
+                          {unresolvedFeedbackCount}
+                        </span>
+                      )}
                     </button>
                     <button
                       type="button"
@@ -1707,6 +1781,7 @@ export default function App() {
                 <Suspense fallback={LAZY_FALLBACK}>
                   <AnalyticsView
                     currentUser={currentUser}
+                    isBossOrAdmin={isBossOrAdmin}
                     selectedMonth={selectedMonth}
                     setSelectedMonth={setSelectedMonth}
                     availableMonths={availableMonths}
@@ -1722,6 +1797,8 @@ export default function App() {
                     handleDeleteRevenue={handleDeleteRevenue}
                     loadAllHistory={loadAllHistory}
                     onToggleLoadAllHistory={handleToggleLoadAllHistory}
+                    clientFeedbacks={clientFeedbacks}
+                    onUpdateFeedbackStatus={handleUpdateFeedbackStatus}
                   />
                 </Suspense>
               )}
@@ -1767,6 +1844,8 @@ export default function App() {
                     handleOpenEditModal={handleOpenEditModal}
                     handleDelete={handleDelete}
                     handleOpenRebookModal={handleOpenRebookModal}
+                    unresolvedFeedbackCount={unresolvedFeedbackCount}
+                    onOpenFeedbackDashboard={() => setAdminTab('analytics')}
                   />
                 </Suspense>
               )}
@@ -1820,6 +1899,8 @@ export default function App() {
                     toggleExtraDate={toggleExtraDate}
                     handleSaveSchedule={handleSaveSchedule}
                     isSavingSchedule={isSavingSchedule}
+                    handleCopyLastWeekSingleDay={handleCopyLastWeekSingleDay}
+                    handleCopyLastWeekFullWeek={handleCopyLastWeekFullWeek}
                     advisorFutureSchedules={advisorFutureSchedules}
                     handleDeleteFullDay={handleDeleteFullDay}
                   />

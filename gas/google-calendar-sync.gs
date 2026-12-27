@@ -91,6 +91,9 @@ function sendTomorrowReminders() {
   var idToken = getFirebaseAnonToken_();
   if (!idToken) return;
 
+  // 順手清理過期超過 1 小時的一次性 SSO Token，避免集合累積
+  cleanupExpiredSsoTokens_(idToken);
+
   var studioCfg = getFirestoreStudioConfig_(idToken);
   var mapsUrl = studioCfg.studioMapsUrl || DEFAULT_MAPS_URL;
 
@@ -474,16 +477,24 @@ function handleAppWebhook_(params) {
   // 📅 4. 預約新增 / 改期 / 取消 / 刪除
   var spreadsheet = SpreadsheetApp.openById(MASTER_SHEET_ID);
   var sheet = spreadsheet.getSheets()[0];
+  var calCache = {};
+  params.calendarId = resolveAdvisorCalendarId_(idToken, params.advisorId, params.calendarId, calCache);
 
   if (action === "reschedule") {
     var oldDate = params.oldDate || params.date;
     var oldTime = params.oldTime || "未提供";
+    var resolvedOldCalId = resolveAdvisorCalendarId_(
+      idToken,
+      params.oldAdvisorId || params.advisorId,
+      params.oldCalendarId,
+      calCache
+    );
 
     deleteCalendarEvent_({
       appointmentId: params.appointmentId,
       name: params.name,
       date: oldDate,
-      calendarId: params.oldCalendarId || params.calendarId || ""
+      calendarId: resolvedOldCalId || params.calendarId || ""
     });
 
     deleteSheetRow_(sheet, oldDate, params.name);
@@ -501,13 +512,33 @@ function handleAppWebhook_(params) {
       "\n✅ Google 日曆與試算表已自動同步更新！";
   } else if (action === "cancel" || action === "delete") {
     if (action === "cancel") {
+      var cancelTitle =
+        params.cancelledBy === "client_self"
+          ? "🔄【智理運動恢復 - 貴賓自助取消通知】🔄"
+          : "⚠️【智理運動恢復 - 取消通知】⚠️";
       message =
-        "⚠️【智理運動恢復 - 取消通知】⚠️\n\n" +
+        cancelTitle + "\n\n" +
         "👤 姓名：" + params.name + "\n" +
         "📅 日期：" + params.date + "\n" +
         "⏰ 時間：" + (params.time || "未提供") + "\n" +
         "📌 項目：" + (params.service || "未提供") + "\n\n" +
-        "💡 日曆與試算表紀錄已自動刪除釋出（可檢查候補名單遞補）！";
+        "💡 日曆與試算表紀錄已自動刪除釋出！";
+
+      var matchedWaitlist = idToken && params.date
+        ? queryWaitingWaitlistByDate_(idToken, params.date)
+        : [];
+      if (matchedWaitlist.length > 0) {
+        message += "\n\n🎯【該日候補名單自動匹配 (" + matchedWaitlist.length + " 位)】";
+        for (var w = 0; w < matchedWaitlist.length; w++) {
+          var wl = matchedWaitlist[w];
+          message +=
+            "\n" +
+            (w + 1) + ". " + (wl.name || "貴賓") +
+            " (" + (wl.phone || "未填電話") + ")" +
+            "｜偏好：" + (wl.preferredPeriod || "不限") +
+            (wl.advisorName ? "｜指定：" + wl.advisorName : "");
+        }
+      }
     }
 
     deleteCalendarEvent_({
@@ -1097,6 +1128,98 @@ function getAdvisorEmailFromFirestore_(idToken, advisorId) {
     return String(u.notifyEmail || u.calendarId || "").trim();
   } catch (err) {
     return "";
+  }
+}
+
+function resolveAdvisorCalendarId_(idToken, advisorId, providedCalId, cache) {
+  var direct = String(providedCalId || "").trim();
+  if (direct) return direct;
+  var cleanId = String(advisorId || "").trim();
+  if (!idToken || !cleanId || cleanId === "any") return "";
+  if (cache && Object.prototype.hasOwnProperty.call(cache, cleanId)) {
+    return cache[cleanId];
+  }
+  try {
+    var res = UrlFetchApp.fetch(firestoreBaseUrl_() + "/users/" + encodeURIComponent(cleanId), {
+      headers: { Authorization: "Bearer " + idToken },
+      muteHttpExceptions: true
+    });
+    var calId = "";
+    if (res.getResponseCode() === 200) {
+      var u = parseFsDoc_(JSON.parse(res.getContentText()));
+      calId = String(u.calendarId || "").trim();
+    }
+    if (cache) cache[cleanId] = calId;
+    return calId;
+  } catch (err) {
+    if (cache) cache[cleanId] = "";
+    return "";
+  }
+}
+
+function queryWaitingWaitlistByDate_(idToken, targetDate) {
+  try {
+    var res = UrlFetchApp.fetch(firestoreBaseUrl_() + ":runQuery", {
+      method: "post",
+      contentType: "application/json",
+      headers: { Authorization: "Bearer " + idToken },
+      payload: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: "waitlist" }],
+          where: {
+            fieldFilter: {
+              field: { fieldPath: "date" },
+              op: "EQUAL",
+              value: { stringValue: String(targetDate || "") }
+            }
+          }
+        }
+      }),
+      muteHttpExceptions: true
+    });
+    var rows = JSON.parse(res.getContentText() || "[]");
+    var list = [];
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].document) {
+        var docObj = parseFsDoc_(rows[i].document);
+        if (docObj.status === "waiting") list.push(docObj);
+      }
+    }
+    return list;
+  } catch (err) {
+    console.log("查詢候補名單失敗：" + err);
+    return [];
+  }
+}
+
+function cleanupExpiredSsoTokens_(idToken) {
+  if (!idToken) return;
+  try {
+    var res = UrlFetchApp.fetch(firestoreBaseUrl_() + "/sso_tokens?pageSize=100", {
+      headers: { Authorization: "Bearer " + idToken },
+      muteHttpExceptions: true
+    });
+    if (res.getResponseCode() !== 200) return;
+    var body = JSON.parse(res.getContentText() || "{}");
+    var docs = Array.isArray(body.documents) ? body.documents : [];
+    var cutoff = Date.now() - 60 * 60 * 1000;
+    var deleted = 0;
+    for (var i = 0; i < docs.length && deleted < 50; i++) {
+      var parsed = parseFsDoc_(docs[i]);
+      var expiresAt = Number(parsed.expiresAt || 0);
+      if (expiresAt > 0 && expiresAt < cutoff && docs[i].name) {
+        var delUrl = "https://firestore.googleapis.com/v1/" + docs[i].name;
+        UrlFetchApp.fetch(delUrl, {
+          method: "delete",
+          headers: { Authorization: "Bearer " + idToken },
+          muteHttpExceptions: true
+        });
+        deleted++;
+      }
+    }
+    if (deleted > 0) console.log("已清理過期 sso_tokens：" + deleted + " 筆");
+  } catch (err) {
+    console.log("清理過期 sso_tokens 略過：" + err);
   }
 }
 

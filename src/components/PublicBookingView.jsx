@@ -8,7 +8,7 @@ import { doc, getDoc, collection, addDoc } from 'firebase/firestore';
 import { signInAnonymously } from 'firebase/auth';
 import { db, auth } from '../config/firebase';
 import {
-  BODY_PARTS, SERVICE_TYPES, SUITE_URLS, normalizeContact,
+  BODY_PARTS, SERVICE_TYPES, SERVICE_CARD_META, SUITE_URLS, normalizeContact,
   getLocalDateStr, generateGoogleCalendarLink, exportSingleClientApptToIcs, copyToClipboard
 } from '../utils/shared';
 import LineBindCard from './LineBindCard';
@@ -88,6 +88,10 @@ export default function PublicBookingView({
   teamMembers,
   activeAdvisors,
   clientAvailableSlots,
+  schedules = [],
+  appointments = [],
+  next28Days = [],
+  priceList,
   aiInput,
   setAiInput,
   aiRec,
@@ -97,6 +101,7 @@ export default function PublicBookingView({
   clientSearchPhone,
   setClientSearchPhone,
   clientAppts,
+  setClientAppts,
   hasSearched,
   setHasSearched,
   isSearchingAppt,
@@ -681,21 +686,62 @@ export default function PublicBookingView({
                       </button>
                     </div>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                  <div className="space-y-6">
                     <div>
-                      <label className="block text-base font-bold text-slate-600 mb-2">預約項目 *</label>
-                      <select
-                        name="serviceType"
-                        value={formData.serviceType}
-                        onChange={handleInputChange}
-                        className="w-full p-4 bg-[#f6f5f0] border border-stone-200/80 rounded-2xl text-base outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] transition-all"
-                        required
-                      >
-                        <option value="" disabled>請選擇服務</option>
-                        {SERVICE_TYPES.map((type) => (
-                          <option key={type} value={type}>{type}</option>
-                        ))}
-                      </select>
+                      <div className="flex items-center justify-between gap-2 mb-2.5">
+                        <label className="block text-base font-bold text-slate-600">預約項目 *</label>
+                        <span className="text-[11px] font-bold text-[#7c5340] bg-[#faf1ec] border border-[#e3b5a1]/60 px-2.5 py-0.5 rounded-full tabular-nums">
+                          標準單堂 NT${(priceList?.services?.[0]?.price || 1600).toLocaleString()} 起
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        {SERVICE_TYPES.map((type) => {
+                          const selected = formData.serviceType === type;
+                          const meta = SERVICE_CARD_META[type] || {
+                            badge: '推薦服務',
+                            durationHint: '60 分鐘建議',
+                            tagline: '專屬客製運動恢復與身體調整'
+                          };
+                          return (
+                            <button
+                              key={type}
+                              type="button"
+                              onClick={() => setFormData((prev) => ({ ...prev, serviceType: type }))}
+                              className={`text-left p-3.5 rounded-2xl border-2 transition-all flex flex-col gap-1.5 ${
+                                selected
+                                  ? 'border-[#192039] bg-[#192039]/[0.04] shadow-sm'
+                                  : 'border-stone-200/80 bg-white hover:border-[#e3b5a1]'
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <span className="font-black text-sm text-[#192039] leading-snug">
+                                  {type}
+                                </span>
+                                {selected ? (
+                                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-[#192039] text-[#e3b5a1] shrink-0">
+                                    已選
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#f3ece4] text-[#7c5340] border border-[#e3b5a1]/45 shrink-0">
+                                    {meta.badge}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] font-semibold text-slate-500 leading-snug">
+                                {meta.tagline}
+                              </p>
+                              <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px] font-bold text-[#556045] tabular-nums">
+                                <span>⏱ {meta.durationHint}</span>
+                                {!type.startsWith('其他') && (
+                                  <span className="text-[#8e5b46]">
+                                    單堂參考 NT${(priceList?.services?.[0]?.price || 1600).toLocaleString()}
+                                  </span>
+                                )}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
                     <div>
                       <label className="block text-base font-bold text-slate-600 mb-2.5">
@@ -951,6 +997,10 @@ export default function PublicBookingView({
             <ClientPassportSection
               searchPhone={clientSearchPhone}
               clientAppts={clientAppts}
+              onClientApptsChange={setClientAppts}
+              schedules={schedules}
+              appointments={appointments}
+              next28Days={next28Days}
               studioConfig={studioConfig}
               customerByNormPhone={customerByNormPhone}
               isBoundOverride={trackingLineBound}
