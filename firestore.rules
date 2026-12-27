@@ -143,6 +143,10 @@ service cloud.firestore {
       allow read, write: if isSignedIn();
     }
 
+    match /daily_closings/{closingId} {
+      allow read, write: if isSignedIn();
+    }
+
     match /audit_logs/{logId} {
       allow read, create: if isSignedIn();
       // 稽核日誌只增不改刪
