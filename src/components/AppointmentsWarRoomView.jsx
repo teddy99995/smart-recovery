@@ -1,3 +1,4 @@
+import { confirmDialog } from '../utils/uiFeedback';
 import {
   Clipboard,
   AlertTriangle,
@@ -413,9 +414,9 @@ export default function AppointmentsWarRoomView({
                     <button
                       type="button"
                       disabled={isUpdatingStatus}
-                      onClick={() => {
+                      onClick={async () => {
                         if (
-                          window.confirm(
+                          await confirmDialog(
                             `確定要取消 ${appt.name} (${appt.date} ${appt.exactDisplayTime || ''}) 的預約嗎？`
                           )
                         ) {

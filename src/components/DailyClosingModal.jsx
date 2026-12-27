@@ -1,3 +1,4 @@
+import { showToast } from '../utils/uiFeedback';
 import { useState, useMemo } from 'react';
 import {
   ShieldCheck,
@@ -177,7 +178,7 @@ export default function DailyClosingModal({
       setSavedDone(true);
       setTimeout(() => setSavedDone(false), 3500);
     } catch (err) {
-      alert('日結封存失敗：' + err.message);
+      showToast('日結封存失敗：' + err.message);
     } finally {
       setIsSaving(false);
     }

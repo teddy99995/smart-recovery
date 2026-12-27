@@ -1,3 +1,4 @@
+import { showToast, confirmDialog } from '../utils/uiFeedback';
 import { deleteDoc, doc, setDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { SERVICE_TYPES, ALL_TIME_SLOTS, getLocalDateStr, copyToClipboard } from '../utils/shared';
@@ -64,7 +65,7 @@ export function useTeamScheduleActions(ctx) {
           detail: `調整顧問排序：${moved.name || moved.id}（位置 ${index + 1} → ${targetIndex + 1}）`
         });
       } catch (err) {
-        alert('調整順序失敗：' + err.message);
+        showToast('調整順序失敗：' + err.message);
       } finally {
         setIsReorderingTeam(false);
       }
@@ -73,7 +74,7 @@ export function useTeamScheduleActions(ctx) {
     const handleAddAdvisor = async (e) => {
       e.preventDefault();
       if (teamMembers.find((m) => m.id === newAdvisor.id)) {
-        return alert('帳號ID已存在，請使用另一個英文帳號！');
+        return showToast('帳號ID已存在，請使用另一個英文帳號！');
       }
       try {
         const advisorData = {
@@ -87,16 +88,16 @@ export function useTeamScheduleActions(ctx) {
         const updatedActive = Array.from(new Set([...activeAdvisors, newAdvisor.id]));
         await setDoc(doc(db, 'settings', 'teamConfig'), { activeIds: updatedActive }, { merge: true });
         setNewAdvisor({ id: '', name: '', pwd: '', role: 'advisor', commissionRate: 50, calendarId: '' });
-        alert('✅ 新增團隊成員成功！');
+        showToast('✅ 新增團隊成員成功！');
       } catch (err) {
-        alert('新增失敗：' + err.message);
+        showToast('新增失敗：' + err.message);
       }
     };
 
     const handleDeleteAdvisor = async (id, name) => {
-      if (id === 'ted' || id === 'admin') return alert('⚠️ 無法刪除最高管理員！');
+      if (id === 'ted' || id === 'admin') return showToast('⚠️ 無法刪除最高管理員！');
       if (
-        !window.confirm(
+        !await confirmDialog(
           `確定要徹底刪除團隊成員「${name}」嗎？\n(過去由他服務的訂單依然會保留姓名，不會影響營收數據)`
         )
       ) {
@@ -116,18 +117,18 @@ export function useTeamScheduleActions(ctx) {
           target: id,
           detail: `刪除團隊成員：${name} (${id})`
         });
-        alert('🗑️ 團隊成員已刪除！');
+        showToast('🗑️ 團隊成員已刪除！');
       } catch (err) {
-        alert('刪除失敗：' + err.message);
+        showToast('刪除失敗：' + err.message);
       }
     };
 
     const handleToggleAdminVisibility = async () => {
       try {
         await setDoc(doc(db, 'settings', 'teamConfig'), { isAdminHidden: !isAdminHidden }, { merge: true });
-        alert(isAdminHidden ? '✅ 最高管理員已顯示於選單。' : '🛡️ 最高管理員已隱藏！請在登入時使用「手動輸入」來登入。');
+        showToast(isAdminHidden ? '✅ 最高管理員已顯示於選單。' : '🛡️ 最高管理員已隱藏！請在登入時使用「手動輸入」來登入。');
       } catch (err) {
-        alert('設定失敗：' + err.message);
+        showToast('設定失敗：' + err.message);
       }
     };
 
@@ -150,7 +151,7 @@ export function useTeamScheduleActions(ctx) {
 
     const toggleExtraDate = (dateStr) => {
       if (dateStr === scheduleDate) {
-        alert('此日期已是上方選擇的主排班日期！');
+        showToast('此日期已是上方選擇的主排班日期！');
         return;
       }
       setAdditionalDates((prev) =>
@@ -159,8 +160,8 @@ export function useTeamScheduleActions(ctx) {
     };
 
     const handleBatchAddRange = () => {
-      if (!rangeStartDate || !rangeEndDate) return alert('請填寫開始與結束日期！');
-      if (new Date(rangeEndDate) < new Date(rangeStartDate)) return alert('結束日期不能早於開始日期！');
+      if (!rangeStartDate || !rangeEndDate) return showToast('請填寫開始與結束日期！');
+      if (new Date(rangeEndDate) < new Date(rangeStartDate)) return showToast('結束日期不能早於開始日期！');
       const [sy, sm, sd] = rangeStartDate.split('-').map(Number);
       const [ey, em, ed] = rangeEndDate.split('-').map(Number);
       const currentDate = new Date(sy, sm - 1, sd);
@@ -173,14 +174,14 @@ export function useTeamScheduleActions(ctx) {
       }
       if (addedList.length > 0) {
         setAdditionalDates((prev) => [...prev, ...addedList].sort());
-        alert(`✅ 已成功匯入 ${addedList.length} 天！`);
+        showToast(`✅ 已成功匯入 ${addedList.length} 天！`);
         setRangeStartDate('');
         setRangeEndDate('');
       }
     };
 
     const handleSaveSchedule = async () => {
-      if (!scheduleDate || !scheduleAdvisorId) return alert('請先選擇顧問與日期！');
+      if (!scheduleDate || !scheduleAdvisorId) return showToast('請先選擇顧問與日期！');
       setIsSavingSchedule(true);
       try {
         const batch = writeBatch(db);
@@ -196,28 +197,28 @@ export function useTeamScheduleActions(ctx) {
             });
         });
         await batch.commit();
-        alert(`✅ 排班設定已成功套用至 ${1 + additionalDates.length} 個日期！`);
+        showToast(`✅ 排班設定已成功套用至 ${1 + additionalDates.length} 個日期！`);
         setAdditionalDates([]);
       } catch (err) {
-        alert('儲存失敗：' + err.message);
+        showToast('儲存失敗：' + err.message);
       } finally {
         setIsSavingSchedule(false);
       }
     };
 
     const handleDeleteFullDay = async (schedId, sDate) => {
-      if (window.confirm(`確定要刪除 ${sDate} 的所有排班嗎？\n(若有客人已預約該日，客人的預約紀錄仍會保留)`)) {
+      if (await confirmDialog(`確定要刪除 ${sDate} 的所有排班嗎？\n(若有客人已預約該日，客人的預約紀錄仍會保留)`)) {
         try {
           await deleteDoc(doc(db, 'schedules', schedId));
           if (sDate === scheduleDate) setSelectedSlots([]);
         } catch (err) {
-          alert('刪除失敗：' + err.message);
+          showToast('刪除失敗：' + err.message);
         }
       }
     };
 
     const handleToggleAdvisor = async (advisorId) => {
-      if (!isBossOrAdmin) return alert('權限不足：只有管理員能夠更改顧問前台顯示狀態！');
+      if (!isBossOrAdmin) return showToast('權限不足：只有管理員能夠更改顧問前台顯示狀態！');
       const newActiveIds = activeAdvisors.includes(advisorId)
         ? activeAdvisors.filter((id) => id !== advisorId)
         : [...activeAdvisors, advisorId];
@@ -225,7 +226,7 @@ export function useTeamScheduleActions(ctx) {
       try {
         await setDoc(doc(db, 'settings', 'teamConfig'), { activeIds: newActiveIds }, { merge: true });
       } catch {
-        alert('狀態更新失敗，請檢查網路連線。');
+        showToast('狀態更新失敗，請檢查網路連線。');
       }
     };
 
@@ -248,9 +249,9 @@ export function useTeamScheduleActions(ctx) {
       const matchedService = SERVICE_TYPES.find((s) => aiRec && aiRec.includes(s));
       if (matchedService) {
         setFormData((prev) => ({ ...prev, serviceType: matchedService }));
-        alert(`✅ 已為您自動套用服務：${matchedService}`);
+        showToast(`✅ 已為您自動套用服務：${matchedService}`);
       } else {
-        alert('請手動在下方表單選擇對應的服務喔！');
+        showToast('請手動在下方表單選擇對應的服務喔！');
       }
     };
 
@@ -269,7 +270,7 @@ export function useTeamScheduleActions(ctx) {
       const text = adviceMap[apptId];
       if (!text) return;
       const ok = await copyToClipboard(text);
-      if (ok) alert('✅ 已複製！可直接貼上至 LINE 傳給客人');
+      if (ok) showToast('✅ 已複製！可直接貼上至 LINE 傳給客人');
     };
 
   return { handleMoveAdvisorOrder, handleAddAdvisor, handleDeleteAdvisor, handleToggleAdminVisibility, handleSectionSelect, toggleAdminSlot, toggleExtraDate, handleBatchAddRange, handleSaveSchedule, handleDeleteFullDay, handleToggleAdvisor, handleAIGetRecommendation, applyAiService, generatePostSessionAdvice, copyAdvice };

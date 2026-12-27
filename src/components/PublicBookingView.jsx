@@ -1,14 +1,15 @@
+import { showToast } from '../utils/uiFeedback';
 import { useState, useEffect } from 'react';
 import {
   Calendar, CheckCircle, MessageSquare, PlusCircle,
-  RefreshCw, Sparkles, AlertTriangle, FileText, Copy, Check, ExternalLink, X
+  RefreshCw, Sparkles, AlertTriangle, FileText, Copy, Check, ExternalLink, X, MapPin, Download
 } from 'lucide-react';
 import { doc, getDoc, collection, addDoc } from 'firebase/firestore';
 import { signInAnonymously } from 'firebase/auth';
 import { db, auth } from '../config/firebase';
 import {
   BODY_PARTS, SERVICE_TYPES, SUITE_URLS, normalizeContact,
-  getLocalDateStr, generateGoogleCalendarLink, copyToClipboard
+  getLocalDateStr, generateGoogleCalendarLink, exportSingleClientApptToIcs, copyToClipboard
 } from '../utils/shared';
 import LineBindCard from './LineBindCard';
 import ClientPassportSection from './ClientPassportSection';
@@ -220,11 +221,11 @@ export default function PublicBookingView({
     const cleanName = (formData.name || '').trim();
     const cleanPhone = normalizeContact(formData.phone || '');
     if (!cleanName || !cleanPhone) {
-      alert('請先在上方填寫您的「姓名」與「聯絡電話」，即可一鍵登記候補！');
+      showToast('請先在上方填寫您的「姓名」與「聯絡電話」，即可一鍵登記候補！');
       return;
     }
     if (!formData.date) {
-      alert('請先選擇您希望候補的「日期」！');
+      showToast('請先選擇您希望候補的「日期」！');
       return;
     }
     setIsSavingWaitlist(true);
@@ -255,7 +256,7 @@ export default function PublicBookingView({
         setShowWaitlistForm(false);
       }, 4000);
     } catch (err) {
-      alert('登記候補失敗：' + err.message);
+      showToast('登記候補失敗：' + err.message);
     } finally {
       setIsSavingWaitlist(false);
     }
@@ -353,13 +354,45 @@ export default function PublicBookingView({
                 </div>
               )}
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-2.5">
+                <a
+                  href={generateGoogleCalendarLink(successData?.date, successData?.time, successData?.service, successData?.advisor)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="bg-blue-50/80 hover:bg-blue-100/80 text-blue-700 border border-blue-200/80 py-3.5 px-3 rounded-xl font-bold text-sm sm:text-base flex items-center justify-center gap-2 transition-colors"
+                >
+                  <Calendar size={18} /> Google 行事曆
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const mapsUrl = (studioConfig?.studioMapsUrl || '').trim() || 'https://www.google.com/maps/search/?api=1&query=智理運動恢復';
+                    const ok = exportSingleClientApptToIcs({
+                      name: successData?.name,
+                      date: successData?.date,
+                      time: successData?.time,
+                      service: successData?.service,
+                      advisor: successData?.advisor,
+                      mapsUrl
+                    });
+                    if (ok) {
+                      showToast('✅ 已下載 .ics 行事曆檔，點擊即可加入 iPhone／手機行事曆！', 'success');
+                    } else {
+                      showToast('無法產生行事曆檔，請改用 Google 行事曆。', 'warning');
+                    }
+                  }}
+                  className="bg-[#192039] hover:bg-[#242e4f] text-[#e3b5a1] py-3.5 px-3 rounded-xl font-bold text-sm sm:text-base flex items-center justify-center gap-2 transition-colors shadow-sm"
+                >
+                  <Download size={18} /> Apple / 手機行事曆
+                </button>
+              </div>
               <a
-                href={generateGoogleCalendarLink(successData?.date, successData?.time, successData?.service, successData?.advisor)}
+                href={(studioConfig?.studioMapsUrl || '').trim() || 'https://www.google.com/maps/search/?api=1&query=智理運動恢復'}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full bg-blue-50/80 hover:bg-blue-100/80 text-blue-700 border border-blue-200/80 py-4 rounded-xl font-bold text-lg flex items-center justify-center gap-2 mb-3 transition-colors"
+                className="w-full bg-[#eef5ec] hover:bg-[#e1eedd] text-[#3d6b47] border border-[#9aa486]/50 py-3 rounded-xl font-bold text-sm sm:text-base flex items-center justify-center gap-2 mb-4 transition-colors"
               >
-                <Calendar size={20} /> 將行程加入 Google 行事曆
+                <MapPin size={18} /> Google Maps 一鍵路線導航
               </a>
               <div className="bg-[#f6f5f0] rounded-2xl p-5 border border-stone-200/80 mb-6 text-left">
                 <h3 className="text-xs font-bold text-slate-400 tracking-[0.2em] mb-4 border-b border-stone-200/80 pb-3 uppercase">
@@ -457,6 +490,52 @@ export default function PublicBookingView({
             </div>
           ) : (
             <div className="space-y-6">
+              {/* 3 步驟預約進度條 */}
+              {(() => {
+                const step1Done = Boolean(formData.isFirstTime && formData.date && formData.timeSlots?.length > 0);
+                const step2Done = Boolean(formData.name?.trim() && formData.phone?.trim() && formData.serviceType);
+                const steps = [
+                  { num: '1', label: '時段與方式', done: step1Done, active: !step1Done },
+                  { num: '2', label: '聯絡與體況', done: step2Done, active: step1Done && !step2Done },
+                  { num: '3', label: '確認送出', done: false, active: step1Done && step2Done }
+                ];
+                return (
+                  <div className="bg-[#f6f5f0] border border-stone-200/80 rounded-2xl px-4 py-3 flex items-center justify-between gap-2">
+                    {steps.map((st, idx) => (
+                      <div key={st.num} className="flex items-center flex-1 min-w-0 last:flex-initial">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className={`w-6 h-6 rounded-full text-xs font-black flex items-center justify-center shrink-0 transition-all ${
+                              st.done
+                                ? 'bg-[#9aa486] text-white'
+                                : st.active
+                                  ? 'bg-[#192039] text-[#e3b5a1] ring-2 ring-[#e3b5a1]/45'
+                                  : 'bg-stone-200 text-slate-500'
+                            }`}
+                          >
+                            {st.done ? '✓' : st.num}
+                          </span>
+                          <span
+                            className={`text-[11px] sm:text-xs font-bold truncate ${
+                              st.done || st.active ? 'text-[#192039]' : 'text-slate-400'
+                            }`}
+                          >
+                            {st.label}
+                          </span>
+                        </div>
+                        {idx < steps.length - 1 && (
+                          <div
+                            className={`h-[2px] flex-1 mx-2 rounded-full transition-colors ${
+                              st.done ? 'bg-[#9aa486]' : 'bg-stone-200'
+                            }`}
+                          />
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+
               <BookingDisclaimer />
 
               <div className="bg-white p-5 sm:p-6 rounded-2xl border border-stone-200/80 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] hover:shadow-[0_8px_24px_-8px_rgba(25,32,57,0.12)] transition-shadow duration-200 space-y-5">

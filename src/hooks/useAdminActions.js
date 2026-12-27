@@ -1,3 +1,4 @@
+import { showToast, confirmDialog } from '../utils/uiFeedback';
 import { collection, addDoc, deleteDoc, doc, setDoc, updateDoc, deleteField } from 'firebase/firestore';
 import { signInAnonymously, signOut } from 'firebase/auth';
 import { db, auth } from '../config/firebase';
@@ -50,6 +51,7 @@ export function useAdminActions(ctx) {
     setShowPwdModal,
     setShowQrModal,
     setShowRebookModal,
+    setStudioConfig,
     setStudioConfigDraft,
     setStudioConfigSaved,
     setUserNewPwd,
@@ -69,7 +71,7 @@ export function useAdminActions(ctx) {
         setShowLoginModal(false);
         setLoginForm({ account: displayTeam[0]?.id || '', password: '' });
       } else {
-        alert('密碼錯誤！請重新輸入。');
+        showToast('密碼錯誤！請重新輸入。');
       }
     };
 
@@ -103,11 +105,25 @@ export function useAdminActions(ctx) {
       setEditingRevenue(null);
       setRealtimeEvents([]);
       setReceiptCopyBanner(null);
+      setStudioConfig((prev) => ({
+        ...prev,
+        telegramBotToken: '',
+        telegramChatId: '',
+        discordWebhookUrl: '',
+        internalLinePushEnabled: true
+      }));
+      setStudioConfigDraft((prev) => ({
+        ...prev,
+        telegramBotToken: '',
+        telegramChatId: '',
+        discordWebhookUrl: '',
+        internalLinePushEnabled: true
+      }));
       setReceiptCopied(false);
     };
 
     const handleUpdatePassword = async (targetId, newPassword) => {
-      if (!newPassword.trim()) return alert('密碼不能為空！');
+      if (!newPassword.trim()) return showToast('密碼不能為空！');
       try {
         await setDoc(doc(db, 'users', targetId), { pwd: newPassword.trim() }, { merge: true });
         logAuditEvent(db, {
@@ -117,20 +133,20 @@ export function useAdminActions(ctx) {
           target: targetId,
           detail: `更新帳號密碼 (${targetId})`
         });
-        alert('✅ 密碼更新成功！');
+        showToast('✅ 密碼更新成功！');
         if (currentUser?.id === targetId) {
           setCurrentUser((prev) => ({ ...prev, pwd: newPassword.trim() }));
           setShowPwdModal(false);
           setUserNewPwd('');
         }
       } catch (err) {
-        alert('密碼更新失敗：' + err.message);
+        showToast('密碼更新失敗：' + err.message);
       }
     };
 
     const handleUpdateCommission = async (targetId, newRate) => {
       const rate = Number(newRate);
-      if (isNaN(rate) || rate < 0 || rate > 100) return alert('請輸入 0 ~ 100 之間的有效數字！');
+      if (isNaN(rate) || rate < 0 || rate > 100) return showToast('請輸入 0 ~ 100 之間的有效數字！');
       try {
         await setDoc(doc(db, 'users', targetId), { commissionRate: rate }, { merge: true });
         logAuditEvent(db, {
@@ -140,9 +156,9 @@ export function useAdminActions(ctx) {
           target: targetId,
           detail: `調整顧問 ${targetId} 基礎抽成率為 ${rate}%`
         });
-        alert('✅ 抽成率更新成功！報表已自動重新計算薪資。');
+        showToast('✅ 抽成率更新成功！報表已自動重新計算薪資。');
       } catch (err) {
-        alert('更新失敗：' + err.message);
+        showToast('更新失敗：' + err.message);
       }
     };
 
@@ -163,13 +179,13 @@ export function useAdminActions(ctx) {
             ? `更新顧問 ${targetId} Google 日曆 ID 為 ${cleanedCalendarId}`
             : `清除顧問 ${targetId} Google 日曆 ID（改用工作室預設日曆）`
         });
-        alert(
+        showToast(
           cleanedCalendarId
             ? '✅ Google 日曆 ID 更新成功！後續預約將自動同步至該日曆。'
             : '✅ 已清除專屬日曆設定，後續預約將同步至工作室預設日曆。'
         );
       } catch (err) {
-        alert('更新失敗：' + err.message);
+        showToast('更新失敗：' + err.message);
       }
     };
 
@@ -182,12 +198,12 @@ export function useAdminActions(ctx) {
         const warnMsg = currentStats.isPaid
           ? '⚠️ 注意：財務大腦已標記此月份為「已發薪」！\n確定仍要解除薪資快照鎖定嗎？'
           : '確定要取消「已鎖定快照」狀態嗎？\n這將解除歷史快照鎖定，該月薪資將隨最新規則重新計算。';
-        if (window.confirm(warnMsg)) {
+        if (await confirmDialog(warnMsg)) {
           await deleteDoc(doc(db, 'payroll_snapshots', docId));
         }
       } else {
         if (
-          window.confirm(
+          await confirmDialog(
             '💰 鎖定快照後，系統將保存此月份的薪資結算數據（與財務大腦同步）。\n未來即使更改抽成率，此月份數字也不會變動。確定結算嗎？'
           )
         ) {
@@ -230,14 +246,14 @@ export function useAdminActions(ctx) {
           detail: `修改營收紀錄：客戶 ${editingRevenue.customerName || '未填'}、金額 $${finalAmt}、歸屬 ${matchedAdv?.name || editingRevenue.advisorId}、日期 ${localDateStr}`
         });
         setEditingRevenue(null);
-        alert('✅ 營收紀錄修改成功！');
+        showToast('✅ 營收紀錄修改成功！');
       } catch (err) {
-        alert('修改失敗：' + err.message);
+        showToast('修改失敗：' + err.message);
       }
     };
 
     const handleDeleteRevenue = async (id) => {
-      if (window.confirm('⚠️ 確定要刪除這筆營收紀錄嗎？\n(刪除後將從本月報表中永久移除，無法復原)')) {
+      if (await confirmDialog('⚠️ 確定要刪除這筆營收紀錄嗎？\n(刪除後將從本月報表中永久移除，無法復原)')) {
         try {
           const targetRec = revenueRecords.find((r) => r.id === id);
           await deleteDoc(doc(db, 'revenueRecords', id));
@@ -250,21 +266,21 @@ export function useAdminActions(ctx) {
               ? `刪除營收紀錄：客戶 ${targetRec.customerName || '未填'}、金額 $${Number(targetRec.finalAmount ?? targetRec.amount) || 0}、歸屬 ${targetRec.advisorId || '-'}`
               : `刪除營收紀錄 (${id})`
           });
-          alert('🗑️ 已成功刪除！');
+          showToast('🗑️ 已成功刪除！');
         } catch (err) {
-          alert('刪除失敗：' + err.message);
+          showToast('刪除失敗：' + err.message);
         }
       }
     };
 
     const exportToGoogleSheets = async () => {
-      if (revenueRecords.length === 0) return alert('目前沒有任何營收紀錄可匯出！');
+      if (revenueRecords.length === 0) return showToast('目前沒有任何營收紀錄可匯出！');
       try {
-        alert('正在傳送資料至 Google Sheets...');
+        showToast('正在傳送資料至 Google Sheets...');
         await sendWebhook({ action: 'export', data: revenueRecords });
-        alert('✅ 匯出請求已送出，請至你的 Google Sheets 查看！');
+        showToast('✅ 匯出請求已送出，請至你的 Google Sheets 查看！');
       } catch {
-        alert('匯出失敗，請檢查網路連線。');
+        showToast('匯出失敗，請檢查網路連線。');
       }
     };
 
@@ -290,6 +306,16 @@ export function useAdminActions(ctx) {
             lineOaInviteUrl: cleanInviteUrl,
             studioMapsUrl: cleanMapsUrl,
             googleReviewUrl: cleanReviewUrl,
+            telegramBotToken: deleteField(),
+            telegramChatId: deleteField(),
+            discordWebhookUrl: deleteField(),
+            internalLinePushEnabled: deleteField()
+          },
+          { merge: true }
+        );
+        await setDoc(
+          doc(db, 'settings', 'notificationConfig'),
+          {
             telegramBotToken: cleanTgToken,
             telegramChatId: cleanTgChat,
             discordWebhookUrl: cleanDiscord,
@@ -311,7 +337,7 @@ export function useAdminActions(ctx) {
         setStudioConfigSaved(true);
         setTimeout(() => setStudioConfigSaved(false), 3500);
       } catch (err) {
-        alert('儲存設定失敗：' + err.message);
+        showToast('儲存設定失敗：' + err.message, 'error');
       } finally {
         setIsSavingStudioConfig(false);
       }
@@ -322,7 +348,7 @@ export function useAdminActions(ctx) {
       try {
         await updateDoc(doc(db, 'appointments', appt.id), updates);
       } catch (err) {
-        alert('更新關懷狀態失敗：' + err.message);
+        showToast('更新關懷狀態失敗：' + err.message);
       }
     };
 
@@ -334,24 +360,24 @@ export function useAdminActions(ctx) {
           resolvedAt: new Date().toISOString()
         });
       } catch (err) {
-        alert('更新候補狀態失敗：' + err.message);
+        showToast('更新候補狀態失敗：' + err.message);
       }
     };
 
     const handleDeleteWaitlist = async (item) => {
       if (!item?.id) return;
-      if (!window.confirm(`確定要刪除 ${item.name || ''} 的候補登記嗎？`)) return;
+      if (!await confirmDialog(`確定要刪除 ${item.name || ''} 的候補登記嗎？`)) return;
       try {
         await deleteDoc(doc(db, 'waitlist', item.id));
       } catch (err) {
-        alert('刪除候補失敗：' + err.message);
+        showToast('刪除候補失敗：' + err.message);
       }
     };
 
     const handleRotateStoreKey = async () => {
       if (isRotatingStoreKey || !isBossOrAdmin) return;
       if (
-        !window.confirm(
+        !await confirmDialog(
           '確定要更換店內報到金鑰嗎？\n更換後「舊立牌 QR Code」將立即失效，需改掃描新立牌。'
         )
       ) {
@@ -376,9 +402,9 @@ export function useAdminActions(ctx) {
         } catch {
           // ignore storage errors
         }
-        alert(`✅ 已更換店內報到金鑰為 ${newKey}，舊立牌 QR 已失效！`);
+        showToast(`✅ 已更換店內報到金鑰為 ${newKey}，舊立牌 QR 已失效！`);
       } catch (err) {
-        alert('更換金鑰失敗：' + err.message);
+        showToast('更換金鑰失敗：' + err.message);
       } finally {
         setIsRotatingStoreKey(false);
       }
@@ -386,13 +412,13 @@ export function useAdminActions(ctx) {
 
     const handleUnbindCustomerLine = async (rawPhone, customerName) => {
       if (!isBossOrAdmin) {
-        alert('此操作僅限管理員／最高管理員／執行長使用！');
+        showToast('此操作僅限管理員／最高管理員／執行長使用！');
         return;
       }
       const normPhone = normalizeContact(rawPhone || '');
       if (!normPhone) return;
       if (
-        !window.confirm(
+        !await confirmDialog(
           `確定要解除「${customerName || normPhone}」的官方 LINE 綁定嗎？\n解除後將停止每日 13:30 LINE 自動提醒，客戶日後可重新傳送「綁定 ${normPhone}」再次綁定。`
         )
       ) {
@@ -411,9 +437,9 @@ export function useAdminActions(ctx) {
           target: `${customerName || normPhone} (${targetDocId})`,
           detail: `解除客戶 ${customerName || normPhone} (${normPhone}) 官方 LINE 綁定`
         });
-        alert(`🔓 已解除 ${customerName || normPhone} 的官方 LINE 綁定！`);
+        showToast(`🔓 已解除 ${customerName || normPhone} 的官方 LINE 綁定！`);
       } catch (err) {
-        alert('解除 LINE 綁定失敗：' + err.message);
+        showToast('解除 LINE 綁定失敗：' + err.message);
       }
     };
 
@@ -433,27 +459,27 @@ export function useAdminActions(ctx) {
       try {
         await setDoc(doc(db, 'settings', 'priceList'), updatedList);
         setNewProduct({ type: newProduct.type, name: '', price: '', commission: '' });
-        alert('✅ 商品新增成功！');
+        showToast('✅ 商品新增成功！');
       } catch (err) {
-        alert('新增失敗: ' + err.message);
+        showToast('新增失敗: ' + err.message);
       }
     };
 
     const handleDeleteProduct = async (type, index) => {
-      if (!window.confirm('確定要刪除這個項目嗎？')) return;
+      if (!await confirmDialog('確定要刪除這個項目嗎？')) return;
       const updatedList = { ...priceList };
       updatedList[type] = (updatedList[type] || []).filter((_, i) => i !== index);
       try {
         await setDoc(doc(db, 'settings', 'priceList'), updatedList);
       } catch {
-        alert('刪除失敗');
+        showToast('刪除失敗');
       }
     };
 
     const handleAddPlan = async (e) => {
       e.preventDefault();
       if (!newPlan.label || !newPlan.sessions || !newPlan.defaultPrice) {
-        return alert('請完整填寫方案名稱、堂數與價格！');
+        return showToast('請完整填寫方案名稱、堂數與價格！');
       }
       try {
         await addDoc(collection(db, 'deposit_plans'), {
@@ -462,18 +488,18 @@ export function useAdminActions(ctx) {
           defaultPrice: Number(newPlan.defaultPrice)
         });
         setNewPlan({ label: '', sessions: '', defaultPrice: '' });
-        alert('✅ 儲值方案新增成功！前台將會自動同步。');
+        showToast('✅ 儲值方案新增成功！前台將會自動同步。');
       } catch (err) {
-        alert('新增失敗: ' + err.message);
+        showToast('新增失敗: ' + err.message);
       }
     };
 
     const handleDeletePlan = async (id, label) => {
-      if (!window.confirm(`確定要刪除「${label}」嗎？\n這將會從前台收銀選項中移除。`)) return;
+      if (!await confirmDialog(`確定要刪除「${label}」嗎？\n這將會從前台收銀選項中移除。`)) return;
       try {
         await deleteDoc(doc(db, 'deposit_plans', id));
       } catch {
-        alert('刪除失敗');
+        showToast('刪除失敗');
       }
     };
 
@@ -488,7 +514,7 @@ export function useAdminActions(ctx) {
 
     const handleSaveEditPlan = async (id) => {
       if (!editPlanForm.label || !editPlanForm.sessions || !editPlanForm.defaultPrice) {
-        return alert('資料不能為空！');
+        return showToast('資料不能為空！');
       }
       try {
         await updateDoc(doc(db, 'deposit_plans', id), {
@@ -497,9 +523,9 @@ export function useAdminActions(ctx) {
           defaultPrice: Number(editPlanForm.defaultPrice)
         });
         setEditingPlanId(null);
-        alert('✅ 方案修改成功！');
+        showToast('✅ 方案修改成功！');
       } catch (err) {
-        alert('修改失敗: ' + err.message);
+        showToast('修改失敗: ' + err.message);
       }
     };
 

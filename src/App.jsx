@@ -1,11 +1,12 @@
+import { showToast } from './utils/uiFeedback';
 import { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import {
   Calendar, User, Clock, MessageCircle, Clipboard, LogOut, Key, Settings,
-  BarChart, Download, UserPlus, ShieldAlert, Package, Radar, Award, QrCode, ShieldCheck
+  BarChart, Download, UserPlus, ShieldAlert, Package, Radar, Award, QrCode, ShieldCheck, Search
 } from 'lucide-react';
 
 import {
-  collection, doc, onSnapshot, query,
+  collection, doc, getDoc, onSnapshot, query,
   updateDoc, where
 } from 'firebase/firestore';
 import { signInAnonymously } from 'firebase/auth';
@@ -20,6 +21,7 @@ import { calculateTeamPayroll } from './utils/payroll';
 import SuiteNav from './components/SuiteNav';
 import PublicBookingView from './components/PublicBookingView';
 import NotificationBell from './components/NotificationBell';
+import UiFeedbackHost from './components/UiFeedbackHost';
 import { UpdateBanner, VersionBadgeButton } from './components/UpdateBanner';
 import { useAutoUpdate } from './hooks/useAutoUpdate';
 import { useAdminActions } from './hooks/useAdminActions';
@@ -41,6 +43,7 @@ const HistoryMemoModal = lazy(() => import('./components/HistoryMemoModal'));
 const RebookModal = lazy(() => import('./components/RebookModal'));
 const CheckinQrModal = lazy(() => import('./components/CheckinQrModal'));
 const DailyClosingModal = lazy(() => import('./components/DailyClosingModal'));
+const QuickCommandModal = lazy(() => import('./components/QuickCommandModal'));
 
 const LAZY_FALLBACK = (
   <div className="bg-[#faf8f5] border border-stone-200/80 rounded-3xl shadow-[0_12px_36px_-10px_rgba(25,32,57,0.12)] overflow-hidden">
@@ -135,6 +138,7 @@ export default function App() {
   const [studioConfigSaved, setStudioConfigSaved] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
   const [showDailyClosingModal, setShowDailyClosingModal] = useState(false);
+  const [showQuickSearch, setShowQuickSearch] = useState(false);
   const [waitlist, setWaitlist] = useState([]);
   const [isRotatingStoreKey, setIsRotatingStoreKey] = useState(false);
   const [payrollSnapshots, setPayrollSnapshots] = useState({});
@@ -242,12 +246,21 @@ export default function App() {
   }, []);
   const sixMonthsAgoMonth = sixMonthsAgoStr.slice(0, 7);
 
+  const effectiveLoadAllHistory =
+    loadAllHistory || (Boolean(selectedMonth) && selectedMonth < sixMonthsAgoMonth);
+
+  // Cmd+K / Ctrl+K 團隊全域快速搜尋
   useEffect(() => {
-    if (selectedMonth && selectedMonth < sixMonthsAgoMonth && !loadAllHistory) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- 既有同步邏輯，拆分後編譯器才開始檢查
-      setLoadAllHistory(true);
-    }
-  }, [selectedMonth, sixMonthsAgoMonth, loadAllHistory]);
+    if (!currentUser) return undefined;
+    const onKeyDown = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setShowQuickSearch((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [currentUser]);
 
   const handleToggleLoadAllHistory = () => {
     setLoadAllHistory((prev) => {
@@ -314,7 +327,7 @@ export default function App() {
 
   const handleTogglePush = async () => {
     if (typeof window === 'undefined' || !('Notification' in window)) {
-      alert('此瀏覽器不支援桌面推播通知。');
+      showToast('此瀏覽器不支援桌面推播通知。');
       return;
     }
     if (pushEnabled) {
@@ -342,7 +355,7 @@ export default function App() {
           body: '有新預約、預約取消或客戶填寫首次行前評估表時，將即時推播提醒您。'
         });
       } else {
-        alert('瀏覽器未授權推播通知，請至瀏覽器網站設定中允許通知權限。');
+        showToast('瀏覽器未授權推播通知，請至瀏覽器網站設定中允許通知權限。');
       }
     } catch (err) {
       console.warn('開啟推播通知失敗：', err);
@@ -397,6 +410,7 @@ export default function App() {
     let unsubPlans = () => {};
     let unsubTeam = () => {};
 
+    let latestAdminHidden = false;
     const initPublicListeners = async () => {
       try {
         if (!auth.currentUser) {
@@ -422,8 +436,10 @@ export default function App() {
         doc(db, 'settings', 'teamConfig'),
         (docSnap) => {
           if (docSnap.exists()) {
+            const hidden = docSnap.data().isAdminHidden || false;
+            latestAdminHidden = hidden;
             setActiveAdvisors(docSnap.data().activeIds || []);
-            setIsAdminHidden(docSnap.data().isAdminHidden || false);
+            setIsAdminHidden(hidden);
           }
         },
         (err) => console.error('teamConfig 監聽失敗：', err)
@@ -459,31 +475,21 @@ export default function App() {
             const nextCheckinKey = data.inStoreCheckinKey || 'SR-INSTORE-2026';
             const nextMapsUrl = typeof data.studioMapsUrl === 'string' ? data.studioMapsUrl : '';
             const nextReviewUrl = typeof data.googleReviewUrl === 'string' ? data.googleReviewUrl : '';
-            const nextTgToken = typeof data.telegramBotToken === 'string' ? data.telegramBotToken : '';
-            const nextTgChat = typeof data.telegramChatId === 'string' ? data.telegramChatId : '';
-            const nextDiscord = typeof data.discordWebhookUrl === 'string' ? data.discordWebhookUrl : '';
-            const nextInternalLine = data.internalLinePushEnabled !== false;
-            setStudioConfig({
+            setStudioConfig((prev) => ({
+              ...prev,
               lineOaBasicId: nextBasicId,
               lineOaInviteUrl: nextInviteUrl,
               inStoreCheckinKey: nextCheckinKey,
               studioMapsUrl: nextMapsUrl,
-              googleReviewUrl: nextReviewUrl,
-              telegramBotToken: nextTgToken,
-              telegramChatId: nextTgChat,
-              discordWebhookUrl: nextDiscord,
-              internalLinePushEnabled: nextInternalLine
-            });
-            setStudioConfigDraft({
+              googleReviewUrl: nextReviewUrl
+            }));
+            setStudioConfigDraft((prev) => ({
+              ...prev,
               lineOaBasicId: nextBasicId,
               lineOaInviteUrl: nextInviteUrl,
               studioMapsUrl: nextMapsUrl,
-              googleReviewUrl: nextReviewUrl,
-              telegramBotToken: nextTgToken,
-              telegramChatId: nextTgChat,
-              discordWebhookUrl: nextDiscord,
-              internalLinePushEnabled: nextInternalLine
-            });
+              googleReviewUrl: nextReviewUrl
+            }));
           }
         },
         (err) => console.error('studioConfig 監聽失敗：', err)
@@ -506,7 +512,16 @@ export default function App() {
           snapshot.forEach((docSnap) => {
             members.push({ id: docSnap.id, ...docSnap.data() });
           });
-          setTeamMembers(sortTeamMembers(members));
+          const sorted = sortTeamMembers(members);
+          setTeamMembers(sorted);
+          setSelectedAnalyticsAdvisors(sorted.map((m) => m.id));
+          if (sorted.length > 0) {
+            setLoginForm((prev) => {
+              if (prev.account) return prev;
+              const visible = sorted.filter((m) => !(m.id === 'admin' && latestAdminHidden));
+              return { ...prev, account: visible[0]?.id || sorted[0].id };
+            });
+          }
           setTeamLoaded(true);
         },
         (err) => {
@@ -529,20 +544,7 @@ export default function App() {
     };
   }, []);
 
-  // Default login account once teamMembers load
-  useEffect(() => {
-    if (teamMembers.length > 0 && !loginForm.account) {
-      const visible = teamMembers.filter((m) => !(m.id === 'admin' && isAdminHidden));
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- 既有同步邏輯，拆分後編譯器才開始檢查
-      setLoginForm((prev) => ({ ...prev, account: visible[0]?.id || teamMembers[0].id }));
-    }
-  }, [teamMembers, isAdminHidden, loginForm.account]);
 
-  // Keep analytics advisor filter synced with teamMembers
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 既有同步邏輯，拆分後編譯器才開始檢查
-    setSelectedAnalyticsAdvisors(teamMembers.map((m) => m.id));
-  }, [teamMembers]);
 
   // Helper to establish staff session
   const establishStaffSession = async (user, options = {}) => {
@@ -582,9 +584,24 @@ export default function App() {
       const norm = normalizeContact(options.phone);
       if (norm) {
         setShowHistoryModal(norm);
+        getDoc(doc(db, 'customerMemos', norm))
+          .then((snap) => {
+            const memoData = snap.exists() ? snap.data() : {};
+            setMemoInput(memoData.text || '');
+            setStatusInput(memoData.status || 'active');
+          })
+          .catch(() => {
+            setMemoInput('');
+            setStatusInput('active');
+          });
       }
     }
   };
+
+  const establishStaffSessionRef = useRef(establishStaffSession);
+  useEffect(() => {
+    establishStaffSessionRef.current = establishStaffSession;
+  });
 
   // Deep-link (?autoLogin=...&tab=...&month=...&phone=...) & localStorage session restore
   useEffect(() => {
@@ -599,23 +616,24 @@ export default function App() {
 
     if (autoLoginId) {
       const matched = teamMembers.find((m) => m.id === autoLoginId);
-      // Clean sensitive/one-off params from URL
       window.history.replaceState({}, '', window.location.pathname);
       if (matched) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- 既有同步邏輯，拆分後編譯器才開始檢查
-        establishStaffSession(matched, { tab: tabParam, month: monthParam, phone: phoneParam });
+        Promise.resolve().then(() => {
+          establishStaffSessionRef.current(matched, { tab: tabParam, month: monthParam, phone: phoneParam });
+        });
         return;
       }
     }
 
-    // Restore saved staff session
     try {
       const savedRaw = localStorage.getItem(SESSION_STORAGE_KEY);
       if (savedRaw) {
         const saved = JSON.parse(savedRaw);
         const matched = teamMembers.find((m) => m.id === saved?.id);
         if (matched) {
-          establishStaffSession(matched, { tab: tabParam, month: monthParam, phone: phoneParam });
+          Promise.resolve().then(() => {
+            establishStaffSessionRef.current(matched, { tab: tabParam, month: monthParam, phone: phoneParam });
+          });
         } else {
           localStorage.removeItem(SESSION_STORAGE_KEY);
         }
@@ -655,7 +673,7 @@ export default function App() {
 
     const todayStr = getLocalDateStr();
     const apptQuery = currentUser
-      ? (loadAllHistory
+      ? (effectiveLoadAllHistory
           ? query(collection(db, 'appointments'))
           : query(collection(db, 'appointments'), where('date', '>=', sixMonthsAgoStr)))
       : query(collection(db, 'appointments'), where('date', '>=', todayStr));
@@ -745,7 +763,7 @@ export default function App() {
       (err) => console.error('customerMemos 監聽失敗：', err)
     );
 
-    const revenueQuery = loadAllHistory
+    const revenueQuery = effectiveLoadAllHistory
       ? query(collection(db, 'revenueRecords'))
       : query(collection(db, 'revenueRecords'), where('dateStr', '>=', sixMonthsAgoStr));
 
@@ -818,6 +836,45 @@ export default function App() {
       (err) => console.error('waitlist 監聽失敗：', err)
     );
 
+    let unsubNotifConfig = () => {};
+    if (isBossOrAdmin) {
+      unsubNotifConfig = onSnapshot(
+        doc(db, 'settings', 'notificationConfig'),
+        async (docSnap) => {
+          if (docSnap.exists()) {
+            const data = docSnap.data();
+            const privPatch = {
+              telegramBotToken: typeof data.telegramBotToken === 'string' ? data.telegramBotToken : '',
+              telegramChatId: typeof data.telegramChatId === 'string' ? data.telegramChatId : '',
+              discordWebhookUrl: typeof data.discordWebhookUrl === 'string' ? data.discordWebhookUrl : '',
+              internalLinePushEnabled: data.internalLinePushEnabled !== false
+            };
+            setStudioConfig((prev) => ({ ...prev, ...privPatch }));
+            setStudioConfigDraft((prev) => ({ ...prev, ...privPatch }));
+          } else {
+            // 相容遷移：若尚未拆出私有文件，先從舊 studioConfig 讀取一次既有通知設定
+            try {
+              const legacySnap = await getDoc(doc(db, 'settings', 'studioConfig'));
+              if (legacySnap.exists()) {
+                const legacy = legacySnap.data();
+                const legacyPatch = {
+                  telegramBotToken: typeof legacy.telegramBotToken === 'string' ? legacy.telegramBotToken : '',
+                  telegramChatId: typeof legacy.telegramChatId === 'string' ? legacy.telegramChatId : '',
+                  discordWebhookUrl: typeof legacy.discordWebhookUrl === 'string' ? legacy.discordWebhookUrl : '',
+                  internalLinePushEnabled: legacy.internalLinePushEnabled !== false
+                };
+                setStudioConfig((prev) => ({ ...prev, ...legacyPatch }));
+                setStudioConfigDraft((prev) => ({ ...prev, ...legacyPatch }));
+              }
+            } catch {
+              // ignore legacy read failure
+            }
+          }
+        },
+        (err) => console.error('notificationConfig 監聽失敗：', err)
+      );
+    }
+
     return () => {
       unsubAppt();
       unsubMemos();
@@ -825,8 +882,9 @@ export default function App() {
       unsubCustomers();
       unsubSnapshots();
       unsubWaitlist();
+      unsubNotifConfig();
     };
-  }, [currentUser, loadAllHistory, sixMonthsAgoStr]);
+  }, [currentUser, isBossOrAdmin, effectiveLoadAllHistory, sixMonthsAgoStr]);
 
   // Normalized lookup maps for customers & memos
   const customerByNormPhone = useMemo(() => {
@@ -840,34 +898,28 @@ export default function App() {
     return map;
   }, [customers]);
 
-  const memoByNormPhone = useMemo(() => {
-    const map = {};
-    Object.entries(customerMemos).forEach(([key, data]) => {
-      const norm = normalizeContact(key);
-      if (norm) map[norm] = { ...data, _docId: key };
-    });
-    return map;
-  }, [customerMemos]);
+  const memoByNormPhone = {};
+  Object.entries(customerMemos).forEach(([key, data]) => {
+    const norm = normalizeContact(key);
+    if (norm) memoByNormPhone[norm] = { ...data, _docId: key };
+  });
 
-  // Sync HistoryMemoModal inputs whenever opened or memos load
-  useEffect(() => {
-    if (!showHistoryModal) return;
-    const norm = normalizeContact(showHistoryModal);
-    const memoData = memoByNormPhone[norm] || customerMemos[showHistoryModal] || {};
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 既有同步邏輯，拆分後編譯器才開始檢查
-    setMemoInput(memoData.text || '');
-    setStatusInput(memoData.status || 'active');
-  }, [showHistoryModal, memoByNormPhone, customerMemos]);
-
-  // Sync selectedSlots when schedule editor date/advisor changes
-  useEffect(() => {
-    if (scheduleAdvisorId && scheduleDate) {
-      const existing = schedules.find((s) => s.advisorId === scheduleAdvisorId && s.date === scheduleDate);
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- 既有同步邏輯，拆分後編譯器才開始檢查
+  // 排班日期／顧問切換時直接同步既有班表（無須 effect）
+  const syncScheduleSelection = (nextAdvisorId, nextDate) => {
+    if (nextAdvisorId && nextDate) {
+      const existing = schedules.find((s) => s.advisorId === nextAdvisorId && s.date === nextDate);
       setSelectedSlots(existing ? existing.slots : []);
       setAdditionalDates([]);
     }
-  }, [scheduleAdvisorId, scheduleDate, schedules]);
+  };
+  const handleScheduleAdvisorChange = (nextAdvisorId) => {
+    setScheduleAdvisorId(nextAdvisorId);
+    syncScheduleSelection(nextAdvisorId, scheduleDate);
+  };
+  const handleScheduleDateChange = (nextDate) => {
+    setScheduleDate(nextDate);
+    syncScheduleSelection(scheduleAdvisorId, nextDate);
+  };
 
   // Derived data
   const displayTeam = useMemo(
@@ -1087,9 +1139,9 @@ export default function App() {
   const [isReorderingTeam, setIsReorderingTeam] = useState(false);
 
   // 操作邏輯（拆至 src/hooks/）
-  const { handleLogin, handleLogout, handleUpdatePassword, handleUpdateCommission, getAdvisorCalendarId, handleUpdateCalendarId, handleTogglePaid, handleUpdateRevenue, handleDeleteRevenue, exportToGoogleSheets, handleSaveStudioConfig, handleMarkCareDone, handleResolveWaitlist, handleDeleteWaitlist, handleRotateStoreKey, handleUnbindCustomerLine, handleAddProduct, handleDeleteProduct, handleAddPlan, handleDeletePlan, handleStartEditPlan, handleSaveEditPlan } = useAdminActions({ currentUser, customerByNormPhone, displayTeam, editPlanForm, editingRevenue, establishStaffSession, isBossOrAdmin, isRotatingStoreKey, loginForm, newPlan, newProduct, payrollSnapshots, priceList, revenueRecords, setAdditionalDates, setAdminTab, setCurrentUser, setEditPlanForm, setEditingAppt, setEditingPlanId, setEditingRevenue, setIsRotatingStoreKey, setIsSavingStudioConfig, setLoginForm, setNewPlan, setNewProduct, setRangeEndDate, setRangeStartDate, setRealtimeEvents, setReceiptCopied, setReceiptCopyBanner, setShowDailyClosingModal, setShowHistoryModal, setShowLoginModal, setShowPOS, setShowPwdModal, setShowQrModal, setShowRebookModal, setStudioConfigDraft, setStudioConfigSaved, setUserNewPwd, studioConfigDraft, teamMembers });
+  const { handleLogin, handleLogout, handleUpdatePassword, handleUpdateCommission, getAdvisorCalendarId, handleUpdateCalendarId, handleTogglePaid, handleUpdateRevenue, handleDeleteRevenue, exportToGoogleSheets, handleSaveStudioConfig, handleMarkCareDone, handleResolveWaitlist, handleDeleteWaitlist, handleRotateStoreKey, handleUnbindCustomerLine, handleAddProduct, handleDeleteProduct, handleAddPlan, handleDeletePlan, handleStartEditPlan, handleSaveEditPlan } = useAdminActions({ currentUser, customerByNormPhone, displayTeam, editPlanForm, editingRevenue, establishStaffSession, isBossOrAdmin, isRotatingStoreKey, loginForm, newPlan, newProduct, payrollSnapshots, priceList, revenueRecords, setAdditionalDates, setAdminTab, setCurrentUser, setEditPlanForm, setEditingAppt, setEditingPlanId, setEditingRevenue, setIsRotatingStoreKey, setIsSavingStudioConfig, setLoginForm, setNewPlan, setNewProduct, setRangeEndDate, setRangeStartDate, setRealtimeEvents, setReceiptCopied, setReceiptCopyBanner, setShowDailyClosingModal, setShowHistoryModal, setShowLoginModal, setShowPOS, setShowPwdModal, setShowQrModal, setShowRebookModal, setStudioConfig, setStudioConfigDraft, setStudioConfigSaved, setUserNewPwd, studioConfigDraft, teamMembers });
   const { handleAddCartItem, handleAddCustomItem, handleClosePos, handleSelectTodayAppt, handleConfirmPayment, handleQuickCheckout, handleOpenPosForCustomer, handleDeductPackage, handleDeductFamilyPackage, handleUpdateApptStatus } = usePosActions({ appointments, calcAdvisor, calcDiscount, calcFinalAmount, cart, cartTotal, currentUser, customItem, customerByNormPhone, customers, getAdvisorCalendarId, isDesignated, isProcessingPkg, isSubmittingPos, isUpdatingStatus, paymentMethod, posApptId, posCustomer, setCalcAdvisor, setCalcDiscount, setCart, setCustomItem, setIsDesignated, setIsProcessingPkg, setIsSubmittingPos, setIsUpdatingStatus, setPaymentMethod, setPosApptId, setPosCustomer, setReceiptCopied, setReceiptCopyBanner, setShowPOS, teamMembers, todayAppointments });
-  const { handleEmptySlotClick, handleOpenRebookModal, handleSubmitRebook, handleOpenHistoryModal, handleSaveMemo, handleRemoveBlacklist, handleSubmit, handleSearchAppt, handleInputChange, handleToggleClientSlot, toggleBodyPart, handleDelete, handleOpenEditModal, handleToggleEditSlot, handleSaveEditAppt } = useBookingActions({ activeAdvisors, calTargetAdvisor, clientSearchPhone, editFormData, editingAppt, formData, getAdvisorCalendarId, isRebooking, isSavingEditAppt, isSubmitting, memoByNormPhone, memoInput, rebookCustomer, rebookFormData, schedules, setClientAppts, setConflictError, setEditFormData, setEditingAppt, setFormData, setHasSearched, setIsRebooking, setIsSavingEditAppt, setIsSearchingAppt, setIsSubmitting, setRebookCustomer, setRebookFormData, setShowHistoryModal, setShowRebookModal, setSuccessData, showHistoryModal, statusInput, teamMembers });
+  const { handleEmptySlotClick, handleOpenRebookModal, handleSubmitRebook, handleOpenHistoryModal, handleSaveMemo, handleRemoveBlacklist, handleSubmit, handleSearchAppt, handleInputChange, handleToggleClientSlot, toggleBodyPart, handleDelete, handleOpenEditModal, handleToggleEditSlot, handleSaveEditAppt } = useBookingActions({ activeAdvisors, calTargetAdvisor, clientSearchPhone, editFormData, editingAppt, formData, getAdvisorCalendarId, isRebooking, isSavingEditAppt, isSubmitting, memoByNormPhone, memoInput, rebookCustomer, rebookFormData, schedules, setClientAppts, setConflictError, setEditFormData, setEditingAppt, setFormData, setHasSearched, setIsRebooking, setIsSavingEditAppt, setIsSearchingAppt, setIsSubmitting, setMemoInput, setRebookCustomer, setRebookFormData, setShowHistoryModal, setShowRebookModal, setStatusInput, setSuccessData, showHistoryModal, statusInput, teamMembers });
   const { handleMoveAdvisorOrder, handleAddAdvisor, handleDeleteAdvisor, handleToggleAdminVisibility, handleSectionSelect, toggleAdminSlot, toggleExtraDate, handleBatchAddRange, handleSaveSchedule, handleDeleteFullDay, handleToggleAdvisor, handleAIGetRecommendation, applyAiService, generatePostSessionAdvice, copyAdvice } = useTeamScheduleActions({ activeAdvisors, additionalDates, adviceMap, aiInput, aiRec, currentUser, isAdminHidden, isBossOrAdmin, isReorderingTeam, newAdvisor, rangeEndDate, rangeStartDate, scheduleAdvisorId, scheduleDate, selectedSlots, setActiveAdvisors, setAdditionalDates, setAdviceMap, setAiRec, setFormData, setIsReorderingTeam, setIsSavingSchedule, setLoadingAi, setNewAdvisor, setRangeEndDate, setRangeStartDate, setSelectedSlots, teamMembers });
 
 
@@ -1158,6 +1210,19 @@ export default function App() {
                 title="開啟店內報到立牌 QR 與官方 LINE 綁定引導"
               >
                 <QrCode size={15} /> 報到 QR
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowQuickSearch(true)}
+                className="bg-[#1b233d]/95 hover:bg-[#253052] text-white/90 hover:text-[#e3b5a1] border border-white/15 font-bold py-2 sm:py-2.5 px-3 sm:px-3.5 rounded-full shadow-[0_4px_16px_-4px_rgba(0,0,0,0.35)] backdrop-blur-md flex items-center gap-1.5 transition-all duration-200 active:scale-[0.98] text-xs sm:text-sm whitespace-nowrap"
+                title="快速搜尋客戶與指令（⌘K / Ctrl+K）"
+              >
+                <Search size={15} className="text-[#e3b5a1]" />
+                <span>快速搜尋</span>
+                <kbd className="hidden md:inline-block ml-0.5 px-1.5 py-0.5 rounded bg-white/10 border border-white/15 text-[10px] font-bold text-white/60 leading-none">
+                  ⌘K
+                </kbd>
               </button>
 
               <button
@@ -1473,12 +1538,12 @@ export default function App() {
                   type="button"
                   onClick={handleToggleLoadAllHistory}
                   className={`w-full px-3 py-2 rounded-full text-[11px] font-bold border transition-all text-center ${
-                    loadAllHistory
+                    effectiveLoadAllHistory
                       ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30 hover:bg-emerald-500/25'
                       : 'bg-[#e3b5a1]/15 text-[#e3b5a1] border-[#e3b5a1]/30 hover:bg-[#e3b5a1]/25'
                   }`}
                 >
-                  {loadAllHistory ? '已載入全部歷史資料・切回近 6 個月' : '目前顯示近 6 個月資料・載入全部歷史'}
+                  {effectiveLoadAllHistory ? '已載入全部歷史資料・切回近 6 個月' : '目前顯示近 6 個月資料・載入全部歷史'}
                 </button>
                 <button
                   type="button"
@@ -1682,9 +1747,9 @@ export default function App() {
                     activeAdvisors={activeAdvisors}
                     handleToggleAdvisor={handleToggleAdvisor}
                     scheduleAdvisorId={scheduleAdvisorId}
-                    setScheduleAdvisorId={setScheduleAdvisorId}
+                    setScheduleAdvisorId={handleScheduleAdvisorChange}
                     scheduleDate={scheduleDate}
-                    setScheduleDate={setScheduleDate}
+                    setScheduleDate={handleScheduleDateChange}
                     selectedSlots={selectedSlots}
                     handleSectionSelect={handleSectionSelect}
                     toggleAdminSlot={toggleAdminSlot}
@@ -1883,6 +1948,31 @@ export default function App() {
           />
         </Suspense>
       )}
+
+      {/* 團隊全域快速搜尋指令列 (⌘K) */}
+      {showQuickSearch && currentUser && (
+        <Suspense fallback={null}>
+          <QuickCommandModal
+            open={showQuickSearch}
+            onClose={() => setShowQuickSearch(false)}
+            customers={customers}
+            customerByNormPhone={customerByNormPhone}
+            appointments={appointments}
+            isBossOrAdmin={isBossOrAdmin}
+            onSelectTab={(tab) => setAdminTab(tab)}
+            onOpenPos={() => setShowPOS(true)}
+            onOpenPosForCustomer={handleOpenPosForCustomer}
+            onOpenHistoryModal={handleOpenHistoryModal}
+            onOpenRebookModal={handleOpenRebookModal}
+            onOpenQrModal={() => setShowQrModal(true)}
+            onOpenDailyClosingModal={() => setShowDailyClosingModal(true)}
+            onQuickCheckout={handleQuickCheckout}
+            onDeductPackage={handleDeductPackage}
+          />
+        </Suspense>
+      )}
+
+      <UiFeedbackHost />
 
       <UpdateBanner
         updateAvailable={autoUpdate.updateAvailable}

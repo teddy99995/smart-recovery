@@ -85,12 +85,12 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/version\.json/],
       },
       manifest: {
-        name: "Smart recovery",
-        short_name: "Smart recovery",
-        start_url: "/",
-        display: "standalone",
-        background_color: "#0F172A",
-        theme_color: "#0F172A",
+        name: '智理運動恢復｜預約戰情室',
+        short_name: '智理預約',
+        start_url: '/',
+        display: 'standalone',
+        background_color: '#192039',
+        theme_color: '#192039',
         icons: [
           {
             src: "/icon-192.png",

@@ -1,3 +1,4 @@
+import { promptDialog } from '../utils/uiFeedback';
 import {
   ShieldAlert,
   UserPlus,
@@ -188,8 +189,13 @@ export default function TeamAndBlacklistView({
                           {isBossOrAdmin && (
                             <button
                               type="button"
-                              onClick={() => {
-                                const newPwd = window.prompt(`請輸入 ${m.name} 的新密碼：`);
+                              onClick={async () => {
+                                const newPwd = await promptDialog({
+                                  title: '重設成員密碼',
+                                  message: `請輸入 ${m.name} 的新密碼：`,
+                                  placeholder: '輸入新密碼',
+                                  inputType: 'password'
+                                });
                                 if (newPwd !== null && newPwd.trim() !== '') {
                                   handleUpdatePassword(m.id, newPwd);
                                 }
@@ -212,11 +218,13 @@ export default function TeamAndBlacklistView({
                       {isBossOrAdmin && m.id !== 'admin' && (
                         <button
                           type="button"
-                          onClick={() => {
-                            const newRate = window.prompt(
-                              `請設定 ${m.name} 的專屬抽成比例\n(輸入數字，例如 55 代表 55%)：`,
-                              m.commissionRate !== undefined ? m.commissionRate : 50
-                            );
+                          onClick={async () => {
+                            const newRate = await promptDialog({
+                              title: '調整抽成比例',
+                              message: `請設定 ${m.name} 的專屬抽成比例\n(輸入數字，例如 55 代表 55%)：`,
+                              defaultValue: String(m.commissionRate !== undefined ? m.commissionRate : 50),
+                              inputType: 'number'
+                            });
                             if (newRate !== null && newRate.trim() !== '') {
                               handleUpdateCommission(m.id, newRate);
                             }
@@ -240,11 +248,13 @@ export default function TeamAndBlacklistView({
                       {isBossOrAdmin && (
                         <button
                           type="button"
-                          onClick={() => {
-                            const nextCalendarId = window.prompt(
-                              `請輸入 ${m.name} 的 Google 日曆 ID / Email\n（留空並按確定可恢復為工作室預設日曆）：`,
-                              m.calendarId || ''
-                            );
+                          onClick={async () => {
+                            const nextCalendarId = await promptDialog({
+                              title: '設定 Google 日曆 ID',
+                              message: `請輸入 ${m.name} 的 Google 日曆 ID / Email\n（留空並按確定可恢復為工作室預設日曆）：`,
+                              defaultValue: m.calendarId || '',
+                              placeholder: '例如 advisor@gmail.com'
+                            });
                             if (nextCalendarId !== null) {
                               handleUpdateCalendarId(m.id, nextCalendarId);
                             }

@@ -1030,16 +1030,35 @@ function parseFsDoc_(docObj) {
 }
 
 function getFirestoreStudioConfig_(idToken) {
+  var cfg = {};
   try {
     var res = UrlFetchApp.fetch(firestoreBaseUrl_() + "/settings/studioConfig", {
       headers: { Authorization: "Bearer " + idToken },
       muteHttpExceptions: true
     });
-    if (res.getResponseCode() !== 200) return {};
-    return parseFsDoc_(JSON.parse(res.getContentText()));
+    if (res.getResponseCode() === 200) {
+      cfg = parseFsDoc_(JSON.parse(res.getContentText()));
+    }
   } catch (err) {
-    return {};
+    // ignore public config read error
   }
+  try {
+    var privRes = UrlFetchApp.fetch(firestoreBaseUrl_() + "/settings/notificationConfig", {
+      headers: { Authorization: "Bearer " + idToken },
+      muteHttpExceptions: true
+    });
+    if (privRes.getResponseCode() === 200) {
+      var privCfg = parseFsDoc_(JSON.parse(privRes.getContentText()));
+      for (var k in privCfg) {
+        if (Object.prototype.hasOwnProperty.call(privCfg, k) && k !== "id") {
+          cfg[k] = privCfg[k];
+        }
+      }
+    }
+  } catch (err) {
+    // ignore private config read error (falls back to studioConfig)
+  }
+  return cfg;
 }
 
 function getAdvisorEmailFromFirestore_(idToken, advisorId) {

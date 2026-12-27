@@ -1,3 +1,4 @@
+import { showToast, confirmDialog, promptDialog } from '../utils/uiFeedback';
 import { collection, doc, runTransaction } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { normalizeContact, getLocalDateStr } from '../utils/shared';
@@ -82,7 +83,7 @@ export function usePosActions(ctx) {
 
     const handleAddCustomItem = () => {
       if (!customItem.name || !customItem.price || customItem.qty < 1) {
-        return alert('請填寫完整的自訂商品名稱、單價與數量！');
+        return showToast('請填寫完整的自訂商品名稱、單價與數量！');
       }
       handleAddCartItem(
         customItem.name,
@@ -117,8 +118,8 @@ export function usePosActions(ctx) {
 
     const handleConfirmPayment = async () => {
       if (isSubmittingPos) return;
-      if (cart.length === 0 || cartTotal <= 0) return alert('請先加入商品或服務項目！');
-      if (!calcAdvisor) return alert('⚠️ 請先選擇「本次收款人」是誰，才能結帳喔！');
+      if (cart.length === 0 || cartTotal <= 0) return showToast('請先加入商品或服務項目！');
+      if (!calcAdvisor) return showToast('⚠️ 請先選擇「本次收款人」是誰，才能結帳喔！');
 
       const totalAddedSessions = cart.reduce(
         (sum, item) => sum + (Number(item.sessions) || 0) * (Number(item.qty) || 1),
@@ -131,7 +132,7 @@ export function usePosActions(ctx) {
       const resolvedName = trimmedInputName || (matchedCust?.name || '').trim();
 
       if (!cleanPhone || !resolvedName) {
-        return alert('⚠️ 請先選擇今日預約個案，或填寫完整的「客戶手機號碼」與「客戶姓名」後才能結帳喔！');
+        return showToast('⚠️ 請先選擇今日預約個案，或填寫完整的「客戶手機號碼」與「客戶姓名」後才能結帳喔！');
       }
 
       const advisorName = teamMembers.find((m) => m.id === calcAdvisor)?.name || '未知';
@@ -322,14 +323,14 @@ export function usePosActions(ctx) {
         setPosApptId('');
         setPaymentMethod('現金');
 
-        alert(
+        showToast(
           totalAddedSessions > 0
             ? `✅ 收款與儲值成功！\n經手人：${advisorName}\n付款方式：${paymentMethod}\n入帳金額：$${calcFinalAmount} 元\n已為【${finalCustName}】增加 ${totalAddedSessions} 堂（目前剩餘 ${updatedRemaining} 堂）`
             : `✅ 收款成功！已自動存入雲端\n經手人：${advisorName}\n付款方式：${paymentMethod}\n入帳金額：$${calcFinalAmount} 元`
         );
         setShowPOS(false);
       } catch (err) {
-        alert('結帳失敗，請檢查網路：' + err.message);
+        showToast('結帳失敗，請檢查網路：' + err.message);
       } finally {
         setIsSubmittingPos(false);
       }
@@ -388,9 +389,9 @@ export function usePosActions(ctx) {
     // Atomic package deduction (self)
     const handleDeductPackage = async (appt, cust) => {
       if (isProcessingPkg) return;
-      if (appt.packageDeducted) return alert('此預約已經扣抵過套票了！');
+      if (appt.packageDeducted) return showToast('此預約已經扣抵過套票了！');
       if (
-        !window.confirm(
+        !await confirmDialog(
           `確定要扣抵 ${cust.name} 的套票 1 堂嗎？\n(扣抵後剩餘 ${(cust.remainingSessions || 0) - 1} 堂)`
         )
       ) {
@@ -496,9 +497,9 @@ export function usePosActions(ctx) {
           summary: `${receiptName}｜套票核銷 1 堂（套票剩餘 ${finalRemaining} 堂）`
         });
 
-        alert('✅ 套票核銷成功！預約已自動結案。');
+        showToast('✅ 套票核銷成功！預約已自動結案。');
       } catch (e) {
-        alert('核銷失敗：' + e.message);
+        showToast('核銷失敗：' + e.message);
       } finally {
         setIsProcessingPkg(false);
       }
@@ -507,13 +508,13 @@ export function usePosActions(ctx) {
     // Atomic package deduction (family)
     const handleDeductFamilyPackage = async (appt) => {
       if (isProcessingPkg) return;
-      if (appt.packageDeducted) return alert('此預約已經扣抵過套票了！');
+      if (appt.packageDeducted) return showToast('此預約已經扣抵過套票了！');
 
       const normApptPhone = normalizeContact(appt.phone || '');
       const targetCust = normApptPhone ? customerByNormPhone[normApptPhone] : null;
       const prelinkedHolderPhone = normalizeContact(targetCust?.sharedPackageHolderPhone || '');
 
-      const familyPhone = window.prompt(
+      const familyPhone = await promptDialog(
         prelinkedHolderPhone
           ? `已自動帶入授權共用主卡人（${targetCust?.sharedPackageHolderName || prelinkedHolderPhone}）手機號碼，按確定即可核銷（或改輸入其他家人號碼）：`
           : '請輸入「持有套票的家人」手機號碼 (10碼)：',
@@ -525,13 +526,13 @@ export function usePosActions(ctx) {
       const mainCust = customerByNormPhone[searchPhone];
 
       if (!mainCust) {
-        return alert(`❌ 找不到手機號碼為 ${searchPhone} 的客檔，請確認號碼是否正確！`);
+        return showToast(`❌ 找不到手機號碼為 ${searchPhone} 的客檔，請確認號碼是否正確！`);
       }
       if ((mainCust.remainingSessions || 0) <= 0) {
-        return alert(`❌ 【${mainCust.name}】的套票已經沒有餘額了喔！`);
+        return showToast(`❌ 【${mainCust.name}】的套票已經沒有餘額了喔！`);
       }
       if (
-        !window.confirm(
+        !await confirmDialog(
           `確定要扣抵【${mainCust.name}】的套票 1 堂，來支付本次服務嗎？\n(扣抵後剩餘 ${mainCust.remainingSessions - 1} 堂)`
         )
       ) {
@@ -664,9 +665,9 @@ export function usePosActions(ctx) {
           summary: `${receiptName}｜親友套票核銷 1 堂（${holderDisplayName} 剩餘 ${finalRemaining} 堂）`
         });
 
-        alert('✅ 親友套票核銷成功！預約已自動結案。');
+        showToast('✅ 親友套票核銷成功！預約已自動結案。');
       } catch (e) {
-        alert('核銷失敗：' + e.message);
+        showToast('核銷失敗：' + e.message);
       } finally {
         setIsProcessingPkg(false);
       }
@@ -680,7 +681,7 @@ export function usePosActions(ctx) {
 
       if (newStatus === '已取消' && appt.packageDeducted && (appt.deductedFromDocId || appt.deductedFromPhone)) {
         if (
-          window.confirm(
+          await confirmDialog(
             `這筆預約已扣抵套票 1 堂（扣自 ${appt.deductedFromName || appt.deductedFromPhone}），取消時是否要回沖 1 堂？`
           )
         ) {
@@ -781,7 +782,7 @@ export function usePosActions(ctx) {
           });
         }
       } catch (error) {
-        alert('狀態更新失敗：' + error.message);
+        showToast('狀態更新失敗：' + error.message);
       } finally {
         setIsUpdatingStatus(false);
       }

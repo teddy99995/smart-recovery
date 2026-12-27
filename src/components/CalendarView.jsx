@@ -1,3 +1,4 @@
+import { showToast } from '../utils/uiFeedback';
 import { useMemo } from 'react';
 import { Download } from 'lucide-react';
 import { ALL_TIME_SLOTS, getLocalDateStr, exportAppointmentsToIcs, normalizeContact } from '../utils/shared';
@@ -61,7 +62,7 @@ export default function CalendarView({
     });
     const ok = exportAppointmentsToIcs(upcoming, `智理預約行程_${todayStr}.ics`);
     if (!ok) {
-      alert('目前沒有今日或未來的有效預約可供匯出。');
+      showToast('目前沒有今日或未來的有效預約可供匯出。');
     }
   };
 

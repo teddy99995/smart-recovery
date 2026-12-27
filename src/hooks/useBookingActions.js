@@ -1,3 +1,4 @@
+import { showToast, confirmDialog } from '../utils/uiFeedback';
 import { collection, addDoc, deleteDoc, doc, setDoc, query, getDocs, getDoc, where } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { SUITE_URLS, SERVICE_TYPES, normalizeContact, formatTimeSlots } from '../utils/shared';
@@ -34,10 +35,12 @@ export function useBookingActions(ctx) {
     setIsSavingEditAppt,
     setIsSearchingAppt,
     setIsSubmitting,
+    setMemoInput,
     setRebookCustomer,
     setRebookFormData,
     setShowHistoryModal,
     setShowRebookModal,
+    setStatusInput,
     setSuccessData,
     showHistoryModal,
     statusInput,
@@ -75,7 +78,7 @@ export function useBookingActions(ctx) {
       const cleanRebookName = (rebookCustomer.name || '').trim();
       const chosenSlots = Array.isArray(rebookFormData.timeSlots) ? [...rebookFormData.timeSlots].sort() : [];
       if (!cleanRebookName || !rebookFormData.date || chosenSlots.length === 0 || !rebookFormData.service || !rebookFormData.consultant) {
-        alert('請填寫完整客人姓名、預約資料並至少選擇一個時段！');
+        showToast('請填寫完整客人姓名、預約資料並至少選擇一個時段！');
         return;
       }
 
@@ -100,7 +103,7 @@ export function useBookingActions(ctx) {
         });
 
         if (chosenSlots.some((slot) => serverBooked.includes(slot))) {
-          alert('⚠️ 所選時段已被預約，請重新選擇其他時段！');
+          showToast('⚠️ 所選時段已被預約，請重新選擇其他時段！');
           setRebookFormData((prev) => ({ ...prev, timeSlots: [] }));
           return;
         }
@@ -139,10 +142,10 @@ export function useBookingActions(ctx) {
           needs: '現場直接預約下次'
         });
 
-        alert('✅ 現場預約大成功！資料已同步至戰情室與 LINE。');
+        showToast('✅ 現場預約大成功！資料已同步至戰情室與 LINE。');
         setShowRebookModal(false);
       } catch (error) {
-        alert('預約失敗，請稍後再試：' + error.message);
+        showToast('預約失敗，請稍後再試：' + error.message);
       } finally {
         setIsRebooking(false);
       }
@@ -151,7 +154,11 @@ export function useBookingActions(ctx) {
     // History & Memo modal
     const handleOpenHistoryModal = (phone) => {
       const norm = normalizeContact(phone);
-      setShowHistoryModal(norm || phone);
+      const targetKey = norm || phone;
+      const memoData = memoByNormPhone[norm] || {};
+      setMemoInput(memoData.text || '');
+      setStatusInput(memoData.status || 'active');
+      setShowHistoryModal(targetKey);
     };
 
     const handleSaveMemo = async () => {
@@ -177,20 +184,20 @@ export function useBookingActions(ctx) {
             { merge: true }
           );
         }
-        alert('✅ 客戶備忘錄與調理階段已成功儲存！ 下次預約時將會跳出提醒。');
+        showToast('✅ 客戶備忘錄與調理階段已成功儲存！ 下次預約時將會跳出提醒。');
       } catch (e) {
-        alert('儲存失敗：' + e.message);
+        showToast('儲存失敗：' + e.message);
       }
     };
 
     const handleRemoveBlacklist = async (phone, currentMemo) => {
-      if (window.confirm(`確定要將 ${phone} 移出黑名單嗎？\n(移除後他們即可正常預約)`)) {
+      if (await confirmDialog(`確定要將 ${phone} 移出黑名單嗎？\n(移除後他們即可正常預約)`)) {
         const newMemo = currentMemo.replace(/【黑名單】/g, '').trim();
         try {
           await setDoc(doc(db, 'customerMemos', phone), { text: newMemo }, { merge: true });
-          alert('✅ 已成功解除黑名單狀態！');
+          showToast('✅ 已成功解除黑名單狀態！');
         } catch (e) {
-          alert('解除失敗：' + e.message);
+          showToast('解除失敗：' + e.message);
         }
       }
     };
@@ -450,7 +457,7 @@ export function useBookingActions(ctx) {
         setHasSearched(true);
       } catch (err) {
         console.error('查詢預約失敗：', err);
-        alert('查詢失敗，請稍後再試。');
+        showToast('查詢失敗，請稍後再試。');
       } finally {
         setIsSearchingAppt(false);
       }
@@ -492,7 +499,7 @@ export function useBookingActions(ctx) {
         appt.status === '已取消'
           ? `⚠️ 確定要徹底刪除 ${appt.name} 的這筆廢單嗎？(刪除後無法恢復)`
           : `確定要永久刪除 ${appt.name} (${appt.date} ${appt.exactDisplayTime || ''}) 的預約嗎？`;
-      if (window.confirm(confirmMsg)) {
+      if (await confirmDialog(confirmMsg)) {
         try {
           await deleteDoc(doc(db, 'appointments', appt.id));
           sendWebhook({
@@ -506,7 +513,7 @@ export function useBookingActions(ctx) {
             time: appt.gasTime || appt.exactDisplayTime || ''
           });
         } catch (error) {
-          alert('刪除失敗：' + error.message);
+          showToast('刪除失敗：' + error.message);
         }
       }
     };
@@ -533,9 +540,9 @@ export function useBookingActions(ctx) {
     const handleSaveEditAppt = async () => {
       if (isSavingEditAppt || !editingAppt?.id) return;
       if (!editFormData.date || !editFormData.advisorId) {
-        return alert('請先選擇新日期與負責顧問！');
+        return showToast('請先選擇新日期與負責顧問！');
       }
-      if (editFormData.timeSlots.length === 0) return alert('請至少選擇一個時段！');
+      if (editFormData.timeSlots.length === 0) return showToast('請至少選擇一個時段！');
 
       const sortedSlots = [...editFormData.timeSlots].sort();
       const exactDisplayTime = formatTimeSlots(sortedSlots);
@@ -567,7 +574,7 @@ export function useBookingActions(ctx) {
           }
         });
         if (sortedSlots.some((slot) => serverBooked.includes(slot))) {
-          alert('⚠️ 所選新時段剛剛已被其他預約佔用，請重新選擇時段！');
+          showToast('⚠️ 所選新時段剛剛已被其他預約佔用，請重新選擇時段！');
           setEditFormData((prev) => ({ ...prev, timeSlots: [] }));
           return;
         }
@@ -602,10 +609,10 @@ export function useBookingActions(ctx) {
           service: `[${editingAppt.customerType || '預約'}] ${editingAppt.serviceType || '一般服務'} (指定：${finalAdvisorName})`,
           needs: updatedNeeds.trim()
         });
-        alert(`✅ 改期成功！\n已更新為：${newDateStr}`);
+        showToast(`✅ 改期成功！\n已更新為：${newDateStr}`);
         setEditingAppt(null);
       } catch (error) {
-        alert('改期失敗：' + error.message);
+        showToast('改期失敗：' + error.message);
       } finally {
         setIsSavingEditAppt(false);
       }

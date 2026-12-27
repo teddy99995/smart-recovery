@@ -1,3 +1,4 @@
+import { showToast } from '../utils/uiFeedback';
 import { Key, Edit2, CheckCircle, X, Check } from 'lucide-react';
 import { formatDateTimeLocal, getLocalDateStr, copyToClipboard } from '../utils/shared';
 
@@ -362,7 +363,7 @@ export default function AdminInlineModals({
                 if (ok) {
                   setReceiptCopied(true);
                 } else {
-                  alert('無法自動複製，請手動複製內容。');
+                  showToast('無法自動複製，請手動複製內容。');
                 }
               }}
               className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 shadow-sm ${

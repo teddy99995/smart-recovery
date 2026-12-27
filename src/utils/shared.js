@@ -252,6 +252,73 @@ export const exportAppointmentsToIcs = (appointments = [], filename = '智理預
   return true;
 };
 
+export const exportSingleClientApptToIcs = ({
+  name = '',
+  date = '',
+  time = '',
+  service = '',
+  advisor = '',
+  mapsUrl = ''
+}) => {
+  if (!date) return false;
+  const bounds = parseSlotBounds(date, time);
+  if (!bounds) return false;
+
+  const nowStamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+  const summary = `智理運動恢復｜${service || '動作評估與恢復'}`;
+  const locationText = '智理運動恢復 Smart Recovery';
+  const desc = [
+    name ? `預約人：${name}` : '',
+    `顧問：${advisor || '智理顧問'}`,
+    `項目：${service || '運動恢復服務'}`,
+    mapsUrl ? `導航：${mapsUrl}` : '',
+    '聯絡電話：0976-647-376',
+    'IG：@_SMART.RECOVERY'
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Smart Recovery//Client Booking//ZH',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'X-WR-TIMEZONE:Asia/Taipei',
+    'BEGIN:VEVENT',
+    `UID:sr-client-${bounds.cleanDate}-${bounds.startCompact}@smartrecovery.studio`,
+    `DTSTAMP:${nowStamp}`,
+    `DTSTART;TZID=Asia/Taipei:${bounds.cleanDate}T${bounds.startCompact}`,
+    `DTEND;TZID=Asia/Taipei:${bounds.cleanDate}T${bounds.endCompact}`,
+    `SUMMARY:${escapeIcsText(summary)}`,
+    `LOCATION:${escapeIcsText(locationText)}`,
+    `DESCRIPTION:${escapeIcsText(desc)}`,
+    'BEGIN:VALARM',
+    'ACTION:DISPLAY',
+    'DESCRIPTION:提醒：明天有智理運動恢復預約',
+    'TRIGGER:-P1D',
+    'END:VALARM',
+    'BEGIN:VALARM',
+    'ACTION:DISPLAY',
+    'DESCRIPTION:提醒：2 小時後有智理運動恢復預約',
+    'TRIGGER:-PT2H',
+    'END:VALARM',
+    'END:VEVENT',
+    'END:VCALENDAR'
+  ];
+
+  const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `智理預約_${date}.ics`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return true;
+};
+
 export const getDayLabel = (dateStr) => {
   const [y, m, day] = dateStr.split('-').map(Number);
   const d = new Date(y, m - 1, day);

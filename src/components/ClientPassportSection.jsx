@@ -1,3 +1,4 @@
+import { showToast } from '../utils/uiFeedback';
 import { useState, useEffect } from 'react';
 import {
   Calendar,
@@ -5,7 +6,9 @@ import {
   Sparkles,
   CheckCircle2,
   ExternalLink,
-  Clock
+  Clock,
+  MapPin,
+  Download
 } from 'lucide-react';
 import {
   doc,
@@ -22,7 +25,8 @@ import {
   SUITE_URLS,
   normalizeContact,
   getLocalDateStr,
-  generateGoogleCalendarLink
+  generateGoogleCalendarLink,
+  exportSingleClientApptToIcs
 } from '../utils/shared';
 import LineBindCard from './LineBindCard';
 
@@ -125,7 +129,7 @@ export default function ClientPassportSection({
       });
       setLocalConfirmedIds((prev) => ({ ...prev, [appt.id]: true }));
     } catch (err) {
-      alert('確認出席失敗，請稍後再試：' + err.message);
+      showToast('確認出席失敗，請稍後再試：' + err.message);
     } finally {
       setConfirmingId('');
     }
@@ -356,12 +360,40 @@ export default function ClientPassportSection({
                         rel="noopener noreferrer"
                         className="text-xs sm:text-sm bg-[#f6f5f0] border border-stone-200/80 text-[#192039] px-3 py-2.5 rounded-xl font-bold hover:bg-stone-200/70 transition-colors"
                       >
-                        + 行事曆
+                        + Google 行事曆
                       </a>
                       <button
                         type="button"
                         onClick={() => {
-                          alert('為確保服務品質，如需微調或變更時段，請透過官方 LINE 聯繫我們由專人為您安排！');
+                          const mapsUrl = (studioConfig?.studioMapsUrl || '').trim() || 'https://www.google.com/maps/search/?api=1&query=智理運動恢復';
+                          const ok = exportSingleClientApptToIcs({
+                            name: appt.name,
+                            date: appt.date,
+                            time: appt.exactDisplayTime,
+                            service: appt.serviceType,
+                            advisor: appt.advisorName,
+                            mapsUrl
+                          });
+                          if (ok) {
+                            showToast('✅ 已下載 .ics 行事曆檔，點擊即可加入 iPhone 行事曆！', 'success');
+                          }
+                        }}
+                        className="text-xs sm:text-sm bg-[#f6f5f0] border border-stone-200/80 text-[#192039] px-3 py-2.5 rounded-xl font-bold hover:bg-stone-200/70 transition-colors inline-flex items-center gap-1"
+                      >
+                        <Download size={14} /> .ics
+                      </button>
+                      <a
+                        href={(studioConfig?.studioMapsUrl || '').trim() || 'https://www.google.com/maps/search/?api=1&query=智理運動恢復'}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs sm:text-sm bg-[#eef5ec] border border-[#9aa486]/50 text-[#3d6b47] px-3 py-2.5 rounded-xl font-bold hover:bg-[#e1eedd] transition-colors inline-flex items-center gap-1"
+                      >
+                        <MapPin size={14} /> 路線導航
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          showToast('為確保服務品質，如需微調或變更時段，請透過官方 LINE 聯繫我們由專人為您安排！');
                         }}
                         className="text-xs sm:text-sm bg-[#f6f5f0] border border-stone-200/80 text-slate-600 px-3 py-2.5 rounded-xl font-bold hover:bg-stone-200/70 transition-colors"
                       >
