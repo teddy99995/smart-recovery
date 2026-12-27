@@ -21,6 +21,10 @@ import {
   normalizeContact,
   generateStaffGoogleCalendarLink,
 } from '../utils/shared';
+import {
+  getAppointmentDurationMinutes,
+  isAppointmentExtraTime,
+} from '../utils/bookingSlots';
 import TomorrowRemindersCard from './TomorrowRemindersCard';
 import WaitlistRadarCard from './WaitlistRadarCard';
 import FollowUpCareCard from './FollowUpCareCard';
@@ -288,6 +292,22 @@ export default function AppointmentsWarRoomView({
                 <span className="bg-[#192039] text-[#e3b5a1] px-2.5 py-0.5 rounded-md text-xs font-bold tracking-wider tabular-nums">
                   {appt.date} {appt.exactDisplayTime}
                 </span>
+                {(() => {
+                  const durMins = getAppointmentDurationMinutes(appt);
+                  const isExtra = isAppointmentExtraTime(appt);
+                  return (
+                    <>
+                      <span className="text-[11px] bg-[#f6f5f0] border border-stone-200/90 text-[#192039] px-2 py-0.5 rounded-md font-black tabular-nums">
+                        ⏱ {durMins}分
+                      </span>
+                      {isExtra && (
+                        <span className="text-[11px] bg-[#fdf3e7] border border-[#e3b5a1] text-[#8e5b46] px-2 py-0.5 rounded-md font-black">
+                          ✨ 加時 +30分
+                        </span>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
 
               <div className="text-[13px] font-bold text-slate-500 mb-2">
@@ -339,7 +359,7 @@ export default function AppointmentsWarRoomView({
                       🎫 本次已核銷套票 1 堂
                     </span>
                   ) : (
-                    <div className="flex gap-2 flex-wrap">
+                    <div className="flex gap-2 flex-wrap items-center">
                       {cust && cust.remainingSessions > 0 && (
                         <button
                           type="button"
@@ -359,6 +379,12 @@ export default function AppointmentsWarRoomView({
                       >
                         <Users size={12} /> 親友代扣套票
                       </button>
+
+                      {isAppointmentExtraTime(appt) && (
+                        <span className="text-[11px] font-bold text-[#8e5b46] bg-[#fdf3e7] border border-[#e3b5a1]/60 px-2.5 py-1 rounded-lg">
+                          含加時 30 分，核銷套票後別忘確認加時差額
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>

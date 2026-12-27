@@ -2,6 +2,7 @@ import { showToast, confirmDialog, promptDialog } from '../utils/uiFeedback';
 import { collection, doc, runTransaction } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { normalizeContact, getLocalDateStr } from '../utils/shared';
+import { resolveQuickCheckoutPrice } from '../utils/bookingSlots';
 import { sendWebhook } from '../utils/webhook';
 import { logAuditEvent } from '../utils/audit';
 
@@ -33,6 +34,7 @@ export function usePosActions(ctx) {
     paymentMethod,
     posApptId,
     posCustomer,
+    priceList,
     setCalcAdvisor,
     setCalcDiscount,
     setCart,
@@ -113,6 +115,25 @@ export function usePosActions(ctx) {
       });
       if (appt.advisorId && appt.advisorId !== 'any') {
         setCalcAdvisor(appt.advisorId);
+      }
+      setIsDesignated(
+        !appt.wasAutoAssigned &&
+          appt.advisorName !== '不指定顧問' &&
+          appt.advisorName !== '未指定' &&
+          appt.advisorName !== '顧問團隊'
+      );
+      if (cart.length === 0 && !appt.packageDeducted) {
+        const resolved = resolveQuickCheckoutPrice(appt, priceList);
+        setCart([
+          {
+            id: 'base',
+            name: `${resolved.label} (${appt.name})`,
+            price: resolved.price,
+            qty: 1,
+            isBase: true,
+            sessions: 0
+          }
+        ]);
       }
     };
 
@@ -346,9 +367,7 @@ export function usePosActions(ctx) {
           appt.advisorName !== '顧問團隊'
       );
 
-      let basePrice = 1600;
-      if (appt.customerType === '首次評估') basePrice = 2000;
-      if (appt.timeSlots && appt.timeSlots.length > 2) basePrice += 800 * (appt.timeSlots.length - 2);
+      const resolved = resolveQuickCheckoutPrice(appt, priceList);
 
       setPosApptId(appt.id || '');
       setPaymentMethod('現金');
@@ -359,8 +378,8 @@ export function usePosActions(ctx) {
       setCart([
         {
           id: 'base',
-          name: `${appt.serviceType || '基礎服務'} (${appt.name})`,
-          price: basePrice,
+          name: `${resolved.label} (${appt.name})`,
+          price: resolved.price,
           qty: 1,
           isBase: true,
           sessions: 0

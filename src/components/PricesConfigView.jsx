@@ -156,7 +156,12 @@ export default function PricesConfigView({
         accentClass="bg-[#f6f5f0] border-stone-200/80"
       >
         <div className="space-y-3 mb-5 pt-2">
-          <div className="text-xs font-bold text-slate-400">主打基礎服務</div>
+          <div className="space-y-1">
+            <div className="text-xs font-bold text-slate-400">主打基礎服務</div>
+            <p className="text-[11px] font-medium text-slate-400">
+              💡 項目名稱含「30分」、「60分」、「首次」、「加時」將自動連動一鍵結帳金額。
+            </p>
+          </div>
           {(priceList.services || []).map((item, index) => (
             <div
               key={`s-${index}`}

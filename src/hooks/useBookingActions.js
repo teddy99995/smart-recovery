@@ -1,8 +1,15 @@
 import { showToast, confirmDialog } from '../utils/uiFeedback';
 import { collection, addDoc, deleteDoc, doc, setDoc, query, getDocs, getDoc, where } from 'firebase/firestore';
 import { db } from '../config/firebase';
-import { SUITE_URLS, SERVICE_TYPES, normalizeContact, formatTimeSlots } from '../utils/shared';
-import { formatBookingTimeRange, getRequiredSlotsForBooking } from '../utils/bookingSlots';
+import { normalizeContact, formatTimeSlots } from '../utils/shared';
+import {
+  BOOKING_PLANS,
+  areSlotsContiguous,
+  buildIntakeUrl,
+  formatBookingTimeRange,
+  getAppointmentDurationMinutes,
+  getRequiredSlotsForBooking
+} from '../utils/bookingSlots';
 import { sendWebhook } from '../utils/webhook';
 
 /**
@@ -57,19 +64,32 @@ export function useBookingActions(ctx) {
       setRebookFormData({
         date: dateStr,
         timeSlots: timeSlot ? [timeSlot] : [],
-        service: SERVICE_TYPES[0],
-        consultant: targetAdv || ''
+        service: BOOKING_PLANS.RETURN_30.serviceType,
+        consultant: targetAdv || '',
+        planKey: BOOKING_PLANS.RETURN_30.key,
+        isFirstTime: 'no',
+        durationMinutes: 30
       });
       setShowRebookModal(true);
     };
 
     const handleOpenRebookModal = (order) => {
       setRebookCustomer({ name: order.name, phone: order.phone || '' });
+      const prevDur = getAppointmentDurationMinutes(order);
+      const plan =
+        prevDur === 30
+          ? BOOKING_PLANS.RETURN_30
+          : prevDur === 90
+            ? BOOKING_PLANS.RETURN_90
+            : BOOKING_PLANS.RETURN_60;
       setRebookFormData({
         date: '',
         timeSlots: [],
-        service: order.serviceType || '',
-        consultant: order.advisorId || ''
+        service: plan.serviceType,
+        consultant: order.advisorId || '',
+        planKey: plan.key,
+        isFirstTime: 'no',
+        durationMinutes: plan.durationMinutes
       });
       setShowRebookModal(true);
     };
@@ -86,6 +106,11 @@ export function useBookingActions(ctx) {
       setIsRebooking(true);
       const cleanRebookPhone = normalizeContact(rebookCustomer.phone);
       const finalAdvisorName = teamMembers.find((m) => m.id === rebookFormData.consultant)?.name || '未指定';
+      const isFirstTime = rebookFormData.isFirstTime === 'yes' ? 'yes' : 'no';
+      const customerTypeStr = isFirstTime === 'yes' ? '首次評估' : '舊客保養';
+      const resolvedDuration =
+        Number(rebookFormData.durationMinutes) ||
+        (isFirstTime === 'yes' ? 40 : chosenSlots.length * 30);
 
       try {
         // Server-side double-booking check
@@ -109,22 +134,30 @@ export function useBookingActions(ctx) {
           return;
         }
 
-        const exactDisplayTime = formatTimeSlots(chosenSlots);
-        const gasTime = `${chosenSlots[0].split('-')[0]}-${chosenSlots[chosenSlots.length - 1].split('-')[1]}`;
+        const contiguous = areSlotsContiguous(chosenSlots);
+        const exactDisplayTime = contiguous
+          ? formatBookingTimeRange(chosenSlots, resolvedDuration)
+          : formatTimeSlots(chosenSlots);
+        const gasTime = exactDisplayTime;
+        const intakeUrl =
+          isFirstTime === 'yes'
+            ? buildIntakeUrl({ name: cleanRebookName, phone: cleanRebookPhone })
+            : '';
 
         const rebookDocRef = await addDoc(collection(db, 'appointments'), {
           name: cleanRebookName,
           phone: cleanRebookPhone,
-          isFirstTime: 'no',
+          isFirstTime,
+          durationMinutes: resolvedDuration,
           advisorId: rebookFormData.consultant,
           advisorName: finalAdvisorName,
-          customerType: '舊客保養',
+          customerType: customerTypeStr,
           serviceType: rebookFormData.service,
           date: rebookFormData.date,
           timeSlots: chosenSlots,
           exactDisplayTime,
           gasTime,
-          needs: '現場預約下次',
+          needs: isFirstTime === 'yes' ? '內部代約首次來店' : '現場預約下次',
           status: 'confirmed',
           createdAt: new Date().toISOString()
         });
@@ -138,9 +171,10 @@ export function useBookingActions(ctx) {
           name: cleanRebookName,
           date: rebookFormData.date,
           time: gasTime,
-          service: `[舊客保養] ${rebookFormData.service} (指定：${finalAdvisorName})`,
+          service: `[${customerTypeStr}] ${rebookFormData.service} (指定：${finalAdvisorName})`,
           phone: cleanRebookPhone || rebookCustomer.phone,
-          needs: '現場直接預約下次'
+          needs: isFirstTime === 'yes' ? '內部代約首次來店' : '現場直接預約下次',
+          ...(intakeUrl ? { intakeUrl } : {})
         });
 
         showToast('✅ 現場預約大成功！資料已同步至戰情室與 LINE。');
@@ -362,7 +396,13 @@ export function useBookingActions(ctx) {
         const gasTime = exactDisplayTime;
         const isFirstTimeBooking = formData.isFirstTime === 'yes' || customerTypeStr === '首次評估';
         const intakeUrl = isFirstTimeBooking
-          ? `${SUITE_URLS.medical}/intake?name=${encodeURIComponent(formData.name)}&phone=${encodeURIComponent(cleanPhone)}`
+          ? buildIntakeUrl({
+              name: formData.name,
+              phone: cleanPhone,
+              bodyParts: formData.bodyParts,
+              painLevel: formData.painLevel,
+              needs: formData.needs
+            })
           : '';
 
         const apptDocRef = await addDoc(collection(db, 'appointments'), {
@@ -422,6 +462,9 @@ export function useBookingActions(ctx) {
           service: formData.serviceType,
           advisor: finalAdvisorName,
           wasAutoAssigned,
+          bodyParts: formData.bodyParts,
+          painLevel: formData.painLevel,
+          needs: formData.needs,
           intakeUrl
         });
         setFormData((prev) => ({
@@ -567,8 +610,25 @@ export function useBookingActions(ctx) {
       if (editFormData.timeSlots.length === 0) return showToast('請至少選擇一個時段！');
 
       const sortedSlots = [...editFormData.timeSlots].sort();
-      const exactDisplayTime = formatTimeSlots(sortedSlots);
-      const gasTime = `${sortedSlots[0].split('-')[0]}-${sortedSlots[sortedSlots.length - 1].split('-')[1]}`;
+      const origDur = getAppointmentDurationMinutes(editingAppt);
+      const isFirst =
+        editingAppt.isFirstTime === 'yes' || editingAppt.customerType === '首次評估';
+      const expectedSlots = getRequiredSlotsForBooking(isFirst ? 'yes' : 'no', origDur);
+      const nextDuration =
+        sortedSlots.length === expectedSlots
+          ? origDur
+          : isFirst && sortedSlots.length === 2
+            ? 40
+            : isFirst && sortedSlots.length === 3
+              ? 70
+              : sortedSlots.length * 30;
+      const contiguous = areSlotsContiguous(sortedSlots);
+      const exactDisplayTime = contiguous
+        ? formatBookingTimeRange(sortedSlots, nextDuration)
+        : formatTimeSlots(sortedSlots);
+      const gasTime = contiguous
+        ? exactDisplayTime
+        : `${sortedSlots[0].split('-')[0]}-${sortedSlots[sortedSlots.length - 1].split('-')[1]}`;
       const finalAdvisorName = teamMembers.find((m) => m.id === editFormData.advisorId)?.name || '未知';
       const oldDateStr = `${editingAppt.date} ${editingAppt.exactDisplayTime}`;
       const newDateStr = `${editFormData.date} ${exactDisplayTime}`;
@@ -606,6 +666,7 @@ export function useBookingActions(ctx) {
           {
             date: editFormData.date,
             timeSlots: sortedSlots,
+            durationMinutes: nextDuration,
             exactDisplayTime,
             gasTime,
             advisorId: editFormData.advisorId,

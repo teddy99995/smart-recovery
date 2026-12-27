@@ -1,4 +1,4 @@
-import { formatTimeSlots, getDayLabel, BODY_PARTS } from './shared';
+import { formatTimeSlots, getDayLabel, BODY_PARTS, SUITE_URLS, normalizeContact } from './shared';
 
 export const BOOKING_PLANS = {
   FIRST_40: {
@@ -443,3 +443,140 @@ export function getNearbyRecommendations({
 
   return { nearbyDays, nextAvailableDay };
 }
+
+export const REBOOK_PLAN_LIST = [
+  BOOKING_PLANS.RETURN_30,
+  BOOKING_PLANS.RETURN_60,
+  BOOKING_PLANS.RETURN_90,
+  BOOKING_PLANS.FIRST_40,
+  BOOKING_PLANS.FIRST_70
+];
+
+export function areSlotsContiguous(slots) {
+  if (!Array.isArray(slots) || slots.length <= 1) return true;
+  const sorted = [...slots].sort();
+  for (let i = 0; i < sorted.length - 1; i += 1) {
+    const endA = String(sorted[i]).split('-')[1];
+    const startB = String(sorted[i + 1]).split('-')[0];
+    if (!endA || endA !== startB) return false;
+  }
+  return true;
+}
+
+export function getAppointmentDurationMinutes(appt) {
+  const explicit = Number(appt?.durationMinutes);
+  if (explicit > 0) return explicit;
+
+  const serviceText = String(appt?.serviceType || '');
+  const addMatch = serviceText.match(/(\d+)\s*分鐘?\s*[＋+]\s*加時\s*(\d+)/);
+  if (addMatch) {
+    const sum = Number(addMatch[1]) + Number(addMatch[2]);
+    if (sum > 0) return sum;
+  }
+
+  const singleMatch = serviceText.match(/(\d+)\s*分/);
+  if (singleMatch) {
+    const mins = Number(singleMatch[1]);
+    if (mins > 0) return mins;
+  }
+
+  if (appt?.isFirstTime === 'yes' || appt?.customerType === '首次評估') {
+    return 40;
+  }
+
+  const slotCount = Array.isArray(appt?.timeSlots) && appt.timeSlots.length > 0
+    ? appt.timeSlots.length
+    : 1;
+  return slotCount * 30;
+}
+
+export function isAppointmentExtraTime(appt) {
+  const dur = getAppointmentDurationMinutes(appt);
+  return dur === 70 || dur === 90 || String(appt?.serviceType || '').includes('加時');
+}
+
+const findMenuPrice = (list, regex) => {
+  if (!Array.isArray(list)) return null;
+  for (const item of list) {
+    const name = String(item?.name || '');
+    const price = Number(item?.price);
+    if (regex.test(name) && Number.isFinite(price) && price > 0) {
+      return price;
+    }
+  }
+  return null;
+};
+
+export function resolveQuickCheckoutPrice(appt, priceList) {
+  const services = Array.isArray(priceList?.services) ? priceList.services : [];
+  const addons = Array.isArray(priceList?.addons) ? priceList.addons : [];
+
+  const base60 = findMenuPrice(services, /60\s*分|標準單堂|標準/) ?? 1600;
+  const first40 = findMenuPrice(services, /首次|初診|40\s*分/) ?? 2000;
+  const return30 = findMenuPrice(services, /30\s*分|半小時|局部/) ?? Math.round(base60 / 2);
+  const extra30 =
+    findMenuPrice(addons, /加時|30\s*分/) ??
+    findMenuPrice(services, /加時/) ??
+    return30;
+
+  const dur = getAppointmentDurationMinutes(appt);
+  const isFirst = appt?.customerType === '首次評估' || appt?.isFirstTime === 'yes';
+  const hasExtra30 = isAppointmentExtraTime(appt);
+
+  let price;
+  if (isFirst && dur >= 70) {
+    price =
+      findMenuPrice(services, /首次.*70|70\s*分/) ??
+      first40 + extra30 * Math.max(1, Math.ceil((dur - 40) / 30));
+  } else if (isFirst) {
+    price = first40;
+  } else if (dur <= 30) {
+    price = return30;
+  } else if (dur <= 60) {
+    price = base60;
+  } else if (dur === 90) {
+    price = findMenuPrice(services, /90\s*分/) ?? base60 + extra30;
+  } else {
+    price = base60 + extra30 * Math.max(1, Math.ceil((dur - 60) / 30));
+  }
+
+  const label =
+    appt?.serviceType ||
+    (isFirst ? `首次評估＋調理 (${dur}分鐘)` : `運動恢復調理 (${dur}分鐘)`);
+
+  return {
+    price,
+    durationMinutes: dur,
+    hasExtra30,
+    label
+  };
+}
+
+export function buildIntakeUrl({ name = '', phone = '', bodyParts = [], painLevel, needs = '' } = {}) {
+  const params = new URLSearchParams();
+  const cleanName = String(name || '').trim();
+  const cleanPhone = normalizeContact(phone || '');
+  if (cleanName) params.set('name', cleanName);
+  if (cleanPhone) params.set('phone', cleanPhone);
+
+  const validParts = Array.isArray(bodyParts)
+    ? bodyParts.map((p) => String(p || '').trim()).filter(Boolean)
+    : [];
+  if (validParts.length > 0) {
+    params.set('areas', validParts.join(','));
+  }
+
+  const painNum = Number(painLevel);
+  if (Number.isFinite(painNum) && painNum >= 1 && painNum <= 10) {
+    params.set('pain', String(Math.round(painNum)));
+  }
+
+  const cleanNeeds = String(needs || '').trim().slice(0, 300);
+  if (cleanNeeds) {
+    params.set('note', cleanNeeds);
+  }
+
+  const qs = params.toString();
+  return `${SUITE_URLS.medical}/intake${qs ? `?${qs}` : ''}`;
+}
+

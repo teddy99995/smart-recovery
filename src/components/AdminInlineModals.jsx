@@ -1,6 +1,12 @@
 import { showToast } from '../utils/uiFeedback';
 import { Key, Edit2, CheckCircle, X, Check } from 'lucide-react';
 import { formatDateTimeLocal, getLocalDateStr, copyToClipboard } from '../utils/shared';
+import {
+  getAppointmentDurationMinutes,
+  isAppointmentExtraTime,
+  formatBookingTimeRange,
+  getRequiredSlotsForBooking
+} from '../utils/bookingSlots';
 
 export default function AdminInlineModals({
   currentUser,
@@ -242,9 +248,21 @@ export default function AdminInlineModals({
             </h2>
 
             <div className="bg-white/[0.06] p-3.5 rounded-xl border border-white/10 mb-5">
-              <p className="text-sm text-slate-300 mb-1">
-                正在為 <span className="text-white font-bold">{editingAppt.name}</span> 修改時間
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                <p className="text-sm text-slate-300">
+                  正在為 <span className="text-white font-bold">{editingAppt.name}</span> 修改時間
+                </p>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-white/10 text-[#e3b5a1] tabular-nums">
+                    {getAppointmentDurationMinutes(editingAppt)} 分鐘
+                  </span>
+                  {isAppointmentExtraTime(editingAppt) && (
+                    <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-amber-300/20 text-amber-200 border border-amber-300/40">
+                      含加時 +30分
+                    </span>
+                  )}
+                </div>
+              </div>
               <p className="text-sm font-bold text-rose-300 line-through tabular-nums">
                 原預約：{editingAppt.date} {editingAppt.exactDisplayTime} ({editingAppt.advisorName})
               </p>
@@ -283,7 +301,30 @@ export default function AdminInlineModals({
               </div>
 
               <div>
-                <label className="block text-sm mb-1.5 text-slate-300">重新勾選時段 (可複選)</label>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                  <label className="block text-sm text-slate-300">重新勾選時段 (可複選)</label>
+                  {Array.isArray(editFormData.timeSlots) && editFormData.timeSlots.length > 0 && (() => {
+                    const sortedSel = [...editFormData.timeSlots].sort();
+                    const origDur = getAppointmentDurationMinutes(editingAppt);
+                    const isFirst =
+                      editingAppt.isFirstTime === 'yes' || editingAppt.customerType === '首次評估';
+                    const expectedSlots = getRequiredSlotsForBooking(isFirst ? 'yes' : 'no', origDur);
+                    const previewDur =
+                      sortedSel.length === expectedSlots
+                        ? origDur
+                        : isFirst && sortedSel.length === 2
+                          ? 40
+                          : isFirst && sortedSel.length === 3
+                            ? 70
+                            : sortedSel.length * 30;
+                    const rangeText = formatBookingTimeRange(sortedSel, previewDur);
+                    return (
+                      <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-[#e3b5a1]/20 text-[#e3b5a1] border border-[#e3b5a1]/35 tabular-nums">
+                        {previewDur} 分鐘：{rangeText}
+                      </span>
+                    );
+                  })()}
+                </div>
                 {editAvailableSlots.length === 0 ? (
                   <div className="text-[13px] text-slate-400 bg-white/[0.05] p-3 rounded-xl text-center border-dashed border border-white/15">
                     該日無可預約時段，或顧問未排班

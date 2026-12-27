@@ -2,6 +2,7 @@ import { showToast, confirmDialog } from '../utils/uiFeedback';
 import { useState, useEffect } from 'react';
 import {
   Calendar,
+  CalendarPlus,
   Ticket,
   Sparkles,
   CheckCircle2,
@@ -24,13 +25,13 @@ import {
 import { signInAnonymously } from 'firebase/auth';
 import { db, auth } from '../config/firebase';
 import {
-  SUITE_URLS,
   normalizeContact,
   getLocalDateStr,
   generateGoogleCalendarLink,
   exportSingleClientApptToIcs,
   getHoursUntilAppt
 } from '../utils/shared';
+import { buildIntakeUrl, getAppointmentDurationMinutes } from '../utils/bookingSlots';
 import { sendWebhook } from '../utils/webhook';
 import LineBindCard from './LineBindCard';
 import ClientRescheduleModal from './ClientRescheduleModal';
@@ -44,7 +45,8 @@ export default function ClientPassportSection({
   next28Days = [],
   studioConfig,
   customerByNormPhone,
-  isBoundOverride
+  isBoundOverride,
+  onRebookNow
 }) {
   const [activeTab, setActiveTab] = useState('appts');
   const [passportData, setPassportData] = useState({
@@ -218,10 +220,26 @@ export default function ClientPassportSection({
       (a.isFirstTime === 'yes' || a.customerType === '首次評估')
   );
   const trackingIntakeUrl = upcomingFirstTimeAppt
-    ? `${SUITE_URLS.medical}/intake?name=${encodeURIComponent(
-        upcomingFirstTimeAppt.name || ''
-      )}&phone=${encodeURIComponent(normPhone)}`
+    ? buildIntakeUrl({
+        name: upcomingFirstTimeAppt.name || cust?.name || '',
+        phone: normPhone,
+        bodyParts: upcomingFirstTimeAppt.bodyParts,
+        painLevel: upcomingFirstTimeAppt.painLevel,
+        needs: upcomingFirstTimeAppt.needs
+      })
     : '';
+
+  const latestValidAppt =
+    clientAppts.find((a) => a.status !== '已取消') || null;
+  const triggerRebookNow = () => {
+    if (!onRebookNow) return;
+    onRebookNow({
+      name: cust?.name || latestValidAppt?.name || '',
+      phone: normPhone,
+      lastDuration: latestValidAppt ? getAppointmentDurationMinutes(latestValidAppt) : 60,
+      lastBodyParts: Array.isArray(latestValidAppt?.bodyParts) ? latestValidAppt.bodyParts : []
+    });
+  };
 
   const getLogTypeLabel = (type) => {
     if (type === 'deposit' || type === 'deposit_add') {
@@ -255,21 +273,32 @@ export default function ClientPassportSection({
               專屬門號：{normPhone}
             </p>
           </div>
-          <div className="bg-white/10 border border-[#e3b5a1]/30 rounded-xl px-4 py-2.5 text-right">
-            <span className="block text-[10px] font-bold text-[#e3b5a1] tracking-wider uppercase">
-              {ownTotal > 0 || ownRemaining > 0
-                ? '可用套票堂數'
-                : holder
-                  ? `共用主卡 (${holder.name || holder.id})`
-                  : '套票狀態'}
-            </span>
-            <span className="text-lg font-black text-white tabular-nums">
-              {ownTotal > 0 || ownRemaining > 0
-                ? `${ownRemaining} / ${ownTotal} 堂`
-                : holder
-                  ? `剩 ${holderRemaining} 堂`
-                  : '單次體驗'}
-            </span>
+          <div className="flex flex-col items-end gap-2">
+            <div className="bg-white/10 border border-[#e3b5a1]/30 rounded-xl px-4 py-2 text-right">
+              <span className="block text-[10px] font-bold text-[#e3b5a1] tracking-wider uppercase">
+                {ownTotal > 0 || ownRemaining > 0
+                  ? '可用套票堂數'
+                  : holder
+                    ? `共用主卡 (${holder.name || holder.id})`
+                    : '套票狀態'}
+              </span>
+              <span className="text-lg font-black text-white tabular-nums">
+                {ownTotal > 0 || ownRemaining > 0
+                  ? `${ownRemaining} / ${ownTotal} 堂`
+                  : holder
+                    ? `剩 ${holderRemaining} 堂`
+                    : '單次體驗'}
+              </span>
+            </div>
+            {onRebookNow && (
+              <button
+                type="button"
+                onClick={triggerRebookNow}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#e3b5a1] hover:bg-[#d9a690] text-[#192039] text-xs font-black shadow-sm transition-colors"
+              >
+                <CalendarPlus size={14} /> 一鍵預約下一次
+              </button>
+            )}
           </div>
         </div>
 
@@ -558,25 +587,36 @@ export default function ClientPassportSection({
               </p>
             </div>
           ) : (
-            homeworks.map((hw) => (
-              <div
-                key={hw.id}
-                className="bg-white border border-stone-200/80 rounded-2xl p-5 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] space-y-2.5 relative overflow-hidden"
-              >
-                <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-[#9aa486]" />
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-black bg-[#192039] text-[#e3b5a1] px-3 py-1 rounded-lg tabular-nums">
-                    <Clock size={12} /> {hw.date}
-                  </span>
-                  <span className="text-xs font-bold text-slate-500 bg-[#f6f5f0] px-2.5 py-1 rounded-lg border border-stone-200/80">
-                    顧問：{hw.advisorName}
-                  </span>
+            <>
+              {homeworks.map((hw) => (
+                <div
+                  key={hw.id}
+                  className="bg-white border border-stone-200/80 rounded-2xl p-5 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] space-y-2.5 relative overflow-hidden"
+                >
+                  <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-[#9aa486]" />
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-black bg-[#192039] text-[#e3b5a1] px-3 py-1 rounded-lg tabular-nums">
+                      <Clock size={12} /> {hw.date}
+                    </span>
+                    <span className="text-xs font-bold text-slate-500 bg-[#f6f5f0] px-2.5 py-1 rounded-lg border border-stone-200/80">
+                      顧問：{hw.advisorName}
+                    </span>
+                  </div>
+                  <p className="text-sm text-[#192039] leading-relaxed whitespace-pre-line font-medium pt-1">
+                    {hw.homework}
+                  </p>
                 </div>
-                <p className="text-sm text-[#192039] leading-relaxed whitespace-pre-line font-medium pt-1">
-                  {hw.homework}
-                </p>
-              </div>
-            ))
+              ))}
+              {onRebookNow && (
+                <button
+                  type="button"
+                  onClick={triggerRebookNow}
+                  className="w-full py-3.5 px-4 rounded-2xl bg-[#192039] hover:bg-[#232d48] text-[#e3b5a1] text-sm font-black flex items-center justify-center gap-2 shadow-sm transition-colors"
+                >
+                  <CalendarPlus size={16} /> 依課後建議預約下次保養
+                </button>
+              )}
+            </>
           )}
         </div>
       )}

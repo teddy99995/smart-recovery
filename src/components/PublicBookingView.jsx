@@ -41,7 +41,8 @@ import {
   inferBodyPartsAndPlanFallback,
   getAggregatedDayAvailability,
   getQuickDatePills,
-  getNearbyRecommendations
+  getNearbyRecommendations,
+  buildIntakeUrl
 } from '../utils/bookingSlots';
 import LineBindCard from './LineBindCard';
 import ClientPassportSection from './ClientPassportSection';
@@ -631,10 +632,63 @@ export default function PublicBookingView({
     successData?.isFirstTime === 'yes' || successData?.customerType === '首次評估';
   const intakeUrl = isFirstTimeBooking
     ? successData?.intakeUrl ||
-      `${SUITE_URLS.medical}/intake?name=${encodeURIComponent(successData?.name || '')}&phone=${encodeURIComponent(
-        successNormPhone
-      )}`
+      buildIntakeUrl({
+        name: successData?.name || '',
+        phone: successNormPhone,
+        bodyParts: successData?.bodyParts,
+        painLevel: successData?.painLevel,
+        needs: successData?.needs
+      })
     : '';
+
+  const handleRebookFromPassport = ({ name, phone, lastDuration, lastBodyParts = [] }) => {
+    const plan =
+      Number(lastDuration) === 30
+        ? BOOKING_PLANS.RETURN_30
+        : Number(lastDuration) === 90
+          ? BOOKING_PLANS.RETURN_90
+          : BOOKING_PLANS.RETURN_60;
+
+    const autoPills = getQuickDatePills({
+      todayStr,
+      daysCount: 10,
+      advisors: activeTeamMembers,
+      schedules,
+      appointments,
+      requiredSlots: plan.requiredSlots,
+      durationMinutes: plan.durationMinutes,
+      nowMs
+    });
+    const firstOpen = autoPills.find((p) => p.availableCount > 0)?.dateStr;
+    const validParts = Array.isArray(lastBodyParts)
+      ? lastBodyParts.filter((p) => BODY_PARTS.includes(p))
+      : [];
+
+    setSuccessData(null);
+    setFormData((prev) => ({
+      ...prev,
+      name: name || prev.name,
+      phone: phone || prev.phone,
+      isFirstTime: 'no',
+      durationMinutes: plan.durationMinutes,
+      serviceType: plan.serviceType,
+      date: firstOpen || todayStr,
+      timeSlots: [],
+      advisorId: '',
+      bodyParts: validParts,
+      needs: ''
+    }));
+    setShowNearbyRec(false);
+    setRecAdvisorId('any');
+    setExpandedRecDates({});
+    setShowWaitlistForm(false);
+    setShowAiHelper(false);
+    setAppMode('booking');
+    if (typeof window !== 'undefined' && window.scrollTo) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    showToast('✨ 已帶入您的舊客資料，直接挑選本次日期與時段即可！', 'success');
+  };
 
   const handleCopyIntakeLink = async () => {
     if (!intakeUrl) return;
@@ -2007,6 +2061,7 @@ export default function PublicBookingView({
               studioConfig={studioConfig}
               customerByNormPhone={customerByNormPhone}
               isBoundOverride={trackingLineBound}
+              onRebookNow={handleRebookFromPassport}
             />
           )}
         </div>

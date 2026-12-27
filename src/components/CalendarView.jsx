@@ -2,6 +2,7 @@ import { showToast } from '../utils/uiFeedback';
 import { useMemo } from 'react';
 import { Download } from 'lucide-react';
 import { ALL_TIME_SLOTS, getLocalDateStr, exportAppointmentsToIcs, normalizeContact } from '../utils/shared';
+import { getAppointmentDurationMinutes, isAppointmentExtraTime } from '../utils/bookingSlots';
 
 const SLOT_HEIGHT = 48;
 const START_HOUR = 9;
@@ -273,6 +274,8 @@ export default function CalendarView({
                       const top = startIdx * SLOT_HEIGHT;
                       const height = sortedSlots.length * SLOT_HEIGHT;
                       const isFirstTime = appt.customerType === '首次評估';
+                      const durMins = getAppointmentDurationMinutes(appt);
+                      const isExtra = isAppointmentExtraTime(appt);
                       const normPhone = normalizeContact(appt.phone || '');
                       const hasIntakeDone = Boolean(
                         appt.intakeCompleted || customerByNormPhone?.[normPhone]?.signature
@@ -288,7 +291,7 @@ export default function CalendarView({
                             e.stopPropagation();
                             onAppointmentClick(appt);
                           }}
-                          title={`${appt.name}${isCheckedIn ? ' (📍 已到店報到)' : ''}${hasIntakeDone ? ' (📋 已填評估表)' : ''}`}
+                          title={`${appt.name} · ${appt.exactDisplayTime || ''} (${durMins}分${isExtra ? ' 含加時' : ''})${isCheckedIn ? ' (📍 已到店報到)' : ''}${hasIntakeDone ? ' (📋 已填評估表)' : ''}`}
                           className={`absolute rounded-xl p-2 text-xs shadow-sm cursor-pointer overflow-hidden border transition-all hover:shadow-md hover:z-20 ${
                             isFirstTime
                               ? 'bg-[#f6ede8] border-[#e3b5a1] text-[#192039]'
@@ -302,10 +305,23 @@ export default function CalendarView({
                             zIndex: 10
                           }}
                         >
-                          <div className="font-bold truncate leading-tight flex items-center gap-1">
-                            <span className="truncate">{appt.name}</span>
-                            {isCheckedIn && <span title="已到店報到">📍</span>}
-                            {hasIntakeDone && <span title="已填評估表">📋</span>}
+                          <div className="font-bold truncate leading-tight flex items-center justify-between gap-1">
+                            <span className="flex items-center gap-1 min-w-0">
+                              <span className="truncate">{appt.name}</span>
+                              {isCheckedIn && <span title="已到店報到">📍</span>}
+                              {hasIntakeDone && <span title="已填評估表">📋</span>}
+                            </span>
+                            <span
+                              className={`shrink-0 text-[9px] font-black px-1 py-0.5 rounded tabular-nums ${
+                                isExtra
+                                  ? 'bg-amber-300/90 text-[#192039]'
+                                  : isFirstTime
+                                    ? 'bg-[#e3b5a1]/45 text-[#7c5340]'
+                                    : 'bg-white/15 text-[#e3b5a1]'
+                              }`}
+                            >
+                              {isExtra ? `⚡${durMins}分` : `${durMins}分`}
+                            </span>
                           </div>
                           <div
                             className={`text-[10px] truncate mt-0.5 font-medium ${
