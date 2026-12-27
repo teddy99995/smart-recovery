@@ -10,6 +10,8 @@ import {
   copyToClipboard,
   buildTomorrowReminderText
 } from '../utils/shared';
+import { db } from '../config/firebase';
+import { openWithSso } from '../utils/sso';
 
 export default function NotificationBell({
   currentUser,
@@ -100,13 +102,13 @@ export default function NotificationBell({
     }
   };
 
-  const buildMedicalUrl = (phone, apptId = '', write = false) => {
+  const openMedicalRecord = (phone, apptId = '', write = false) => {
     const normPhone = normalizeContact(phone || '');
-    let url = `${SUITE_URLS.medical}/?autoLogin=${encodeURIComponent(currentUser?.id || '')}`;
-    if (normPhone) url += `&phone=${encodeURIComponent(normPhone)}`;
-    if (apptId) url += `&apptId=${encodeURIComponent(apptId)}`;
-    if (write) url += '&write=1';
-    return url;
+    openWithSso(db, {
+      targetBaseUrl: SUITE_URLS.medical,
+      user: currentUser,
+      params: { phone: normPhone, apptId, write: write ? '1' : '' }
+    });
   };
 
   const formatEventTime = (iso) => {
@@ -288,14 +290,13 @@ export default function NotificationBell({
                       {ev.body && <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">{ev.body}</p>}
                       {ev.phone && (
                         <div className="mt-2">
-                          <a
-                            href={buildMedicalUrl(ev.phone, ev.apptId || '', ev.type === 'new_intake')}
-                            target="_blank"
-                            rel="noopener noreferrer"
+                          <button
+                            type="button"
+                            onClick={() => openMedicalRecord(ev.phone, ev.apptId || '', ev.type === 'new_intake')}
                             className="inline-flex items-center gap-1 text-[11px] font-bold text-[#192039] bg-white border border-stone-200/80 hover:border-[#192039] px-2.5 py-1 rounded-lg transition-colors"
                           >
                             <Activity size={11} /> 開啟調理紀錄 <ExternalLink size={10} />
-                          </a>
+                          </button>
                         </div>
                       )}
                     </div>
@@ -331,14 +332,13 @@ export default function NotificationBell({
                           </div>
                           <div className="text-[11px] text-slate-500 font-mono truncate tabular-nums">{phone}</div>
                         </div>
-                        <a
-                          href={buildMedicalUrl(phone)}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                        <button
+                          type="button"
+                          onClick={() => openMedicalRecord(phone)}
                           className="shrink-0 text-[11px] font-bold bg-[#192039] text-[#e3b5a1] hover:bg-[#151b2b] px-2.5 py-1.5 rounded-lg flex items-center gap-1 transition-colors"
                         >
                           <Activity size={12} /> 查看服務紀錄
-                        </a>
+                        </button>
                       </div>
                     );
                   })}
@@ -381,14 +381,13 @@ export default function NotificationBell({
                           {appt.date} {appt.exactDisplayTime || ''} ・ {appt.serviceType || ''}
                         </div>
                       </div>
-                      <a
-                        href={buildMedicalUrl(appt.phone, appt.id, true)}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                      <button
+                        type="button"
+                        onClick={() => openMedicalRecord(appt.phone, appt.id, true)}
                         className="shrink-0 text-[11px] font-bold bg-rose-600 hover:bg-rose-700 text-white px-2.5 py-1.5 rounded-lg flex items-center gap-1 transition-colors"
                       >
                         <Activity size={12} /> 補寫服務紀錄
-                      </a>
+                      </button>
                     </div>
                   ))}
                   {missingRecords.length > 8 && (

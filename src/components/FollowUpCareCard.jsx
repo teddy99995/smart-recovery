@@ -71,16 +71,27 @@ export default function FollowUpCareCard({
     }
   };
 
+  const buildFeedbackUrl = (appt) => {
+    const qs = new URLSearchParams();
+    if (appt.id) qs.set('apptId', appt.id);
+    if (appt.name) qs.set('name', appt.name);
+    if (appt.advisorName) qs.set('advisor', appt.advisorName);
+    if (appt.serviceType) qs.set('service', appt.serviceType);
+    if (appt.date) qs.set('date', appt.date);
+    const origin =
+      typeof window !== 'undefined' && window.location?.origin
+        ? window.location.origin
+        : 'https://smart-recovery-studio.vercel.app';
+    return `${origin}/feedback?${qs.toString()}`;
+  };
+
   const handleCopyReviewInvite = async (appt) => {
+    const feedbackUrl = buildFeedbackUrl(appt);
     const lines = [
-      `謝謝 ${appt.name || '您'} 的回饋！很開心這次的動作調理對您有幫助 ✨`,
-      '如果您喜歡智理運動恢復的空間與服務，誠摯邀請您撥空幫我們在 Google 地圖留個五星好評鼓勵，您的支持對我們非常重要！🙏'
+      `謝謝 ${appt.name || '您'} 這次的來訪！很開心為您進行「${appt.serviceType || '運動恢復'}」✨`,
+      '誠摯邀請您花 10 秒鐘填寫這次的體驗小回饋，您的每一句建議對我們都非常重要！🙏',
+      `⭐ 點此快速回饋：\n${feedbackUrl}`
     ];
-    if (reviewUrl) {
-      lines.push(`⭐ 點此留下好評：\n${reviewUrl}`);
-    } else {
-      lines.push('（可於「商業邏輯設定」填入 Google 地圖好評短連結，系統將自動帶入網址！）');
-    }
 
     const ok = await copyToClipboard(lines.join('\n'));
     if (ok) {
@@ -111,7 +122,7 @@ export default function FollowUpCareCard({
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <span className="font-black text-sm text-[#192039]">
-                課後 48hr 黃金關懷 & 五星好評引導
+                課後 48hr 黃金關懷 & 智慧好評分流
               </span>
               <span
                 className={`text-[11px] font-black px-2 py-0.5 rounded-full tabular-nums ${
@@ -124,7 +135,9 @@ export default function FollowUpCareCard({
               </span>
             </div>
             <p className="text-[11px] font-bold text-slate-500 mt-0.5">
-              近 1–3 日已完成服務貴賓・主動關心身體適應並自然累積 Google 地圖好評
+              {reviewUrl
+                ? '4–5★ 自動導向您的 Google 評論頁・1–3★ 私密通報負責人'
+                : '點選複製智慧回饋連結（可於價目設定補上 Google 好評短網址）'}
             </p>
           </div>
         </div>
@@ -164,6 +177,17 @@ export default function FollowUpCareCard({
                     {appt.isReviewInvited && (
                       <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
                         ⭐ 已邀好評
+                      </span>
+                    )}
+                    {appt.feedbackRating && (
+                      <span
+                        className={`text-[11px] font-black px-2 py-0.5 rounded-full tabular-nums ${
+                          appt.feedbackRating >= 4
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            : 'bg-rose-50 text-rose-700 border border-rose-200'
+                        }`}
+                      >
+                        ⭐ {appt.feedbackRating}★
                       </span>
                     )}
                   </div>

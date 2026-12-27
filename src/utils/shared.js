@@ -401,3 +401,14 @@ export const buildTomorrowReminderText = (appt, customer) => {
 
   return lines.join('\n');
 };
+
+export const ADVISOR_SPECIALTY_PRESETS = [
+  '跑者下肢恢復',
+  '肩頸深層釋放',
+  '重訓動作優化',
+  '久坐體態舒緩',
+  '核心與骨盆平衡',
+  '球類運動恢復',
+  '高爾夫旋轉伸展',
+  '筋膜結構平衡'
+];

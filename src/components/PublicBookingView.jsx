@@ -698,22 +698,96 @@ export default function PublicBookingView({
                       </select>
                     </div>
                     <div>
-                      <label className="block text-base font-bold text-slate-600 mb-2">指定顧問 *</label>
-                      <select
-                        name="advisorId"
-                        value={formData.advisorId}
-                        onChange={handleInputChange}
-                        className="w-full p-4 bg-[#f6f5f0] border border-stone-200/80 rounded-2xl text-base outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] transition-all"
-                        required
-                      >
-                        <option value="" disabled>請選擇顧問</option>
-                        <option value="any" className="font-bold text-[#9aa486]">✨ 不指定顧問 (安排最快時段)</option>
+                      <label className="block text-base font-bold text-slate-600 mb-2.5">
+                        選擇專屬顧問 *
+                      </label>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => setFormData((prev) => ({ ...prev, advisorId: 'any', timeSlots: [] }))}
+                          className={`text-left p-3.5 rounded-2xl border-2 transition-all flex items-center gap-3 ${
+                            formData.advisorId === 'any'
+                              ? 'border-[#192039] bg-[#192039]/[0.04] shadow-sm'
+                              : 'border-stone-200/80 bg-[#faf9f6] hover:border-[#e3b5a1]'
+                          }`}
+                        >
+                          <div className="w-12 h-12 rounded-full bg-[#9aa486]/20 border border-[#9aa486]/45 text-[#4a5738] flex items-center justify-center shrink-0">
+                            <Sparkles size={20} />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="font-black text-sm text-[#192039]">不指定顧問</span>
+                              {formData.advisorId === 'any' && (
+                                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-[#192039] text-[#e3b5a1]">
+                                  已選
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs font-semibold text-slate-500 mt-0.5">
+                              自動為您安排最快可預約時段
+                            </p>
+                          </div>
+                        </button>
+
                         {teamMembers
                           .filter((m) => activeAdvisors.includes(m.id))
-                          .map((m) => (
-                            <option key={m.id} value={m.id}>{m.name}</option>
-                          ))}
-                      </select>
+                          .map((m) => {
+                            const selected = formData.advisorId === m.id;
+                            const specs = Array.isArray(m.specialties) ? m.specialties.slice(0, 3) : [];
+                            return (
+                              <button
+                                key={m.id}
+                                type="button"
+                                onClick={() => setFormData((prev) => ({ ...prev, advisorId: m.id, timeSlots: [] }))}
+                                className={`text-left p-3.5 rounded-2xl border-2 transition-all flex items-start gap-3 ${
+                                  selected
+                                    ? 'border-[#192039] bg-[#192039]/[0.04] shadow-sm'
+                                    : 'border-stone-200/80 bg-white hover:border-[#e3b5a1]'
+                                }`}
+                              >
+                                {m.avatarUrl ? (
+                                  <img
+                                    src={m.avatarUrl}
+                                    alt={m.name}
+                                    className="w-12 h-12 rounded-full object-cover border-2 border-[#e3b5a1]/70 shrink-0 bg-[#192039]"
+                                    onError={(e) => {
+                                      e.currentTarget.style.display = 'none';
+                                    }}
+                                  />
+                                ) : (
+                                  <div className="w-12 h-12 rounded-full bg-[#192039] text-[#e3b5a1] font-black text-base flex items-center justify-center shrink-0 border border-[#e3b5a1]/45">
+                                    {(m.name || '?').slice(0, 1)}
+                                  </div>
+                                )}
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center justify-between gap-1">
+                                    <span className="font-black text-sm text-[#192039] truncate">{m.name}</span>
+                                    {selected && (
+                                      <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-[#192039] text-[#e3b5a1] shrink-0">
+                                        已選
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-[11px] font-semibold text-slate-500 mt-0.5 line-clamp-2 leading-snug">
+                                    {m.bio || '專注動作評估與身體恢復調整'}
+                                  </p>
+                                  {specs.length > 0 && (
+                                    <div className="flex flex-wrap gap-1 mt-1.5">
+                                      {specs.map((sp) => (
+                                        <span
+                                          key={sp}
+                                          className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#f3ece4] text-[#7c5340] border border-[#e3b5a1]/50"
+                                        >
+                                          {sp}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+                              </button>
+                            );
+                          })}
+                      </div>
                     </div>
                   </div>
                   <div>

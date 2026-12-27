@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 
 import {
-  collection, doc, getDoc, onSnapshot, query,
+  collection, doc, getDoc, getDocs, onSnapshot, query,
   updateDoc, where
 } from 'firebase/firestore';
 import { signInAnonymously } from 'firebase/auth';
@@ -17,6 +17,7 @@ import {
   sortTeamMembers
 } from './utils/shared';
 import { calculateTeamPayroll } from './utils/payroll';
+import { consumeSsoToken, sanitizePublicTeamMember, syncPublicTeamDoc } from './utils/sso';
 
 import SuiteNav from './components/SuiteNav';
 import PublicBookingView from './components/PublicBookingView';
@@ -44,6 +45,7 @@ const RebookModal = lazy(() => import('./components/RebookModal'));
 const CheckinQrModal = lazy(() => import('./components/CheckinQrModal'));
 const DailyClosingModal = lazy(() => import('./components/DailyClosingModal'));
 const QuickCommandModal = lazy(() => import('./components/QuickCommandModal'));
+const ClientFeedbackPage = lazy(() => import('./components/ClientFeedbackPage'));
 
 const LAZY_FALLBACK = (
   <div className="bg-[#faf8f5] border border-stone-200/80 rounded-3xl shadow-[0_12px_36px_-10px_rgba(25,32,57,0.12)] overflow-hidden">
@@ -506,12 +508,24 @@ export default function App() {
       );
 
       unsubTeam = onSnapshot(
-        collection(db, 'users'),
-        (snapshot) => {
-          const members = [];
-          snapshot.forEach((docSnap) => {
-            members.push({ id: docSnap.id, ...docSnap.data() });
-          });
+        doc(db, 'settings', 'publicTeam'),
+        async (docSnap) => {
+          let members = [];
+          if (docSnap.exists() && Array.isArray(docSnap.data()?.members) && docSnap.data().members.length > 0) {
+            members = docSnap.data().members.map(sanitizePublicTeamMember).filter(Boolean);
+          } else {
+            // 相容遷移：若尚未建立 publicTeam，單次讀取 users 並立即剔除敏感欄位（pwd 等）
+            try {
+              const fallbackSnap = await getDocs(collection(db, 'users'));
+              fallbackSnap.forEach((uDoc) => {
+                const clean = sanitizePublicTeamMember({ id: uDoc.id, ...uDoc.data() });
+                if (clean) members.push(clean);
+              });
+            } catch (fallbackErr) {
+              console.error('publicTeam fallback 讀取失敗：', fallbackErr);
+            }
+          }
+          if (cancelled) return;
           const sorted = sortTeamMembers(members);
           setTeamMembers(sorted);
           setSelectedAnalyticsAdvisors(sorted.map((m) => m.id));
@@ -525,7 +539,7 @@ export default function App() {
           setTeamLoaded(true);
         },
         (err) => {
-          console.error('users 監聽失敗：', err);
+          console.error('publicTeam 監聽失敗：', err);
           setTeamLoaded(true);
         }
       );
@@ -603,26 +617,32 @@ export default function App() {
     establishStaffSessionRef.current = establishStaffSession;
   });
 
-  // Deep-link (?autoLogin=...&tab=...&month=...&phone=...) & localStorage session restore
+  // 一次性 SSO Token (?sso=...&tab=...&month=...&phone=...) 與 localStorage session 還原
   useEffect(() => {
     if (!teamLoaded || deepLinkProcessedRef.current) return;
     deepLinkProcessedRef.current = true;
 
     const params = new URLSearchParams(window.location.search);
-    const autoLoginId = params.get('autoLogin');
+    const ssoToken = params.get('sso');
     const tabParam = params.get('tab');
     const monthParam = params.get('month');
     const phoneParam = params.get('phone');
 
-    if (autoLoginId) {
-      const matched = teamMembers.find((m) => m.id === autoLoginId);
+    if (ssoToken) {
       window.history.replaceState({}, '', window.location.pathname);
-      if (matched) {
-        Promise.resolve().then(() => {
-          establishStaffSessionRef.current(matched, { tab: tabParam, month: monthParam, phone: phoneParam });
-        });
-        return;
-      }
+      let cancelledSso = false;
+      (async () => {
+        if (!auth.currentUser) {
+          await signInAnonymously(auth).catch(() => {});
+        }
+        const ssoUser = await consumeSsoToken(db, ssoToken);
+        if (cancelledSso || !ssoUser) return;
+        const matched = teamMembers.find((m) => m.id === ssoUser.id) || ssoUser;
+        establishStaffSessionRef.current(matched, { tab: tabParam, month: monthParam, phone: phoneParam });
+      })();
+      return () => {
+        cancelledSso = true;
+      };
     }
 
     try {
@@ -836,6 +856,27 @@ export default function App() {
       (err) => console.error('waitlist 監聽失敗：', err)
     );
 
+    const unsubUsersAuthed = onSnapshot(
+      collection(db, 'users'),
+      (snapshot) => {
+        const members = [];
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data() || {};
+          // 移除前端不需要的明文密碼欄位，僅保留管理與排班欄位
+          const { pwd: _omittedPwd, ...safeData } = data;
+          void _omittedPwd;
+          members.push({ id: docSnap.id, ...safeData });
+        });
+        const sorted = sortTeamMembers(members);
+        setTeamMembers(sorted);
+        setSelectedAnalyticsAdvisors(sorted.map((m) => m.id));
+        if (isBossOrAdmin && sorted.length > 0) {
+          syncPublicTeamDoc(db, sorted).catch(() => {});
+        }
+      },
+      (err) => console.error('users 授權監聽失敗：', err)
+    );
+
     let unsubNotifConfig = () => {};
     if (isBossOrAdmin) {
       unsubNotifConfig = onSnapshot(
@@ -882,6 +923,7 @@ export default function App() {
       unsubCustomers();
       unsubSnapshots();
       unsubWaitlist();
+      unsubUsersAuthed();
       unsubNotifConfig();
     };
   }, [currentUser, isBossOrAdmin, effectiveLoadAllHistory, sixMonthsAgoStr]);
@@ -1139,15 +1181,28 @@ export default function App() {
   const [isReorderingTeam, setIsReorderingTeam] = useState(false);
 
   // 操作邏輯（拆至 src/hooks/）
-  const { handleLogin, handleLogout, handleUpdatePassword, handleUpdateCommission, getAdvisorCalendarId, handleUpdateCalendarId, handleTogglePaid, handleUpdateRevenue, handleDeleteRevenue, exportToGoogleSheets, handleSaveStudioConfig, handleMarkCareDone, handleResolveWaitlist, handleDeleteWaitlist, handleRotateStoreKey, handleUnbindCustomerLine, handleAddProduct, handleDeleteProduct, handleAddPlan, handleDeletePlan, handleStartEditPlan, handleSaveEditPlan } = useAdminActions({ currentUser, customerByNormPhone, displayTeam, editPlanForm, editingRevenue, establishStaffSession, isBossOrAdmin, isRotatingStoreKey, loginForm, newPlan, newProduct, payrollSnapshots, priceList, revenueRecords, setAdditionalDates, setAdminTab, setCurrentUser, setEditPlanForm, setEditingAppt, setEditingPlanId, setEditingRevenue, setIsRotatingStoreKey, setIsSavingStudioConfig, setLoginForm, setNewPlan, setNewProduct, setRangeEndDate, setRangeStartDate, setRealtimeEvents, setReceiptCopied, setReceiptCopyBanner, setShowDailyClosingModal, setShowHistoryModal, setShowLoginModal, setShowPOS, setShowPwdModal, setShowQrModal, setShowRebookModal, setStudioConfig, setStudioConfigDraft, setStudioConfigSaved, setUserNewPwd, studioConfigDraft, teamMembers });
+  const { handleLogin, handleLogout, handleUpdatePassword, handleUpdateCommission, getAdvisorCalendarId, handleUpdateCalendarId, handleUpdateAdvisorProfile, handleTogglePaid, handleUpdateRevenue, handleDeleteRevenue, exportToGoogleSheets, handleSaveStudioConfig, handleMarkCareDone, handleResolveWaitlist, handleDeleteWaitlist, handleRotateStoreKey, handleUnbindCustomerLine, handleAddProduct, handleDeleteProduct, handleAddPlan, handleDeletePlan, handleStartEditPlan, handleSaveEditPlan } = useAdminActions({ currentUser, customerByNormPhone, displayTeam, editPlanForm, editingRevenue, establishStaffSession, isBossOrAdmin, isRotatingStoreKey, loginForm, newPlan, newProduct, payrollSnapshots, priceList, revenueRecords, setAdditionalDates, setAdminTab, setCurrentUser, setEditPlanForm, setEditingAppt, setEditingPlanId, setEditingRevenue, setIsRotatingStoreKey, setIsSavingStudioConfig, setLoginForm, setNewPlan, setNewProduct, setRangeEndDate, setRangeStartDate, setRealtimeEvents, setReceiptCopied, setReceiptCopyBanner, setShowDailyClosingModal, setShowHistoryModal, setShowLoginModal, setShowPOS, setShowPwdModal, setShowQrModal, setShowRebookModal, setStudioConfig, setStudioConfigDraft, setStudioConfigSaved, setUserNewPwd, studioConfigDraft, teamMembers });
   const { handleAddCartItem, handleAddCustomItem, handleClosePos, handleSelectTodayAppt, handleConfirmPayment, handleQuickCheckout, handleOpenPosForCustomer, handleDeductPackage, handleDeductFamilyPackage, handleUpdateApptStatus } = usePosActions({ appointments, calcAdvisor, calcDiscount, calcFinalAmount, cart, cartTotal, currentUser, customItem, customerByNormPhone, customers, getAdvisorCalendarId, isDesignated, isProcessingPkg, isSubmittingPos, isUpdatingStatus, paymentMethod, posApptId, posCustomer, setCalcAdvisor, setCalcDiscount, setCart, setCustomItem, setIsDesignated, setIsProcessingPkg, setIsSubmittingPos, setIsUpdatingStatus, setPaymentMethod, setPosApptId, setPosCustomer, setReceiptCopied, setReceiptCopyBanner, setShowPOS, teamMembers, todayAppointments });
   const { handleEmptySlotClick, handleOpenRebookModal, handleSubmitRebook, handleOpenHistoryModal, handleSaveMemo, handleRemoveBlacklist, handleSubmit, handleSearchAppt, handleInputChange, handleToggleClientSlot, toggleBodyPart, handleDelete, handleOpenEditModal, handleToggleEditSlot, handleSaveEditAppt } = useBookingActions({ activeAdvisors, calTargetAdvisor, clientSearchPhone, editFormData, editingAppt, formData, getAdvisorCalendarId, isRebooking, isSavingEditAppt, isSubmitting, memoByNormPhone, memoInput, rebookCustomer, rebookFormData, schedules, setClientAppts, setConflictError, setEditFormData, setEditingAppt, setFormData, setHasSearched, setIsRebooking, setIsSavingEditAppt, setIsSearchingAppt, setIsSubmitting, setMemoInput, setRebookCustomer, setRebookFormData, setShowHistoryModal, setShowRebookModal, setStatusInput, setSuccessData, showHistoryModal, statusInput, teamMembers });
   const { handleMoveAdvisorOrder, handleAddAdvisor, handleDeleteAdvisor, handleToggleAdminVisibility, handleSectionSelect, toggleAdminSlot, toggleExtraDate, handleBatchAddRange, handleSaveSchedule, handleDeleteFullDay, handleToggleAdvisor, handleAIGetRecommendation, applyAiService, generatePostSessionAdvice, copyAdvice } = useTeamScheduleActions({ activeAdvisors, additionalDates, adviceMap, aiInput, aiRec, currentUser, isAdminHidden, isBossOrAdmin, isReorderingTeam, newAdvisor, rangeEndDate, rangeStartDate, scheduleAdvisorId, scheduleDate, selectedSlots, setActiveAdvisors, setAdditionalDates, setAdviceMap, setAiRec, setFormData, setIsReorderingTeam, setIsSavingSchedule, setLoadingAi, setNewAdvisor, setRangeEndDate, setRangeStartDate, setSelectedSlots, teamMembers });
 
 
+  const isFeedbackRoute =
+    typeof window !== 'undefined' &&
+    (window.location.pathname === '/feedback' ||
+      new URLSearchParams(window.location.search).get('view') === 'feedback');
+
   // ==============================================
   // Render
   // ==============================================
+  if (isFeedbackRoute) {
+    return (
+      <Suspense fallback={LAZY_FALLBACK}>
+        <ClientFeedbackPage studioConfig={studioConfig} />
+      </Suspense>
+    );
+  }
+
   return (
     <div className="min-h-screen brand-wave-bg px-3 sm:px-4 md:px-8 pt-0 pb-[max(2rem,env(safe-area-inset-bottom))] font-sans text-slate-800 selection:bg-[#e3b5a1] selection:text-[#192039] flex flex-col relative">
       {/* 手機字體放大防護罩 */}
@@ -1620,6 +1675,7 @@ export default function App() {
                     handleUpdatePassword={handleUpdatePassword}
                     handleUpdateCommission={handleUpdateCommission}
                     handleUpdateCalendarId={handleUpdateCalendarId}
+                    handleUpdateAdvisorProfile={handleUpdateAdvisorProfile}
                     handleDeleteAdvisor={handleDeleteAdvisor}
                     newAdvisor={newAdvisor}
                     setNewAdvisor={setNewAdvisor}
@@ -1955,6 +2011,7 @@ export default function App() {
           <QuickCommandModal
             open={showQuickSearch}
             onClose={() => setShowQuickSearch(false)}
+            currentUser={currentUser}
             customers={customers}
             customerByNormPhone={customerByNormPhone}
             appointments={appointments}

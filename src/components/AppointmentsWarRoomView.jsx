@@ -1,4 +1,6 @@
 import { confirmDialog } from '../utils/uiFeedback';
+import { db } from '../config/firebase';
+import { openWithSso } from '../utils/sso';
 import {
   Clipboard,
   AlertTriangle,
@@ -181,11 +183,16 @@ export default function AppointmentsWarRoomView({
               : appt.status === '已報到'
                 ? { text: '📍 已到店報到', cls: 'bg-blue-50 text-blue-700 border-blue-200/90' }
                 : { text: '已預約', cls: 'bg-stone-100 text-slate-600 border-stone-200/80' };
-        const medicalJumpUrl = `${SUITE_URLS.medical}/?autoLogin=${encodeURIComponent(
-          currentUser.id
-        )}&phone=${encodeURIComponent(normPhone)}&apptId=${encodeURIComponent(
-          appt.id
-        )}&write=${isRecordDone ? '0' : '1'}`;
+        const handleOpenMedicalRecord = () =>
+          openWithSso(db, {
+            targetBaseUrl: SUITE_URLS.medical,
+            user: currentUser,
+            params: {
+              phone: normPhone,
+              apptId: appt.id,
+              write: isRecordDone ? '0' : '1'
+            }
+          });
 
         return (
           <div
@@ -356,14 +363,13 @@ export default function AppointmentsWarRoomView({
                   >
                     <Clipboard size={12} /> 查看歷史 & 備註
                   </button>
-                  <a
-                    href={medicalJumpUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <button
+                    type="button"
+                    onClick={handleOpenMedicalRecord}
                     className="text-xs bg-[#151b2b] text-[#e3b5a1] hover:bg-[#202942] border border-[#e3b5a1]/25 px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-all shadow-sm"
                   >
                     <Activity size={12} /> {isRecordDone ? '檢視紀錄／同意書' : '撰寫服務紀錄'}
-                  </a>
+                  </button>
                   <a
                     href={generateStaffGoogleCalendarLink(appt)}
                     target="_blank"

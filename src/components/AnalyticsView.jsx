@@ -1,4 +1,6 @@
 import { BarChart, CheckCircle, DollarSign, FileText, Users } from 'lucide-react';
+import { db } from '../config/firebase';
+import { openWithSso } from '../utils/sso';
 import { SESSION_PRICE, SUITE_URLS } from '../utils/shared';
 
 export default function AnalyticsView({
@@ -19,7 +21,7 @@ export default function AnalyticsView({
   loadAllHistory,
   onToggleLoadAllHistory
 }) {
-  const ledgerPayrollUrl = `${SUITE_URLS.ledger}/?autoLogin=${encodeURIComponent(currentUser?.id || '')}&tab=management&month=${encodeURIComponent(selectedMonth)}`;
+  const handleOpenLedgerPayroll = () => openWithSso(db, { targetBaseUrl: SUITE_URLS.ledger, user: currentUser, params: { tab: 'management', month: selectedMonth } });
 
   return (
     <div className="space-y-6 animate-in fade-in p-6">
@@ -41,14 +43,13 @@ export default function AnalyticsView({
               {loadAllHistory ? '已載入全部歷史資料・切回近 6 個月' : '目前顯示近 6 個月資料・載入全部歷史'}
             </button>
           )}
-          <a
-            href={ledgerPayrollUrl}
-            target="_blank"
-            rel="noopener noreferrer"
+          <button
+            type="button"
+            onClick={handleOpenLedgerPayroll}
             className="bg-[#192039] hover:bg-[#151b2b] text-[#e3b5a1] border border-[#e3b5a1]/25 font-black px-4 py-2 rounded-xl text-sm flex items-center gap-2 shadow-sm transition-all"
           >
             <DollarSign size={16} /> 前往財務大腦發薪
-          </a>
+          </button>
         </div>
       </div>
 

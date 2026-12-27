@@ -446,6 +446,31 @@ function handleAppWebhook_(params) {
     return ContentService.createTextOutput("Closing Sent");
   }
 
+  // 💬 3.5 低星私密回饋即時預警（1–3 顆星不導流 Google 評論，私訊負責人免費通道，0 LINE 額度！）
+  if (action === "private_feedback") {
+    var fbMsg = [
+      "⚠️ 【智理運動恢復｜低星私密回饋提醒】",
+      "客戶：" + (params.name || "貴賓"),
+      "日期：" + (params.date || "未提供"),
+      "顧問：" + (params.advisor || "未提供"),
+      "服務：" + (params.service || "運動恢復服務"),
+      "評分：" + (params.rating || "-") + " / 5 顆星",
+      params.tags ? "勾選：" + params.tags : "",
+      params.comment ? "建議：" + params.comment : ""
+    ].filter(function(x) { return Boolean(x); }).join("\n");
+    sendInternalFreeChannelsOnly_(studioCfg, fbMsg);
+    if (BOSS_NOTIFY_EMAIL) {
+      try {
+        MailApp.sendEmail(
+          BOSS_NOTIFY_EMAIL,
+          "⚠️ [智理私密回饋] " + (params.name || "貴賓") + " " + (params.rating || "-") + "★",
+          fbMsg
+        );
+      } catch (e) {}
+    }
+    return ContentService.createTextOutput("Private Feedback Alert Sent");
+  }
+
   // 📅 4. 預約新增 / 改期 / 取消 / 刪除
   var spreadsheet = SpreadsheetApp.openById(MASTER_SHEET_ID);
   var sheet = spreadsheet.getSheets()[0];

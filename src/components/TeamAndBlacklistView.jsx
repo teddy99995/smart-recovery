@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { promptDialog } from '../utils/uiFeedback';
+import { ADVISOR_SPECIALTY_PRESETS } from '../utils/shared';
 import {
   ShieldAlert,
   UserPlus,
@@ -9,6 +11,8 @@ import {
   Trash2,
   PlusCircle,
   Plus,
+  Sparkles,
+  X,
 } from 'lucide-react';
 
 export default function TeamAndBlacklistView({
@@ -25,11 +29,61 @@ export default function TeamAndBlacklistView({
   handleUpdatePassword,
   handleUpdateCommission,
   handleUpdateCalendarId,
+  handleUpdateAdvisorProfile,
   handleDeleteAdvisor,
   newAdvisor,
   setNewAdvisor,
   handleAddAdvisor,
 }) {
+  const [editingProfile, setEditingProfile] = useState(null);
+  const [profileDraft, setProfileDraft] = useState({ avatarUrl: '', bio: '', specialties: [], customSpec: '' });
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+
+  const openProfileEditor = (member) => {
+    setEditingProfile(member);
+    setProfileDraft({
+      avatarUrl: member.avatarUrl || '',
+      bio: member.bio || '',
+      specialties: Array.isArray(member.specialties) ? member.specialties.slice(0, 3) : [],
+      customSpec: ''
+    });
+  };
+
+  const toggleSpecialty = (label) => {
+    setProfileDraft((prev) => {
+      if (prev.specialties.includes(label)) {
+        return { ...prev, specialties: prev.specialties.filter((s) => s !== label) };
+      }
+      if (prev.specialties.length >= 3) return prev;
+      return { ...prev, specialties: [...prev.specialties, label] };
+    });
+  };
+
+  const handleAddCustomSpec = () => {
+    const clean = profileDraft.customSpec.trim().slice(0, 12);
+    if (!clean) return;
+    setProfileDraft((prev) => {
+      if (prev.specialties.includes(clean) || prev.specialties.length >= 3) return { ...prev, customSpec: '' };
+      return { ...prev, specialties: [...prev.specialties, clean], customSpec: '' };
+    });
+  };
+
+  const handleSubmitProfile = async (e) => {
+    e.preventDefault();
+    if (!editingProfile || !handleUpdateAdvisorProfile || isSavingProfile) return;
+    setIsSavingProfile(true);
+    try {
+      await handleUpdateAdvisorProfile(editingProfile.id, {
+        avatarUrl: profileDraft.avatarUrl,
+        bio: profileDraft.bio,
+        specialties: profileDraft.specialties
+      });
+      setEditingProfile(null);
+    } finally {
+      setIsSavingProfile(false);
+    }
+  };
+
   if (mode === 'blacklist') {
     return (
       <div className="space-y-6 animate-fade-up p-6">
@@ -268,9 +322,18 @@ export default function TeamAndBlacklistView({
                     </div>
                   </td>
                   <td className="py-3.5 px-3 text-center whitespace-nowrap">
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteAdvisor(m.id, m.name)}
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openProfileEditor(m)}
+                        className="px-2.5 py-1.5 rounded-lg bg-[#192039] hover:bg-[#242e4f] text-[#e3b5a1] text-[11px] font-bold inline-flex items-center gap-1 transition-colors shadow-sm"
+                        title="編輯公開預約頁形象簡介卡"
+                      >
+                        <Sparkles size={12} /> 形象卡
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteAdvisor(m.id, m.name)}
                       disabled={m.id === 'ted' || m.id === 'admin'}
                       className={`p-1.5 rounded-lg border transition-colors shadow-sm ${
                         m.id === 'ted' || m.id === 'admin'
@@ -281,6 +344,7 @@ export default function TeamAndBlacklistView({
                     >
                       <Trash2 size={15} />
                     </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -372,6 +436,157 @@ export default function TeamAndBlacklistView({
           </div>
         </form>
       </div>
+
+      {/* 顧問公開形象卡編輯彈窗 */}
+      {editingProfile && (
+        <div
+          className="fixed inset-0 z-[140] bg-[#0b101d]/72 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setEditingProfile(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-lg bg-[#faf8f5] rounded-3xl border border-stone-200 shadow-2xl overflow-hidden animate-fade-up"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-[#192039] px-5 py-4 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <Sparkles size={18} className="text-[#e3b5a1]" />
+                <h4 className="text-base font-black text-white">
+                  編輯「{editingProfile.name}」公開形象卡
+                </h4>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingProfile(null)}
+                className="p-1.5 rounded-lg text-white/55 hover:text-white hover:bg-white/10"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleSubmitProfile} className="p-5 sm:p-6 space-y-4">
+              <div className="flex items-center gap-4 bg-white p-3.5 rounded-2xl border border-stone-200/80">
+                {profileDraft.avatarUrl ? (
+                  <img
+                    src={profileDraft.avatarUrl}
+                    alt={editingProfile.name}
+                    className="w-14 h-14 rounded-full object-cover border-2 border-[#e3b5a1]/70 bg-[#192039] shrink-0"
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none';
+                    }}
+                  />
+                ) : (
+                  <div className="w-14 h-14 rounded-full bg-[#192039] text-[#e3b5a1] font-black text-xl flex items-center justify-center shrink-0">
+                    {(editingProfile.name || '?').slice(0, 1)}
+                  </div>
+                )}
+                <div className="flex-1 min-w-0">
+                  <div className="font-black text-sm text-[#192039]">{editingProfile.name}</div>
+                  <p className="text-xs text-slate-500 mt-0.5 truncate">
+                    {profileDraft.bio || '專注動作評估與身體恢復調整'}
+                  </p>
+                  <div className="flex flex-wrap gap-1 mt-1.5">
+                    {profileDraft.specialties.map((sp) => (
+                      <span
+                        key={sp}
+                        className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#f3ece4] text-[#7c5340]"
+                      >
+                        {sp}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">
+                  頭像圖片網址（選填，留空使用品牌首字徽章）
+                </label>
+                <input
+                  type="url"
+                  value={profileDraft.avatarUrl}
+                  onChange={(e) => setProfileDraft((prev) => ({ ...prev, avatarUrl: e.target.value }))}
+                  placeholder="https://..."
+                  className="w-full p-2.5 bg-white border border-stone-200 rounded-xl text-sm outline-none focus:border-[#192039]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">
+                  一句品牌理念（最多 60 字）
+                </label>
+                <input
+                  type="text"
+                  maxLength={60}
+                  value={profileDraft.bio}
+                  onChange={(e) => setProfileDraft((prev) => ({ ...prev, bio: e.target.value }))}
+                  placeholder="例如：陪你在訓練與生活之間，找回身體最輕盈的節奏"
+                  className="w-full p-2.5 bg-white border border-stone-200 rounded-xl text-sm outline-none focus:border-[#192039]"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label className="block text-xs font-bold text-slate-600">
+                  專長領域標籤（最多選 3 項：{profileDraft.specialties.length}/3）
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {ADVISOR_SPECIALTY_PRESETS.map((preset) => {
+                    const active = profileDraft.specialties.includes(preset);
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => toggleSpecialty(preset)}
+                        className={`px-2.5 py-1 rounded-full text-xs font-bold border transition-colors ${
+                          active
+                            ? 'bg-[#192039] text-[#e3b5a1] border-[#192039]'
+                            : 'bg-white text-slate-600 border-stone-200 hover:border-[#e3b5a1]'
+                        }`}
+                      >
+                        {active ? '✓ ' : '+ '}{preset}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex gap-2 pt-1">
+                  <input
+                    type="text"
+                    maxLength={12}
+                    value={profileDraft.customSpec}
+                    onChange={(e) => setProfileDraft((prev) => ({ ...prev, customSpec: e.target.value }))}
+                    placeholder="或輸入自訂專長（最多 12 字）"
+                    className="flex-1 p-2 bg-white border border-stone-200 rounded-xl text-xs outline-none focus:border-[#192039]"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddCustomSpec}
+                    className="px-3 py-2 rounded-xl bg-stone-200 hover:bg-stone-300 text-slate-700 text-xs font-bold"
+                  >
+                    加入
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingProfile(null)}
+                  className="px-4 py-2.5 rounded-xl bg-stone-200/80 hover:bg-stone-300/80 text-slate-700 text-sm font-bold"
+                >
+                  取消
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingProfile}
+                  className="px-5 py-2.5 rounded-xl bg-[#192039] hover:bg-[#232d48] text-[#e3b5a1] text-sm font-black disabled:opacity-60"
+                >
+                  {isSavingProfile ? '儲存中...' : '儲存形象卡'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

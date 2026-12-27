@@ -4,11 +4,14 @@ import {
   Clock, Users, BarChart, Settings, ShieldAlert, Radar, QrCode, ShieldCheck,
   Award, DollarSign, RotateCcw
 } from 'lucide-react';
+import { db } from '../config/firebase';
+import { openWithSso } from '../utils/sso';
 import { SUITE_URLS, normalizeContact, getLocalDateStr } from '../utils/shared';
 
 export default function QuickCommandModal({
   open,
   onClose,
+  currentUser,
   customers = [],
   customerByNormPhone = {},
   appointments = [],
@@ -252,7 +255,7 @@ export default function QuickCommandModal({
             ) : (
               <div className="space-y-1.5">
                 {matchedCustomers.map((c) => {
-                  const medicalUrl = `${SUITE_URLS.medical}/?phone=${encodeURIComponent(c.phone || c.norm)}`;
+                  const openMedical = () => openWithSso(db, { targetBaseUrl: SUITE_URLS.medical, user: currentUser, params: { phone: c.phone || c.norm } });
                   return (
                     <div
                       key={c.norm}
@@ -298,15 +301,16 @@ export default function QuickCommandModal({
                         >
                           <RotateCcw size={11} /> 再約
                         </button>
-                        <a
-                          href={medicalUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={onClose}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            openMedical();
+                            onClose();
+                          }}
                           className="px-2.5 py-1.5 rounded-lg bg-[#192039] hover:bg-[#242e4f] text-[#e3b5a1] text-xs font-bold transition-colors inline-flex items-center gap-1"
                         >
                           紀錄 <ExternalLink size={11} />
-                        </a>
+                        </button>
                       </div>
                     </div>
                   );

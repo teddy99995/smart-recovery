@@ -1,8 +1,9 @@
 import { showToast, confirmDialog } from '../utils/uiFeedback';
-import { collection, addDoc, deleteDoc, doc, setDoc, updateDoc, deleteField } from 'firebase/firestore';
+import { collection, addDoc, deleteDoc, doc, getDoc, setDoc, updateDoc, deleteField } from 'firebase/firestore';
 import { signInAnonymously, signOut } from 'firebase/auth';
 import { db, auth } from '../config/firebase';
 import { SESSION_STORAGE_KEY, normalizeContact, getLocalDateStr } from '../utils/shared';
+import { syncPublicTeamDoc } from '../utils/sso';
 import { buildPayrollSnapshotPayload } from '../utils/payroll';
 import { sendWebhook } from '../utils/webhook';
 import { logAuditEvent } from '../utils/audit';
@@ -63,15 +64,35 @@ export function useAdminActions(ctx) {
       e.preventDefault();
       const targetAccount = String(loginForm.account || displayTeam[0]?.id || '').trim();
       const inputPwd = String(loginForm.password ?? '').trim();
-      const user = teamMembers.find(
-        (u) => String(u.id).trim() === targetAccount && String(u.pwd ?? '').trim() === inputPwd
-      );
-      if (user) {
-        await establishStaffSession(user);
+      if (!targetAccount || !inputPwd) {
+        return showToast('請輸入帳號與密碼。');
+      }
+      try {
+        if (!auth.currentUser) {
+          await signInAnonymously(auth);
+        }
+        const snap = await getDoc(doc(db, 'users', targetAccount));
+        if (!snap.exists()) {
+          return showToast('找不到此帳號，請確認後重試。');
+        }
+        const userData = snap.data() || {};
+        if (String(userData.pwd ?? '').trim() !== inputPwd) {
+          return showToast('密碼錯誤！請重新輸入。');
+        }
+        const safeUser = {
+          id: snap.id,
+          name: userData.name || snap.id,
+          role: userData.role || 'advisor',
+          sortOrder: userData.sortOrder !== undefined ? userData.sortOrder : 999,
+          avatarUrl: userData.avatarUrl || '',
+          bio: userData.bio || '',
+          specialties: Array.isArray(userData.specialties) ? userData.specialties : []
+        };
+        await establishStaffSession(safeUser);
         setShowLoginModal(false);
         setLoginForm({ account: displayTeam[0]?.id || '', password: '' });
-      } else {
-        showToast('密碼錯誤！請重新輸入。');
+      } catch (err) {
+        showToast('登入驗證失敗：' + err.message, 'error');
       }
     };
 
@@ -164,6 +185,33 @@ export function useAdminActions(ctx) {
 
     const getAdvisorCalendarId = (advisorId) =>
       teamMembers.find((m) => m.id === advisorId)?.calendarId || '';
+
+    const handleUpdateAdvisorProfile = async (targetId, { avatarUrl = '', bio = '', specialties = [] }) => {
+      if (!isBossOrAdmin && currentUser?.id !== targetId) {
+        return showToast('權限不足：僅管理員或顧問本人可修改形象卡！', 'error');
+      }
+      const cleanAvatar = String(avatarUrl || '').trim();
+      const cleanBio = String(bio || '').trim().slice(0, 60);
+      const cleanSpecs = Array.isArray(specialties)
+        ? specialties.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 3)
+        : [];
+      try {
+        await setDoc(
+          doc(db, 'users', targetId),
+          { avatarUrl: cleanAvatar, bio: cleanBio, specialties: cleanSpecs },
+          { merge: true }
+        );
+        const nextMembers = teamMembers.map((m) =>
+          m.id === targetId
+            ? { ...m, avatarUrl: cleanAvatar, bio: cleanBio, specialties: cleanSpecs }
+            : m
+        );
+        await syncPublicTeamDoc(db, nextMembers);
+        showToast('✅ 已更新顧問形象卡！公開預約頁將同步呈現。', 'success');
+      } catch (err) {
+        showToast('更新形象卡失敗：' + err.message, 'error');
+      }
+    };
 
     const handleUpdateCalendarId = async (targetId, newCalendarId) => {
       if (!isBossOrAdmin) return;
@@ -531,5 +579,5 @@ export function useAdminActions(ctx) {
 
     // POS handlers
 
-  return { handleLogin, handleLogout, handleUpdatePassword, handleUpdateCommission, getAdvisorCalendarId, handleUpdateCalendarId, handleTogglePaid, handleUpdateRevenue, handleDeleteRevenue, exportToGoogleSheets, handleSaveStudioConfig, handleMarkCareDone, handleResolveWaitlist, handleDeleteWaitlist, handleRotateStoreKey, handleUnbindCustomerLine, handleAddProduct, handleDeleteProduct, handleAddPlan, handleDeletePlan, handleStartEditPlan, handleSaveEditPlan };
+  return { handleLogin, handleLogout, handleUpdatePassword, handleUpdateCommission, getAdvisorCalendarId, handleUpdateCalendarId, handleUpdateAdvisorProfile, handleTogglePaid, handleUpdateRevenue, handleDeleteRevenue, exportToGoogleSheets, handleSaveStudioConfig, handleMarkCareDone, handleResolveWaitlist, handleDeleteWaitlist, handleRotateStoreKey, handleUnbindCustomerLine, handleAddProduct, handleDeleteProduct, handleAddPlan, handleDeletePlan, handleStartEditPlan, handleSaveEditPlan };
 }

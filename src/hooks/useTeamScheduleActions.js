@@ -1,3 +1,4 @@
+import { syncPublicTeamDoc } from '../utils/sso';
 import { showToast, confirmDialog } from '../utils/uiFeedback';
 import { deleteDoc, doc, setDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../config/firebase';
@@ -57,6 +58,7 @@ export function useTeamScheduleActions(ctx) {
           batch.set(doc(db, 'users', member.id), { sortOrder: idx }, { merge: true });
         });
         await batch.commit();
+        syncPublicTeamDoc(db, reordered).catch(() => {});
         logAuditEvent(db, {
           actorId: currentUser?.id,
           actorName: currentUser?.name,
@@ -84,6 +86,7 @@ export function useTeamScheduleActions(ctx) {
           sortOrder: teamMembers.length
         };
         await setDoc(doc(db, 'users', newAdvisor.id), advisorData);
+        syncPublicTeamDoc(db, [...teamMembers, advisorData]).catch(() => {});
 
         const updatedActive = Array.from(new Set([...activeAdvisors, newAdvisor.id]));
         await setDoc(doc(db, 'settings', 'teamConfig'), { activeIds: updatedActive }, { merge: true });
@@ -105,6 +108,7 @@ export function useTeamScheduleActions(ctx) {
       }
       try {
         await deleteDoc(doc(db, 'users', id));
+        syncPublicTeamDoc(db, teamMembers.filter((m) => m.id !== id)).catch(() => {});
         if (activeAdvisors.includes(id)) {
           const nextActive = activeAdvisors.filter((aid) => aid !== id);
           setActiveAdvisors(nextActive);

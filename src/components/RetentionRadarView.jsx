@@ -6,6 +6,8 @@ import {
 import {
   SUITE_URLS, normalizeContact, getLocalDateStr, copyToClipboard
 } from '../utils/shared';
+import { db } from '../config/firebase';
+import { openWithSso } from '../utils/sso';
 
 const parseLocalDate = (dateStr) => {
   if (!dateStr || typeof dateStr !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(dateStr)) return null;
@@ -233,10 +235,12 @@ export default function RetentionRadarView({
     );
   }, [overdueList, keyword]);
 
-  const buildMedicalUrl = (phone) =>
-    `${SUITE_URLS.medical}/?autoLogin=${encodeURIComponent(currentUser?.id || '')}&phone=${encodeURIComponent(
-      normalizeContact(phone)
-    )}`;
+  const openMedicalForPhone = (phone) =>
+    openWithSso(db, {
+      targetBaseUrl: SUITE_URLS.medical,
+      user: currentUser,
+      params: { phone: normalizeContact(phone) }
+    });
 
   const buildRenewalMessage = (item) =>
     `您好 ${item.name}！我是智理運動恢復的顧問～關心一下您最近身體恢復的狀況如何？🌿 提醒您目前的專屬套票剩下 ${item.remainingSessions} 堂囉，近期如果有想安排保養或了解續約優惠方案，隨時都可以跟我說，我再幫您優先保留時段！`;
@@ -451,14 +455,13 @@ export default function RetentionRadarView({
                         <DollarSign size={14} /> 快速儲值 (POS)
                       </button>
 
-                      <a
-                        href={buildMedicalUrl(item.phone)}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                      <button
+                        type="button"
+                        onClick={() => openMedicalForPhone(item.phone)}
                         className="text-xs bg-[#192039] hover:bg-[#151b2b] text-[#e3b5a1] px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 shadow-sm transition-all"
                       >
                         <Activity size={14} /> 查看服務紀錄
-                      </a>
+                      </button>
                     </div>
                   </div>
                 );
@@ -560,14 +563,13 @@ export default function RetentionRadarView({
                         <CalendarPlus size={14} /> 幫客預約
                       </button>
 
-                      <a
-                        href={buildMedicalUrl(item.phone)}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                      <button
+                        type="button"
+                        onClick={() => openMedicalForPhone(item.phone)}
                         className="text-xs bg-[#192039] hover:bg-[#151b2b] text-[#e3b5a1] px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 shadow-sm transition-all"
                       >
                         <Activity size={14} /> 查看服務紀錄
-                      </a>
+                      </button>
                     </div>
                   </div>
                 );
