@@ -18,7 +18,8 @@ import {
   UserCheck,
   Plus,
   RefreshCw,
-  MessageSquare
+  MessageSquare,
+  MessageCircle
 } from 'lucide-react';
 import { doc, getDoc, collection, addDoc } from 'firebase/firestore';
 import { signInAnonymously } from 'firebase/auth';
@@ -165,7 +166,7 @@ export default function PublicBookingView({
   const [waitlistPeriod, setWaitlistPeriod] = useState('不限時段');
   const [waitlistNote, setWaitlistNote] = useState('');
   const [isSavingWaitlist, setIsSavingWaitlist] = useState(false);
-  const [waitlistSuccess, setWaitlistSuccess] = useState(false);
+  const [waitlistSubmitted, setWaitlistSubmitted] = useState(null);
 
   const [showAiHelper, setShowAiHelper] = useState(false);
   const [aiInput, setAiInput] = useState('');
@@ -375,6 +376,89 @@ export default function PublicBookingView({
     return `${date} (週${weekday})`;
   }, [formData.date]);
 
+  const isWaitlistSubmittedForDate = Boolean(
+    waitlistSubmitted && waitlistSubmitted.date === formData.date
+  );
+
+  const rawLineBasicId = (studioConfig?.lineOaBasicId || '').trim();
+  const lineOaFormattedId = rawLineBasicId
+    ? rawLineBasicId.startsWith('@')
+      ? rawLineBasicId
+      : `@${rawLineBasicId}`
+    : '';
+  const lineOaInviteUrl =
+    (studioConfig?.lineOaInviteUrl || '').trim() || 'https://lin.ee/SaYoB3y';
+
+  const buildLineConciergeLink = ({
+    overrideDateLabel = '',
+    overridePeriod = '',
+    overrideNote = '',
+    overrideAdvisorName = '',
+    isWaitlist = false
+  } = {}) => {
+    const dateText = overrideDateLabel || selectedDateLabel || formData.date || '近期';
+    const planText =
+      selectedPlan?.shortLabel ||
+      formData.serviceType ||
+      (durationMinutes ? `${durationMinutes}分鐘運動恢復` : '運動恢復預約');
+    const resolvedAdvName =
+      overrideAdvisorName ||
+      (recAdvisorId && recAdvisorId !== 'any'
+        ? activeTeamMembers.find((m) => m.id === recAdvisorId)?.name || ''
+        : formData.advisorId && formData.advisorId !== 'any'
+          ? selectedAdvisorObj?.name || ''
+          : '');
+    const lines = [
+      isWaitlist
+        ? '您好！我剛在官網登記候補，想請專人協助看看有沒有其他可安排的時段：'
+        : '您好！我在官網找不到合適的預約時段，想請專人協助安排：',
+      `• 預約方案：${planText}`,
+      `• 希望日期：${dateText}`
+    ];
+    if (overridePeriod) {
+      lines.push(`• 偏好時段：${overridePeriod}`);
+    }
+    if (resolvedAdvName && resolvedAdvName !== '不指定顧問') {
+      lines.push(`• 指定顧問：${resolvedAdvName}`);
+    }
+    if (formData.name?.trim()) {
+      lines.push(`• 姓名：${formData.name.trim()}`);
+    }
+    if (formData.phone?.trim()) {
+      lines.push(`• 聯絡方式：${formData.phone.trim()}`);
+    }
+    const noteText = (overrideNote || '').trim();
+    if (noteText) {
+      lines.push(`• 備註：${noteText}`);
+    }
+    const message = lines.join('\n');
+    const url = lineOaFormattedId
+      ? `https://line.me/R/oaMessage/${encodeURIComponent(lineOaFormattedId)}/?${encodeURIComponent(message)}`
+      : lineOaInviteUrl;
+    return { url, message, hasDeepLink: Boolean(lineOaFormattedId) };
+  };
+
+  const handleLineConciergeClick = (payload) => {
+    if (!payload.hasDeepLink && payload.message) {
+      copyToClipboard(payload.message);
+      showToast('已複製預約需求訊息，開啟 LINE 後直接貼上傳送即可！', 'success');
+    }
+  };
+
+  const defaultConciergeLink = buildLineConciergeLink({
+    overrideNote: waitlistNote,
+    isWaitlist: false
+  });
+  const waitlistConciergeLink = isWaitlistSubmittedForDate
+    ? buildLineConciergeLink({
+        overrideDateLabel: waitlistSubmitted.dateLabel,
+        overridePeriod: waitlistSubmitted.period,
+        overrideNote: waitlistSubmitted.note,
+        overrideAdvisorName: waitlistSubmitted.advisorName,
+        isWaitlist: true
+      })
+    : null;
+
   const handleSelectPlan = (plan) => {
     const autoPills = getQuickDatePills({
       todayStr,
@@ -402,6 +486,7 @@ export default function PublicBookingView({
     setRecAdvisorId('any');
     setExpandedRecDates({});
     setShowWaitlistForm(false);
+    setWaitlistSubmitted(null);
   };
 
   const handleSelectReturnMode = () => {
@@ -422,6 +507,7 @@ export default function PublicBookingView({
     setRecAdvisorId('any');
     setExpandedRecDates({});
     setShowWaitlistForm(false);
+    setWaitlistSubmitted(null);
   };
 
   const handleToggleFirstTimeExtra30 = () => {
@@ -578,6 +664,7 @@ export default function PublicBookingView({
     setRecAdvisorId('any');
     setExpandedRecDates({});
     setShowWaitlistForm(false);
+    setWaitlistSubmitted(null);
     setShowAiHelper(false);
     showToast(`已套用「${plan.shortLabel}」，並自動勾選部位與帶入備註！`, 'success');
   };
@@ -592,6 +679,7 @@ export default function PublicBookingView({
     setShowNearbyRec(false);
     setExpandedRecDates({});
     setShowWaitlistForm(false);
+    setWaitlistSubmitted(null);
   };
 
   const handleSelectSlotBlock = (block) => {
@@ -682,6 +770,7 @@ export default function PublicBookingView({
     setRecAdvisorId('any');
     setExpandedRecDates({});
     setShowWaitlistForm(false);
+    setWaitlistSubmitted(null);
     setShowAiHelper(false);
     setAppMode('booking');
     if (typeof window !== 'undefined' && window.scrollTo) {
@@ -703,7 +792,7 @@ export default function PublicBookingView({
     const cleanName = (formData.name || '').trim();
     const cleanPhone = normalizeContact(formData.phone || '');
     if (!cleanName || !cleanPhone) {
-      showToast('請先在下方「聯絡資訊」填寫姓名與電話，即可一鍵登記候補！');
+      showToast('請先填寫姓名與聯絡電話，即可一鍵登記候補！');
       return;
     }
     if (!formData.date) {
@@ -717,6 +806,8 @@ export default function PublicBookingView({
       }
       const targetAdvId = recAdvisorId || formData.advisorId || 'any';
       const advObj = teamMembers.find((m) => m.id === targetAdvId);
+      const submittedNote = waitlistNote.trim();
+      const resolvedAdvisorName = targetAdvId === 'any' ? '不指定顧問' : advObj?.name || targetAdvId;
       await addDoc(collection(db, 'waitlist'), {
         name: cleanName,
         phone: cleanPhone,
@@ -724,17 +815,20 @@ export default function PublicBookingView({
         preferredPeriod: waitlistPeriod,
         serviceType: formData.serviceType || '運動恢復調理',
         advisorId: targetAdvId,
-        advisorName: targetAdvId === 'any' ? '不指定顧問' : advObj?.name || targetAdvId,
-        note: waitlistNote.trim(),
+        advisorName: resolvedAdvisorName,
+        note: submittedNote,
         status: 'waiting',
         createdAt: new Date().toISOString()
       });
-      setWaitlistSuccess(true);
+      setWaitlistSubmitted({
+        date: formData.date,
+        dateLabel: selectedDateLabel || formData.date,
+        period: waitlistPeriod,
+        note: submittedNote,
+        advisorName: resolvedAdvisorName
+      });
       setWaitlistNote('');
-      setTimeout(() => {
-        setWaitlistSuccess(false);
-        setShowWaitlistForm(false);
-      }, 4000);
+      showToast('已為您登記候補（尚非正式預約），也可同步用 LINE 請專人協調！', 'success');
     } catch (err) {
       showToast('登記候補失敗：' + err.message);
     } finally {
@@ -1788,50 +1882,126 @@ export default function PublicBookingView({
                               onClick={() => setShowWaitlistForm((p) => !p)}
                               className="text-xs font-bold text-slate-500 hover:text-[#192039] underline underline-offset-4 transition-colors"
                             >
-                              {showWaitlistForm ? '收合候補登記' : `⚡ 仍想等 ${selectedDateLabel}？登記候補通知`}
+                              {showWaitlistForm
+                                ? '收合候補登記'
+                                : `⚡ 仍想等 ${selectedDateLabel} 釋出空檔？登記候補通知`}
                             </button>
                           </div>
 
                           {showWaitlistForm && formData.date && (
                             <div className="p-3 rounded-xl bg-white border border-stone-200/80 space-y-2.5 animate-fade-up">
-                              <p className="text-xs text-slate-600 leading-relaxed">
-                                請先在下方填妥「姓名」與「聯絡電話」。若 {formData.date} 有時段釋出，將優先通知您！
-                              </p>
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                <select
-                                  value={waitlistPeriod}
-                                  onChange={(e) => setWaitlistPeriod(e.target.value)}
-                                  className="p-2.5 rounded-xl bg-[#f6f5f0] border border-stone-200 text-xs font-bold text-[#192039] outline-none"
-                                >
-                                  <option value="不限時段">不限時段皆可</option>
-                                  <option value="上午時段 (10:00-13:00)">上午時段 (10:00-13:00)</option>
-                                  <option value="下午時段 (13:00-18:00)">下午時段 (13:00-18:00)</option>
-                                  <option value="晚間時段 (18:00-21:30)">晚間時段 (18:00-21:30)</option>
-                                </select>
-                                <input
-                                  type="text"
-                                  value={waitlistNote}
-                                  onChange={(e) => setWaitlistNote(e.target.value)}
-                                  placeholder="方便的時間備註（選填）"
-                                  className="p-2.5 rounded-xl bg-[#f6f5f0] border border-stone-200 text-xs outline-none"
-                                />
-                              </div>
-                              {waitlistSuccess ? (
-                                <div className="p-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800 text-center">
-                                  ✅ 已為您排入候補名單！
+                              {isWaitlistSubmittedForDate ? (
+                                <div className="p-3.5 rounded-xl bg-[#f4faf6] border border-[#06C755]/35 space-y-2.5">
+                                  <p className="text-xs sm:text-sm font-black text-[#057a35]">
+                                    ✅ 已為您登記候補（尚非正式預約）
+                                  </p>
+                                  <p className="text-xs font-bold text-[#192039] tabular-nums">
+                                    已登記 {waitlistSubmitted.dateLabel}・{waitlistSubmitted.period}
+                                    {waitlistSubmitted.advisorName &&
+                                    waitlistSubmitted.advisorName !== '不指定顧問'
+                                      ? `・${waitlistSubmitted.advisorName}`
+                                      : ''}
+                                  </p>
+                                  <p className="text-xs text-slate-600 leading-relaxed">
+                                    目前尚未成立正式預約，若有空檔釋出將優先通知您。建議同步點擊下方 LINE 告訴我們，由專人為您加速協調其他合適時段！
+                                  </p>
+                                  <a
+                                    href={waitlistConciergeLink.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    onClick={() => handleLineConciergeClick(waitlistConciergeLink)}
+                                    className="w-full py-2.5 px-3 rounded-xl bg-[#06C755] hover:bg-[#05b34c] text-white text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-sm transition-colors"
+                                  >
+                                    <MessageCircle size={15} className="shrink-0" />
+                                    同步用 LINE 告訴我們，專人加速協調
+                                  </a>
+                                  <div className="text-center">
+                                    <button
+                                      type="button"
+                                      onClick={() => setWaitlistSubmitted(null)}
+                                      className="text-[11px] font-bold text-slate-500 hover:text-[#192039] underline underline-offset-2"
+                                    >
+                                      登記其他時段 / 重新填寫
+                                    </button>
+                                  </div>
                                 </div>
                               ) : (
-                                <button
-                                  type="button"
-                                  disabled={isSavingWaitlist}
-                                  onClick={handleSubmitWaitlist}
-                                  className="w-full py-2 rounded-xl bg-[#192039] hover:bg-[#232d48] text-[#e3b5a1] text-xs font-bold transition-colors disabled:opacity-60"
-                                >
-                                  {isSavingWaitlist ? '登記候補中...' : '送出候補登記'}
-                                </button>
+                                <>
+                                  <p className="text-xs text-slate-600 leading-relaxed">
+                                    填寫聯絡方式與偏好時段，若 {selectedDateLabel || formData.date} 有空檔釋出將優先通知您（此為候補登記，尚非正式預約）：
+                                  </p>
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                    <input
+                                      type="text"
+                                      name="name"
+                                      value={formData.name}
+                                      onChange={handleInputChange}
+                                      placeholder="您的真實姓名 *"
+                                      className="p-2.5 rounded-xl bg-[#f6f5f0] border border-stone-200 text-xs font-bold text-[#192039] outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1]"
+                                    />
+                                    <input
+                                      type="text"
+                                      name="phone"
+                                      value={formData.phone}
+                                      onChange={handleInputChange}
+                                      placeholder="聯絡電話 / LINE ID *"
+                                      className="p-2.5 rounded-xl bg-[#f6f5f0] border border-stone-200 text-xs font-bold text-[#192039] outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] tabular-nums"
+                                    />
+                                  </div>
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                    <select
+                                      value={waitlistPeriod}
+                                      onChange={(e) => setWaitlistPeriod(e.target.value)}
+                                      className="p-2.5 rounded-xl bg-[#f6f5f0] border border-stone-200 text-xs font-bold text-[#192039] outline-none"
+                                    >
+                                      <option value="不限時段">不限時段皆可</option>
+                                      <option value="上午時段 (10:00-13:00)">上午時段 (10:00-13:00)</option>
+                                      <option value="下午時段 (13:00-18:00)">下午時段 (13:00-18:00)</option>
+                                      <option value="晚間時段 (18:00-21:30)">晚間時段 (18:00-21:30)</option>
+                                    </select>
+                                    <input
+                                      type="text"
+                                      value={waitlistNote}
+                                      onChange={(e) => setWaitlistNote(e.target.value)}
+                                      placeholder="方便的時間備註（選填）"
+                                      className="p-2.5 rounded-xl bg-[#f6f5f0] border border-stone-200 text-xs outline-none"
+                                    />
+                                  </div>
+                                  <button
+                                    type="button"
+                                    disabled={isSavingWaitlist}
+                                    onClick={handleSubmitWaitlist}
+                                    className="w-full py-2 rounded-xl bg-[#192039] hover:bg-[#232d48] text-[#e3b5a1] text-xs font-bold transition-colors disabled:opacity-60"
+                                  >
+                                    {isSavingWaitlist ? '登記候補中...' : '送出候補登記'}
+                                  </button>
+                                </>
                               )}
                             </div>
                           )}
+                        </div>
+                      )}
+
+                      {teamLoaded && !(showWaitlistForm && isWaitlistSubmittedForDate) && (
+                        <div className="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-br from-[#f4faf6] via-[#faf9f5] to-[#f6f5f0] border border-[#06C755]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-xs sm:text-sm font-black text-[#192039]">
+                              找不到合適時段或無法預約？
+                            </p>
+                            <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
+                              直接用官方 LINE 告訴我們您希望的日期與時間，由專人立即為您協調安排！
+                            </p>
+                          </div>
+                          <a
+                            href={defaultConciergeLink.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={() => handleLineConciergeClick(defaultConciergeLink)}
+                            className="shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#06C755] hover:bg-[#05b34c] text-white text-xs sm:text-sm font-black shadow-sm transition-colors"
+                          >
+                            <MessageCircle size={16} className="shrink-0" />
+                            LINE 專人協調時段
+                          </a>
                         </div>
                       )}
                     </section>
