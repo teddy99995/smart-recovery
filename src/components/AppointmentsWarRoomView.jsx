@@ -31,6 +31,7 @@ import FollowUpCareCard from './FollowUpCareCard';
 
 export default function AppointmentsWarRoomView({
   isBossOrAdmin,
+  canViewAllStore = isBossOrAdmin,
   currentUser,
   adminViewAdvisor,
   setAdminViewAdvisor,
@@ -77,18 +78,20 @@ export default function AppointmentsWarRoomView({
           <Clipboard className="text-[#9aa486]" /> 預約戰情室
         </h3>
         <div className="flex items-center gap-3 flex-wrap">
-          {isBossOrAdmin && (
+          {canViewAllStore && (
             <select
               value={adminViewAdvisor}
               onChange={(e) => setAdminViewAdvisor(e.target.value)}
               className="px-3.5 py-2 text-[13px] font-bold bg-white border border-stone-200/80 rounded-xl shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] outline-none text-[#192039] focus:ring-2 focus:ring-[#e3b5a1]"
             >
               <option value="all">👥 全部顧問</option>
-              {teamMembers.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
+              {teamMembers
+                .filter((m) => m.role !== 'staff')
+                .map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
             </select>
           )}
           <div className="flex bg-stone-200/75 p-1 rounded-xl border border-stone-200/80">

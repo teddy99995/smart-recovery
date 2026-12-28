@@ -291,11 +291,13 @@ export default function AdminInlineModals({
                       setEditFormData({ ...editFormData, advisorId: e.target.value, timeSlots: [] })
                     }
                   >
-                    {teamMembers.map((m) => (
-                      <option key={m.id} value={m.id} className="bg-[#192039] text-white">
-                        {m.name}
-                      </option>
-                    ))}
+                    {teamMembers
+                      .filter((m) => m.role !== 'staff')
+                      .map((m) => (
+                        <option key={m.id} value={m.id} className="bg-[#192039] text-white">
+                          {m.name}
+                        </option>
+                      ))}
                   </select>
                 </div>
               </div>

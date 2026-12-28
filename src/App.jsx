@@ -2,7 +2,7 @@ import { showToast } from './utils/uiFeedback';
 import { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import {
   Calendar, User, Clock, MessageCircle, Clipboard, LogOut, Key, Settings,
-  BarChart, Download, UserPlus, ShieldAlert, Package, Radar, Award, QrCode, ShieldCheck, Search
+  BarChart, Download, UserPlus, ShieldAlert, Package, Radar, Award, QrCode, ShieldCheck, Search, UserCheck
 } from 'lucide-react';
 
 import {
@@ -38,6 +38,7 @@ const RetentionRadarView = lazy(() => import('./components/RetentionRadarView'))
 const PricesConfigView = lazy(() => import('./components/PricesConfigView'));
 const TeamAndBlacklistView = lazy(() => import('./components/TeamAndBlacklistView'));
 const AppointmentsWarRoomView = lazy(() => import('./components/AppointmentsWarRoomView'));
+const FrontDeskCheckinView = lazy(() => import('./components/FrontDeskCheckinView'));
 const AdminInlineModals = lazy(() => import('./components/AdminInlineModals'));
 const PosModal = lazy(() => import('./components/PosModal'));
 const HistoryMemoModal = lazy(() => import('./components/HistoryMemoModal'));
@@ -100,9 +101,10 @@ const BrandFooter = ({ children }) => (
 );
 
 const ALLOWED_TABS = new Set([
-  'appointments', 'calendar', 'schedule', 'crm', 'my-performance', 'analytics', 'team', 'prices', 'blacklist'
+  'appointments', 'frontdesk', 'calendar', 'schedule', 'crm', 'my-performance', 'analytics', 'team', 'prices', 'blacklist'
 ]);
 const ADMIN_ONLY_TABS = new Set(['analytics', 'team', 'prices', 'blacklist']);
+const STAFF_HIDDEN_TABS = new Set(['schedule', 'my-performance', 'analytics', 'team', 'prices', 'blacklist']);
 
 export default function App() {
   // Core Firestore state
@@ -153,6 +155,8 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState(null);
   const isLoggedIn = Boolean(currentUser);
   const isBossOrAdmin = currentUser?.role === 'admin' || currentUser?.id === 'ted';
+  const isFrontDeskStaff = currentUser?.role === 'staff';
+  const canViewAllStoreAppointments = isBossOrAdmin || isFrontDeskStaff;
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [isManualLogin, setIsManualLogin] = useState(false);
   const [loginForm, setLoginForm] = useState({ account: '', password: '' });
@@ -609,7 +613,8 @@ export default function App() {
     setApptFilter('today');
     setAdminViewAdvisor('all');
     const adminCheck = user.role === 'admin' || user.id === 'ted';
-    setCalTargetAdvisor(adminCheck ? 'all' : user.id);
+    const staffCheck = user.role === 'staff';
+    setCalTargetAdvisor(adminCheck || staffCheck ? 'all' : user.id);
 
     try {
       localStorage.setItem(
@@ -624,9 +629,16 @@ export default function App() {
       setSelectedMonth(options.month);
     }
     if (options.tab && ALLOWED_TABS.has(options.tab)) {
-      if (!ADMIN_ONLY_TABS.has(options.tab) || adminCheck) {
+      const blockedForRole =
+        (ADMIN_ONLY_TABS.has(options.tab) && !adminCheck) ||
+        (staffCheck && STAFF_HIDDEN_TABS.has(options.tab));
+      if (!blockedForRole) {
         setAdminTab(options.tab);
+      } else if (staffCheck) {
+        setAdminTab('frontdesk');
       }
+    } else if (staffCheck) {
+      setAdminTab('frontdesk');
     }
     if (options.phone) {
       const norm = normalizeContact(options.phone);
@@ -1162,11 +1174,16 @@ export default function App() {
       });
   }, [customerMemos, appointments, customerByNormPhone]);
 
+  const publicBookableTeam = useMemo(
+    () => teamMembers.filter((m) => m.role !== 'staff'),
+    [teamMembers]
+  );
+
   const displayAppointments = useMemo(() => {
     let rawList = appointments;
-    if (isBossOrAdmin && adminViewAdvisor !== 'all') {
+    if (canViewAllStoreAppointments && adminViewAdvisor !== 'all') {
       rawList = appointments.filter((a) => a.advisorId === adminViewAdvisor);
-    } else if (!isBossOrAdmin && currentUser) {
+    } else if (!canViewAllStoreAppointments && currentUser) {
       rawList = appointments.filter((a) => a.advisorId === currentUser.id);
     }
     const todayStr = getLocalDateStr();
@@ -1178,20 +1195,20 @@ export default function App() {
       if (apptFilter === 'past') return appt.date < todayStr || appt.status === '已完成' || appt.status === '已取消';
       return true;
     });
-  }, [appointments, isBossOrAdmin, adminViewAdvisor, currentUser, apptFilter]);
+  }, [appointments, canViewAllStoreAppointments, adminViewAdvisor, currentUser, apptFilter]);
 
   const monthlyFilteredOrders = useMemo(() => {
     return appointments.filter((appt) => {
       if (!appt.date || !appt.date.startsWith(selectedMonth)) return false;
-      if (!isBossOrAdmin && currentUser) {
+      if (!canViewAllStoreAppointments && currentUser) {
         return appt.advisorId === currentUser.id;
       }
-      if (isBossOrAdmin && adminViewAdvisor !== 'all') {
+      if (canViewAllStoreAppointments && adminViewAdvisor !== 'all') {
         return appt.advisorId === adminViewAdvisor;
       }
       return true;
     });
-  }, [appointments, selectedMonth, isBossOrAdmin, currentUser, adminViewAdvisor]);
+  }, [appointments, selectedMonth, canViewAllStoreAppointments, currentUser, adminViewAdvisor]);
 
   // ==============================================
   // Handlers
@@ -1207,6 +1224,11 @@ export default function App() {
         )
       );
   }, [appointments]);
+
+  const todayPendingCheckinCount = useMemo(
+    () => todayAppointments.filter((a) => a.status !== '已報到' && a.status !== '已完成').length,
+    [todayAppointments]
+  );
 
   // Team management
   const [isReorderingTeam, setIsReorderingTeam] = useState(false);
@@ -1454,7 +1476,7 @@ export default function App() {
             handleSubmit={handleSubmit}
             conflictError={conflictError}
             isSubmitting={isSubmitting}
-            teamMembers={teamMembers}
+            teamMembers={publicBookableTeam}
             teamLoaded={teamLoaded}
             activeAdvisors={activeAdvisors}
             schedules={schedules}
@@ -1481,7 +1503,14 @@ export default function App() {
                     <User size={20} className="text-[#192039]" />
                   </div>
                   <div className="min-w-0">
-                    <h2 className="text-white font-bold flex items-center gap-2 truncate tracking-tight">{currentUser.name}</h2>
+                    <h2 className="text-white font-bold flex items-center gap-2 truncate tracking-tight">
+                      <span className="truncate">{currentUser.name}</span>
+                      {isFrontDeskStaff && (
+                        <span className="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#9aa486]/25 text-[#d7e2c5] border border-[#9aa486]/40">
+                          櫃檯職員
+                        </span>
+                      )}
+                    </h2>
                     <button
                       type="button"
                       onClick={() => setShowPwdModal(true)}
@@ -1516,6 +1545,30 @@ export default function App() {
               <div className="flex flex-row lg:flex-col gap-2 overflow-x-auto lg:overflow-visible pb-1 lg:pb-0 lg:space-y-1.5 lg:flex-1 no-scrollbar">
                 <button
                   type="button"
+                  onClick={() => setAdminTab('frontdesk')}
+                  className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center justify-between gap-2 lg:gap-3 transition-all duration-200 ${
+                    adminTab === 'frontdesk'
+                      ? 'bg-[#e3b5a1] text-[#192039] shadow-sm'
+                      : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
+                  }`}
+                >
+                  <span className="flex items-center gap-2 lg:gap-3">
+                    <UserCheck size={17} className="shrink-0" /> 櫃檯報到／改期
+                  </span>
+                  {todayPendingCheckinCount > 0 && (
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-black tabular-nums ${
+                        adminTab === 'frontdesk'
+                          ? 'bg-[#192039] text-[#e3b5a1]'
+                          : 'bg-[#e3b5a1]/25 text-[#e3b5a1]'
+                      }`}
+                    >
+                      {todayPendingCheckinCount}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
                   onClick={() => setAdminTab('appointments')}
                   className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center gap-2 lg:gap-3 transition-all duration-200 ${
                     adminTab === 'appointments'
@@ -1536,17 +1589,19 @@ export default function App() {
                 >
                   <Calendar size={17} className="shrink-0" /> 日曆檢視模式
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setAdminTab('schedule')}
-                  className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center gap-2 lg:gap-3 transition-all duration-200 ${
-                    adminTab === 'schedule'
-                      ? 'bg-[#e3b5a1] text-[#192039] shadow-sm'
-                      : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
-                  }`}
-                >
-                  <Clock size={17} className="shrink-0" /> 排班系統
-                </button>
+                {!isFrontDeskStaff && (
+                  <button
+                    type="button"
+                    onClick={() => setAdminTab('schedule')}
+                    className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center gap-2 lg:gap-3 transition-all duration-200 ${
+                      adminTab === 'schedule'
+                        ? 'bg-[#e3b5a1] text-[#192039] shadow-sm'
+                        : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
+                    }`}
+                  >
+                    <Clock size={17} className="shrink-0" /> 排班系統
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setAdminTab('crm')}
@@ -1558,17 +1613,19 @@ export default function App() {
                 >
                   <Radar size={17} className="shrink-0" /> 留存雷達
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setAdminTab('my-performance')}
-                  className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center gap-2 lg:gap-3 transition-all duration-200 ${
-                    adminTab === 'my-performance'
-                      ? 'bg-[#e3b5a1] text-[#192039] shadow-sm'
-                      : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
-                  }`}
-                >
-                  <Award size={17} className="shrink-0" /> 我的業績分潤
-                </button>
+                {!isFrontDeskStaff && (
+                  <button
+                    type="button"
+                    onClick={() => setAdminTab('my-performance')}
+                    className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center gap-2 lg:gap-3 transition-all duration-200 ${
+                      adminTab === 'my-performance'
+                        ? 'bg-[#e3b5a1] text-[#192039] shadow-sm'
+                        : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
+                    }`}
+                  >
+                    <Award size={17} className="shrink-0" /> 我的業績分潤
+                  </button>
+                )}
 
                 {isBossOrAdmin && (
                   <>
@@ -1740,7 +1797,7 @@ export default function App() {
               )}
 
               {/* 我的業績分潤 (全體顧問/管理員可見，僅顯示個人資料) */}
-              {adminTab === 'my-performance' && currentUser && (
+              {adminTab === 'my-performance' && currentUser && !isFrontDeskStaff && (
                 <Suspense fallback={LAZY_FALLBACK}>
                   <MyPerformanceView
                     currentUser={currentUser}
@@ -1784,11 +1841,28 @@ export default function App() {
                 </Suspense>
               )}
 
+              {/* 櫃檯代客報到／修改預約時間專區 (全體職員／顧問皆可操作全店) */}
+              {adminTab === 'frontdesk' && (
+                <Suspense fallback={LAZY_FALLBACK}>
+                  <FrontDeskCheckinView
+                    appointments={appointments}
+                    teamMembers={teamMembers}
+                    customerByNormPhone={customerByNormPhone}
+                    isUpdatingStatus={isUpdatingStatus}
+                    handleUpdateApptStatus={handleUpdateApptStatus}
+                    handleOpenEditModal={handleOpenEditModal}
+                    handleOpenHistoryModal={handleOpenHistoryModal}
+                    onOpenQrModal={() => setShowQrModal(true)}
+                  />
+                </Suspense>
+              )}
+
               {/* 預約戰情室 (Appointments) */}
               {adminTab === 'appointments' && (
                 <Suspense fallback={LAZY_FALLBACK}>
                   <AppointmentsWarRoomView
                     isBossOrAdmin={isBossOrAdmin}
+                    canViewAllStore={canViewAllStoreAppointments}
                     currentUser={currentUser}
                     adminViewAdvisor={adminViewAdvisor}
                     setAdminViewAdvisor={setAdminViewAdvisor}
@@ -1855,7 +1929,7 @@ export default function App() {
               )}
 
               {/* 排班系統 */}
-              {adminTab === 'schedule' && (
+              {adminTab === 'schedule' && !isFrontDeskStaff && (
                 <Suspense fallback={LAZY_FALLBACK}>
                   <ScheduleView
                     isBossOrAdmin={isBossOrAdmin}

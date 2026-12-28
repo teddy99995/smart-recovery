@@ -26,8 +26,8 @@ export default function CalendarView({
 }) {
   const canViewAllTeam =
     isBossOrAdmin !== undefined
-      ? Boolean(isBossOrAdmin)
-      : currentUser?.role === 'admin' || currentUser?.id === 'ted';
+      ? Boolean(isBossOrAdmin) || currentUser?.role === 'staff'
+      : currentUser?.role === 'admin' || currentUser?.role === 'staff' || currentUser?.id === 'ted';
 
   const calendarDays = useMemo(() => {
     const dates = [];
@@ -116,9 +116,11 @@ export default function CalendarView({
               className="p-2.5 text-sm font-bold border border-stone-200/80 rounded-xl outline-none bg-white text-[#192039] shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] focus:ring-2 focus:ring-[#e3b5a1]/60 flex-1 lg:flex-none"
             >
               <option value="all">👥 查看全團隊</option>
-              {teamMembers.map((m) => (
-                <option key={m.id} value={m.id}>{m.name}</option>
-              ))}
+              {teamMembers
+                .filter((m) => m.role !== 'staff')
+                .map((m) => (
+                  <option key={m.id} value={m.id}>{m.name}</option>
+                ))}
             </select>
           )}
           <div className="flex bg-[#f6f5f0] border border-stone-200/80 rounded-xl p-1 shrink-0">

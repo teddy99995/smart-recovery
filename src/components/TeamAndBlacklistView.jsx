@@ -223,6 +223,10 @@ export default function TeamAndBlacklistView({
                         <span className="inline-block whitespace-nowrap bg-[#e3b5a1]/30 text-[#192039] px-2 py-0.5 rounded-md text-[11px] font-bold">
                           管理員
                         </span>
+                      ) : m.role === 'staff' ? (
+                        <span className="inline-block whitespace-nowrap bg-[#eef2e8] border border-[#9aa486]/45 text-[#4a5738] px-2 py-0.5 rounded-md text-[11px] font-bold">
+                          櫃檯職員
+                        </span>
                       ) : (
                         <span className="inline-block whitespace-nowrap bg-[#f6f5f0] border border-stone-200/80 text-slate-600 px-2 py-0.5 rounded-md text-[11px] font-bold">
                           顧問
@@ -323,14 +327,16 @@ export default function TeamAndBlacklistView({
                   </td>
                   <td className="py-3.5 px-3 text-center whitespace-nowrap">
                     <div className="inline-flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => openProfileEditor(m)}
-                        className="px-2.5 py-1.5 rounded-lg bg-[#192039] hover:bg-[#242e4f] text-[#e3b5a1] text-[11px] font-bold inline-flex items-center gap-1 transition-colors shadow-sm"
-                        title="編輯公開預約頁形象簡介卡"
-                      >
-                        <Sparkles size={12} /> 形象卡
-                      </button>
+                      {m.role !== 'staff' && (
+                        <button
+                          type="button"
+                          onClick={() => openProfileEditor(m)}
+                          className="px-2.5 py-1.5 rounded-lg bg-[#192039] hover:bg-[#242e4f] text-[#e3b5a1] text-[11px] font-bold inline-flex items-center gap-1 transition-colors shadow-sm"
+                          title="編輯公開預約頁形象簡介卡"
+                        >
+                          <Sparkles size={12} /> 形象卡
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => handleDeleteAdvisor(m.id, m.name)}
@@ -407,10 +413,23 @@ export default function TeamAndBlacklistView({
             <label className="block text-xs font-bold text-slate-600 mb-1.5">系統權限</label>
             <select
               value={newAdvisor.role}
-              onChange={(e) => setNewAdvisor({ ...newAdvisor, role: e.target.value })}
+              onChange={(e) => {
+                const nextRole = e.target.value;
+                setNewAdvisor({
+                  ...newAdvisor,
+                  role: nextRole,
+                  commissionRate:
+                    nextRole === 'staff'
+                      ? 0
+                      : Number(newAdvisor.commissionRate) === 0
+                        ? 50
+                        : newAdvisor.commissionRate
+                });
+              }}
               className="w-full p-2.5 bg-[#f6f5f0] border border-stone-200/80 rounded-xl text-sm outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] transition-all"
             >
               <option value="advisor">一般顧問</option>
+              <option value="staff">櫃檯職員（全店報到／改期）</option>
               <option value="admin">管理員</option>
             </select>
           </div>

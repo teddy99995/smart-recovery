@@ -75,19 +75,22 @@ export function useTeamScheduleActions(ctx) {
         return showToast('帳號ID已存在，請使用另一個英文帳號！');
       }
       try {
+        const isFrontDeskStaff = newAdvisor.role === 'staff';
         const advisorData = {
           ...newAdvisor,
-          commissionRate: Number(newAdvisor.commissionRate) || 50,
-          calendarId: (newAdvisor.calendarId || '').trim(),
+          commissionRate: isFrontDeskStaff ? 0 : Number(newAdvisor.commissionRate) || 50,
+          calendarId: isFrontDeskStaff ? '' : (newAdvisor.calendarId || '').trim(),
           sortOrder: teamMembers.length
         };
         await setDoc(doc(db, 'users', newAdvisor.id), advisorData);
         syncPublicTeamDoc(db, [...teamMembers, advisorData]).catch(() => {});
 
-        const updatedActive = Array.from(new Set([...activeAdvisors, newAdvisor.id]));
-        await setDoc(doc(db, 'settings', 'teamConfig'), { activeIds: updatedActive }, { merge: true });
+        if (!isFrontDeskStaff) {
+          const updatedActive = Array.from(new Set([...activeAdvisors, newAdvisor.id]));
+          await setDoc(doc(db, 'settings', 'teamConfig'), { activeIds: updatedActive }, { merge: true });
+        }
         setNewAdvisor({ id: '', name: '', pwd: '', role: 'advisor', commissionRate: 50, calendarId: '' });
-        showToast('✅ 新增團隊成員成功！');
+        showToast(isFrontDeskStaff ? '✅ 新增櫃檯職員成功（僅後台報到／改期，不出現在公開預約顧問名單）！' : '✅ 新增團隊成員成功！');
       } catch (err) {
         showToast('新增失敗：' + err.message);
       }
