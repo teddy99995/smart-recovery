@@ -20,7 +20,7 @@ export default function WaitlistRadarCard({
   onResolveWaitlist,
   onDeleteWaitlist
 }) {
-  const [isExpanded, setIsExpanded] = useState(true);
+  const [isExpanded, setIsExpanded] = useState(false);
   const [copiedId, setCopiedId] = useState('');
 
   const todayStr = getLocalDateStr();

@@ -134,8 +134,8 @@ export default function SystemSettingsView({
   onNavigateTab
 }) {
   const [openSections, setOpenSections] = useState({
-    privacyDevices: true,
-    bookingRules: true,
+    privacyDevices: false,
+    bookingRules: false,
     permissions: false,
     lineNotify: false,
     security: false
@@ -213,7 +213,7 @@ export default function SystemSettingsView({
       </div>
 
       <form onSubmit={handleSaveStudioConfig} className="space-y-4">
-        {/* 0. 裝置綁定管理與個資防護（預設展開） */}
+        {/* 0. 裝置綁定管理與個資防護（預設收合） */}
         <SettingsAccordion
           isOpen={openSections.privacyDevices}
           onToggle={() => toggleSection('privacyDevices')}

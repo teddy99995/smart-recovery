@@ -80,7 +80,7 @@ export default function PricesConfigView({
   handleAddPlan,
 }) {
   const [openSections, setOpenSections] = useState({
-    products: true,
+    products: false,
     plans: false,
     rules: false,
   });
