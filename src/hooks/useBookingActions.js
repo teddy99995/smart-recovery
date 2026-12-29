@@ -1,7 +1,7 @@
 import { showToast, confirmDialog } from '../utils/uiFeedback';
 import { collection, addDoc, deleteDoc, doc, setDoc, query, getDocs, getDoc, where } from 'firebase/firestore';
 import { db } from '../config/firebase';
-import { normalizeContact, formatTimeSlots } from '../utils/shared';
+import { normalizeContact, formatTimeSlots, getLocalDateStr } from '../utils/shared';
 import {
   BOOKING_PLANS,
   areSlotsContiguous,
@@ -46,6 +46,7 @@ export function useBookingActions(ctx) {
     setMemoInput,
     setRebookCustomer,
     setRebookFormData,
+    setRebookSuccessInfo,
     setShowHistoryModal,
     setShowRebookModal,
     setStatusInput,
@@ -56,10 +57,13 @@ export function useBookingActions(ctx) {
   } = ctx;
 
     const handleEmptySlotClick = (dateStr, timeSlot) => {
+      setRebookSuccessInfo?.(null);
       setRebookCustomer({ name: '現場客', phone: '' });
       let targetAdv = calTargetAdvisor;
       if (targetAdv === 'all') {
-        targetAdv = teamMembers.filter((m) => activeAdvisors.includes(m.id))[0]?.id || '';
+        targetAdv =
+          teamMembers.filter((m) => m.role !== 'staff' && activeAdvisors.includes(m.id))[0]?.id ||
+          '';
       }
       setRebookFormData({
         date: dateStr,
@@ -68,12 +72,34 @@ export function useBookingActions(ctx) {
         consultant: targetAdv || '',
         planKey: BOOKING_PLANS.RETURN_30.key,
         isFirstTime: 'no',
-        durationMinutes: 30
+        durationMinutes: 30,
+        needs: ''
+      });
+      setShowRebookModal(true);
+    };
+
+    const handleOpenNewBooking = () => {
+      setRebookSuccessInfo?.(null);
+      setRebookCustomer({ name: '', phone: '' });
+      const defaultAdv =
+        teamMembers.find((m) => m.role !== 'staff' && activeAdvisors.includes(m.id))?.id ||
+        teamMembers.find((m) => m.role !== 'staff')?.id ||
+        '';
+      setRebookFormData({
+        date: getLocalDateStr(),
+        timeSlots: [],
+        service: BOOKING_PLANS.FIRST_40.serviceType,
+        consultant: defaultAdv,
+        planKey: BOOKING_PLANS.FIRST_40.key,
+        isFirstTime: 'yes',
+        durationMinutes: 40,
+        needs: ''
       });
       setShowRebookModal(true);
     };
 
     const handleOpenRebookModal = (order) => {
+      setRebookSuccessInfo?.(null);
       setRebookCustomer({ name: order.name, phone: order.phone || '' });
       const prevDur = getAppointmentDurationMinutes(order);
       const plan =
@@ -89,7 +115,8 @@ export function useBookingActions(ctx) {
         consultant: order.advisorId || '',
         planKey: plan.key,
         isFirstTime: 'no',
-        durationMinutes: plan.durationMinutes
+        durationMinutes: plan.durationMinutes,
+        needs: ''
       });
       setShowRebookModal(true);
     };
@@ -111,6 +138,9 @@ export function useBookingActions(ctx) {
       const resolvedDuration =
         Number(rebookFormData.durationMinutes) ||
         (isFirstTime === 'yes' ? 40 : chosenSlots.length * 30);
+      const customNeeds = (rebookFormData.needs || '').trim();
+      const finalNeeds =
+        customNeeds || (isFirstTime === 'yes' ? '內部代約首次來店' : '現場預約下次');
 
       try {
         // Server-side double-booking check
@@ -141,7 +171,7 @@ export function useBookingActions(ctx) {
         const gasTime = exactDisplayTime;
         const intakeUrl =
           isFirstTime === 'yes'
-            ? buildIntakeUrl({ name: cleanRebookName, phone: cleanRebookPhone })
+            ? buildIntakeUrl({ name: cleanRebookName, phone: cleanRebookPhone, needs: customNeeds })
             : '';
 
         const rebookDocRef = await addDoc(collection(db, 'appointments'), {
@@ -157,7 +187,7 @@ export function useBookingActions(ctx) {
           timeSlots: chosenSlots,
           exactDisplayTime,
           gasTime,
-          needs: isFirstTime === 'yes' ? '內部代約首次來店' : '現場預約下次',
+          needs: finalNeeds,
           status: 'confirmed',
           createdAt: new Date().toISOString()
         });
@@ -173,12 +203,29 @@ export function useBookingActions(ctx) {
           time: gasTime,
           service: `[${customerTypeStr}] ${rebookFormData.service} (指定：${finalAdvisorName})`,
           phone: cleanRebookPhone || rebookCustomer.phone,
-          needs: isFirstTime === 'yes' ? '內部代約首次來店' : '現場直接預約下次',
+          needs: customNeeds || (isFirstTime === 'yes' ? '內部代約首次來店' : '現場直接預約下次'),
           ...(intakeUrl ? { intakeUrl } : {})
         });
 
-        showToast('✅ 現場預約大成功！資料已同步至戰情室與 LINE。');
-        setShowRebookModal(false);
+        if (setRebookSuccessInfo) {
+          setRebookSuccessInfo({
+            id: rebookDocRef.id,
+            name: cleanRebookName,
+            phone: cleanRebookPhone || rebookCustomer.phone,
+            date: rebookFormData.date,
+            exactDisplayTime,
+            durationMinutes: resolvedDuration,
+            advisorName: finalAdvisorName,
+            service: rebookFormData.service,
+            isFirstTime,
+            intakeUrl,
+            needs: customNeeds
+          });
+          showToast('✅ 代客預約成功！可一鍵複製 LINE 確認訊息傳給客戶。', 'success');
+        } else {
+          showToast('✅ 現場預約大成功！資料已同步至戰情室與 LINE。');
+          setShowRebookModal(false);
+        }
       } catch (error) {
         showToast('預約失敗，請稍後再試：' + error.message);
       } finally {
@@ -702,5 +749,5 @@ export function useBookingActions(ctx) {
     };
 
 
-  return { handleEmptySlotClick, handleOpenRebookModal, handleSubmitRebook, handleOpenHistoryModal, handleSaveMemo, handleRemoveBlacklist, handleSubmit, handleSearchAppt, handleInputChange, toggleBodyPart, handleDelete, handleOpenEditModal, handleToggleEditSlot, handleSaveEditAppt };
+  return { handleEmptySlotClick, handleOpenNewBooking, handleOpenRebookModal, handleSubmitRebook, handleOpenHistoryModal, handleSaveMemo, handleRemoveBlacklist, handleSubmit, handleSearchAppt, handleInputChange, toggleBodyPart, handleDelete, handleOpenEditModal, handleToggleEditSlot, handleSaveEditAppt };
 }

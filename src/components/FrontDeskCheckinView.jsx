@@ -3,6 +3,7 @@ import {
   UserCheck,
   Search,
   Calendar,
+  CalendarPlus,
   Clock,
   Edit2,
   Trash,
@@ -12,13 +13,20 @@ import {
   CheckCircle2,
   Phone,
   Ticket,
+  Link2,
   X
 } from 'lucide-react';
-import { confirmDialog } from '../utils/uiFeedback';
-import { getLocalDateStr, getDayLabel, normalizeContact } from '../utils/shared';
+import { confirmDialog, showToast } from '../utils/uiFeedback';
+import {
+  getLocalDateStr,
+  getDayLabel,
+  normalizeContact,
+  copyToClipboard
+} from '../utils/shared';
 import {
   getAppointmentDurationMinutes,
-  isAppointmentExtraTime
+  isAppointmentExtraTime,
+  buildIntakeUrl
 } from '../utils/bookingSlots';
 
 const getOffsetDateStr = (baseMs, offsetDays) => {
@@ -35,7 +43,8 @@ export default function FrontDeskCheckinView({
   handleUpdateApptStatus,
   handleOpenEditModal,
   handleOpenHistoryModal,
-  onOpenQrModal
+  onOpenQrModal,
+  onOpenNewBooking
 }) {
   const [nowMs] = useState(() => Date.now());
   const todayStr = useMemo(() => getLocalDateStr(new Date(nowMs)), [nowMs]);
@@ -153,16 +162,28 @@ export default function FrontDeskCheckinView({
               所有登入職員與顧問皆可在此搜尋全店預約，一鍵幫客戶報到、調整預約時間或改派顧問。
             </p>
           </div>
-          {onOpenQrModal && (
-            <button
-              type="button"
-              onClick={onOpenQrModal}
-              className="self-start sm:self-center shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-[#e3b5a1]/35 text-[#e3b5a1] text-xs font-bold transition-colors"
-            >
-              <QrCode size={15} />
-              店內報到 QR 立牌
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-center">
+            {onOpenNewBooking && (
+              <button
+                type="button"
+                onClick={onOpenNewBooking}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#e3b5a1] hover:bg-[#d9a690] text-[#192039] text-xs font-black shadow-sm transition-colors"
+              >
+                <CalendarPlus size={15} />
+                + 內部代客預約
+              </button>
+            )}
+            {onOpenQrModal && (
+              <button
+                type="button"
+                onClick={onOpenQrModal}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-[#e3b5a1]/35 text-[#e3b5a1] text-xs font-bold transition-colors"
+              >
+                <QrCode size={15} />
+                店內報到 QR 立牌
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="grid grid-cols-3 gap-2.5 sm:gap-3 pt-4">
@@ -350,6 +371,10 @@ export default function FrontDeskCheckinView({
             const hasExtra = isAppointmentExtraTime(appt);
             const isCheckedIn = appt.status === '已報到';
             const isDone = appt.status === '已完成';
+            const isFirstTimePendingIntake =
+              (appt.isFirstTime === 'yes' || appt.customerType === '首次評估') &&
+              !appt.intakeCompleted &&
+              !isDone;
             const dayInfo = getDayLabel(appt.date);
 
             const statusBadge = isDone
@@ -399,6 +424,11 @@ export default function FrontDeskCheckinView({
                         >
                           {statusBadge.text}
                         </span>
+                        {isFirstTimePendingIntake && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300/80">
+                            未填行前表
+                          </span>
+                        )}
                         <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#192039]/5 text-[#192039] border border-stone-200/80">
                           顧問：{appt.advisorName || appt.advisorId || '未指定'}
                         </span>
@@ -452,6 +482,29 @@ export default function FrontDeskCheckinView({
                         className="px-4 py-2 rounded-xl bg-[#192039] hover:bg-[#232d48] text-[#e3b5a1] disabled:opacity-50 text-xs font-black inline-flex items-center gap-1.5 shadow-sm transition-all active:scale-[0.98]"
                       >
                         📍 代客報到
+                      </button>
+                    )}
+
+                    {isFirstTimePendingIntake && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const url = buildIntakeUrl({
+                            name: appt.name || '',
+                            phone: normPhone || appt.phone || '',
+                            bodyParts: appt.bodyParts,
+                            painLevel: appt.painLevel,
+                            needs: appt.needs
+                          });
+                          const ok = await copyToClipboard(url);
+                          if (ok) {
+                            showToast('已複製專屬行前評估連結，可直接貼到 LINE 傳給客戶！', 'success');
+                          }
+                        }}
+                        className="px-3 py-2 rounded-xl bg-[#f4f7f0] hover:bg-[#e8eee0] text-[#4a5738] border border-[#9aa486]/45 text-xs font-bold inline-flex items-center gap-1 transition-all"
+                        title="複製已預填姓名與手機的行前評估連結"
+                      >
+                        <Link2 size={13} /> 複製行前連結
                       </button>
                     )}
 

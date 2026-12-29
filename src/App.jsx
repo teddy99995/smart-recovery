@@ -215,8 +215,10 @@ export default function App() {
     consultant: '',
     planKey: 'return_60',
     isFirstTime: 'no',
-    durationMinutes: 60
+    durationMinutes: 60,
+    needs: ''
   });
+  const [rebookSuccessInfo, setRebookSuccessInfo] = useState(null);
   const [isRebooking, setIsRebooking] = useState(false);
 
   const [showHistoryModal, setShowHistoryModal] = useState(null);
@@ -1241,7 +1243,7 @@ export default function App() {
   // 操作邏輯（拆至 src/hooks/）
   const { handleLogin, handleLogout, handleUpdatePassword, handleUpdateCommission, getAdvisorCalendarId, handleUpdateCalendarId, handleUpdateAdvisorProfile, handleUpdateFeedbackStatus, handleTogglePaid, handleUpdateRevenue, handleDeleteRevenue, exportToGoogleSheets, handleSaveStudioConfig, handleMarkCareDone, handleResolveWaitlist, handleDeleteWaitlist, handleRotateStoreKey, handleUnbindCustomerLine, handleAddProduct, handleDeleteProduct, handleAddPlan, handleDeletePlan, handleStartEditPlan, handleSaveEditPlan } = useAdminActions({ currentUser, customerByNormPhone, displayTeam, editPlanForm, editingRevenue, establishStaffSession, isBossOrAdmin, isRotatingStoreKey, loginForm, newPlan, newProduct, payrollSnapshots, priceList, revenueRecords, setAdditionalDates, setAdminTab, setClientFeedbacks, setCurrentUser, setEditPlanForm, setEditingAppt, setEditingPlanId, setEditingRevenue, setIsRotatingStoreKey, setIsSavingStudioConfig, setLoginForm, setNewPlan, setNewProduct, setRangeEndDate, setRangeStartDate, setRealtimeEvents, setReceiptCopied, setReceiptCopyBanner, setShowDailyClosingModal, setShowHistoryModal, setShowLoginModal, setShowPOS, setShowPwdModal, setShowQrModal, setShowRebookModal, setStudioConfig, setStudioConfigDraft, setStudioConfigSaved, setUserNewPwd, studioConfigDraft, teamMembers });
   const { handleAddCartItem, handleAddCustomItem, handleClosePos, handleSelectTodayAppt, handleConfirmPayment, handleQuickCheckout, handleOpenPosForCustomer, handleDeductPackage, handleDeductFamilyPackage, handleUpdateApptStatus } = usePosActions({ appointments, calcAdvisor, calcDiscount, calcFinalAmount, cart, cartTotal, currentUser, customItem, customerByNormPhone, customers, getAdvisorCalendarId, isDesignated, isProcessingPkg, isSubmittingPos, isUpdatingStatus, paymentMethod, posApptId, posCustomer, priceList, setCalcAdvisor, setCalcDiscount, setCart, setCustomItem, setIsDesignated, setIsProcessingPkg, setIsSubmittingPos, setIsUpdatingStatus, setPaymentMethod, setPosApptId, setPosCustomer, setReceiptCopied, setReceiptCopyBanner, setShowPOS, teamMembers, todayAppointments });
-  const { handleEmptySlotClick, handleOpenRebookModal, handleSubmitRebook, handleOpenHistoryModal, handleSaveMemo, handleRemoveBlacklist, handleSubmit, handleSearchAppt, handleInputChange, toggleBodyPart, handleDelete, handleOpenEditModal, handleToggleEditSlot, handleSaveEditAppt } = useBookingActions({ activeAdvisors, calTargetAdvisor, clientSearchPhone, editFormData, editingAppt, formData, getAdvisorCalendarId, isRebooking, isSavingEditAppt, isSubmitting, memoByNormPhone, memoInput, rebookCustomer, rebookFormData, schedules, setClientAppts, setConflictError, setEditFormData, setEditingAppt, setFormData, setHasSearched, setIsRebooking, setIsSavingEditAppt, setIsSearchingAppt, setIsSubmitting, setMemoInput, setRebookCustomer, setRebookFormData, setShowHistoryModal, setShowRebookModal, setStatusInput, setSuccessData, showHistoryModal, statusInput, teamMembers });
+  const { handleEmptySlotClick, handleOpenNewBooking, handleOpenRebookModal, handleSubmitRebook, handleOpenHistoryModal, handleSaveMemo, handleRemoveBlacklist, handleSubmit, handleSearchAppt, handleInputChange, toggleBodyPart, handleDelete, handleOpenEditModal, handleToggleEditSlot, handleSaveEditAppt } = useBookingActions({ activeAdvisors, calTargetAdvisor, clientSearchPhone, editFormData, editingAppt, formData, getAdvisorCalendarId, isRebooking, isSavingEditAppt, isSubmitting, memoByNormPhone, memoInput, rebookCustomer, rebookFormData, schedules, setClientAppts, setConflictError, setEditFormData, setEditingAppt, setFormData, setHasSearched, setIsRebooking, setIsSavingEditAppt, setIsSearchingAppt, setIsSubmitting, setMemoInput, setRebookCustomer, setRebookFormData, setRebookSuccessInfo, setShowHistoryModal, setShowRebookModal, setStatusInput, setSuccessData, showHistoryModal, statusInput, teamMembers });
   const { handleMoveAdvisorOrder, handleAddAdvisor, handleDeleteAdvisor, handleToggleAdminVisibility, handleSectionSelect, toggleAdminSlot, toggleExtraDate, handleBatchAddRange, handleSaveSchedule, handleCopyLastWeekSingleDay, handleCopyLastWeekFullWeek, handleDeleteFullDay, handleToggleAdvisor, generatePostSessionAdvice, copyAdvice } = useTeamScheduleActions({ activeAdvisors, additionalDates, adviceMap, currentUser, isAdminHidden, isBossOrAdmin, isReorderingTeam, newAdvisor, rangeEndDate, rangeStartDate, scheduleAdvisorId, scheduleDate, schedules, selectedSlots, setActiveAdvisors, setAdditionalDates, setAdviceMap, setIsReorderingTeam, setIsSavingSchedule, setNewAdvisor, setRangeEndDate, setRangeStartDate, setSelectedSlots, teamMembers });
 
 
@@ -1853,6 +1855,7 @@ export default function App() {
                     handleOpenEditModal={handleOpenEditModal}
                     handleOpenHistoryModal={handleOpenHistoryModal}
                     onOpenQrModal={() => setShowQrModal(true)}
+                    onOpenNewBooking={handleOpenNewBooking}
                   />
                 </Suspense>
               )}
@@ -2128,7 +2131,10 @@ export default function App() {
         <Suspense fallback={LAZY_FALLBACK}>
           <RebookModal
             isOpen={showRebookModal}
-            onClose={() => setShowRebookModal(false)}
+            onClose={() => {
+              setShowRebookModal(false);
+              setRebookSuccessInfo(null);
+            }}
             rebookCustomer={rebookCustomer}
             setRebookCustomer={setRebookCustomer}
             rebookFormData={rebookFormData}
@@ -2137,6 +2143,12 @@ export default function App() {
             teamMembers={teamMembers}
             isRebooking={isRebooking}
             onSubmit={handleSubmitRebook}
+            rebookSuccessInfo={rebookSuccessInfo}
+            onClearSuccess={() => {
+              setRebookSuccessInfo(null);
+              setRebookCustomer({ name: '', phone: '' });
+              setRebookFormData((prev) => ({ ...prev, timeSlots: [], needs: '' }));
+            }}
           />
         </Suspense>
       )}
