@@ -21,20 +21,72 @@ export const SERVICE_TYPES = [
   "其他（詳情請打在備註）"
 ];
 
+export const BUSINESS_DAY_CUTOFF_HOUR = 6;
+
 export const generateAllSlots = () => {
   const slots = [];
-  for (let h = 9; h <= 22; h++) {
-    const startH = String(h).padStart(2, '0');
-    const nextH = String(h + 1).padStart(2, '0');
-    slots.push(`${startH}:00-${startH}:30`);
-    if (h !== 22) {
-      slots.push(`${startH}:30-${nextH}:00`);
-    }
+  for (let totalMin = 9 * 60; totalMin < 25 * 60 + 30; totalMin += 30) {
+    const sh = Math.floor(totalMin / 60) % 24;
+    const sm = totalMin % 60;
+    const nextTotal = totalMin + 30;
+    const eh = Math.floor(nextTotal / 60) % 24;
+    const em = nextTotal % 60;
+    const startStr = `${String(sh).padStart(2, '0')}:${String(sm).padStart(2, '0')}`;
+    const endStr = `${String(eh).padStart(2, '0')}:${String(em).padStart(2, '0')}`;
+    slots.push(`${startStr}-${endStr}`);
   }
   return slots;
 };
 
 export const ALL_TIME_SLOTS = generateAllSlots();
+
+export const parseBusinessClockMinutes = (hhmm) => {
+  const match = String(hhmm || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return Number.MAX_SAFE_INTEGER;
+  let h = parseInt(match[1], 10);
+  const m = parseInt(match[2], 10);
+  if (h < BUSINESS_DAY_CUTOFF_HOUR) h += 24;
+  return h * 60 + m;
+};
+
+export const getSlotStartMinutes = (slot) => {
+  const firstSegment = String(slot || '').split(',')[0] || '';
+  const startRaw = firstSegment.split('-')[0]?.trim() || '';
+  return parseBusinessClockMinutes(startRaw);
+};
+
+export const compareSlots = (a, b) => {
+  const diff = getSlotStartMinutes(a) - getSlotStartMinutes(b);
+  return diff !== 0 ? diff : String(a || '').localeCompare(String(b || ''));
+};
+
+export const sortTimeSlots = (slots = []) =>
+  Array.isArray(slots) ? [...slots].sort(compareSlots) : [];
+
+export const getSlotsInMinuteRange = (startMinutes, endMinutes) =>
+  ALL_TIME_SLOTS.filter((slot) => {
+    const startMin = getSlotStartMinutes(slot);
+    return startMin >= startMinutes && startMin < endMinutes;
+  });
+
+export const getBusinessSlotDateTime = (dateStr, hhmm) => {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return new Date(NaN);
+  const match = String(hhmm || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return new Date(NaN);
+  let h = parseInt(match[1], 10);
+  const m = parseInt(match[2], 10);
+  let dayOffset = 0;
+  if (h >= 24) {
+    dayOffset = Math.floor(h / 24);
+    h %= 24;
+  } else if (h < BUSINESS_DAY_CUTOFF_HOUR) {
+    dayOffset = 1;
+  }
+  const [y, mo, d] = dateStr.split('-').map(Number);
+  const dtUtc = new Date(Date.UTC(y, mo - 1, d + dayOffset));
+  const targetDate = `${dtUtc.getUTCFullYear()}-${String(dtUtc.getUTCMonth() + 1).padStart(2, '0')}-${String(dtUtc.getUTCDate()).padStart(2, '0')}`;
+  return new Date(`${targetDate}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00+08:00`);
+};
 
 export const normalizeContact = (val = '') =>
   String(val)
@@ -102,7 +154,7 @@ export const formatDateTimeLocal = (isoOrDate) => {
 
 export const formatTimeSlots = (slots) => {
   if (!slots || slots.length === 0) return '';
-  const sorted = [...slots].sort();
+  const sorted = sortTimeSlots(slots);
   const merged = [];
   let currentStart = sorted[0].split('-')[0];
   let currentEnd = sorted[0].split('-')[1];
@@ -121,28 +173,45 @@ export const formatTimeSlots = (slots) => {
 };
 
 const parseSlotBounds = (dateStr, timeStr) => {
-  if (!dateStr) return null;
-  const cleanDate = dateStr.replace(/-/g, '');
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
+  const [y, mo, d] = dateStr.split('-').map(Number);
+  const formatCompactDate = (dayOffset) => {
+    const dt = new Date(Date.UTC(y, mo - 1, d + dayOffset));
+    return `${dt.getUTCFullYear()}${String(dt.getUTCMonth() + 1).padStart(2, '0')}${String(dt.getUTCDate()).padStart(2, '0')}`;
+  };
+  const formatCompactTime = (totalMin) => {
+    const norm = ((totalMin % 1440) + 1440) % 1440;
+    const h = Math.floor(norm / 60);
+    const m = norm % 60;
+    return `${String(h).padStart(2, '0')}${String(m).padStart(2, '0')}00`;
+  };
   const firstRange = String(timeStr || '').split(',')[0].trim();
   const parts = firstRange.split('-');
   const startRaw = (parts[0] || '').trim();
   if (!/^\d{1,2}:\d{2}$/.test(startRaw)) {
-    return { cleanDate, startCompact: '100000', endCompact: '110000' };
+    const baseDate = formatCompactDate(0);
+    return {
+      cleanStartDate: baseDate,
+      cleanEndDate: baseDate,
+      startCompact: '100000',
+      endCompact: '110000'
+    };
   }
-  const [sh, sm] = startRaw.split(':').map(Number);
-  const startCompact = `${String(sh).padStart(2, '0')}${String(sm).padStart(2, '0')}00`;
+  const startMin = parseBusinessClockMinutes(startRaw);
   const endRaw = (parts[1] || '').trim();
-  let endCompact;
+  let endMin;
   if (/^\d{1,2}:\d{2}$/.test(endRaw)) {
-    const [eh, em] = endRaw.split(':').map(Number);
-    endCompact = `${String(eh).padStart(2, '0')}${String(em).padStart(2, '0')}00`;
+    endMin = parseBusinessClockMinutes(endRaw);
+    if (endMin <= startMin) endMin += 1440;
   } else {
-    const endTotal = sh * 60 + sm + 60;
-    const eh = Math.min(23, Math.floor(endTotal / 60));
-    const em = endTotal % 60;
-    endCompact = `${String(eh).padStart(2, '0')}${String(em).padStart(2, '0')}00`;
+    endMin = startMin + 60;
   }
-  return { cleanDate, startCompact, endCompact };
+  return {
+    cleanStartDate: formatCompactDate(Math.floor(startMin / 1440)),
+    cleanEndDate: formatCompactDate(Math.floor(endMin / 1440)),
+    startCompact: formatCompactTime(startMin),
+    endCompact: formatCompactTime(endMin)
+  };
 };
 
 export const generateGoogleCalendarLink = (dateStr, timeStr, service, advisor) => {
@@ -152,7 +221,7 @@ export const generateGoogleCalendarLink = (dateStr, timeStr, service, advisor) =
     if (!bounds) return '#';
     const title = `智理運動恢復 Smart Recovery｜${service || '運動恢復服務'}`;
     const details = `顧問：${advisor || '指派顧問'}\n服務項目：${service || '運動恢復服務'}\n聯絡電話：0976-647-376\nIG：@_SMART.RECOVERY`;
-    return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${bounds.cleanDate}T${bounds.startCompact}/${bounds.cleanDate}T${bounds.endCompact}&ctz=Asia/Taipei&details=${encodeURIComponent(details)}`;
+    return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${bounds.cleanStartDate}T${bounds.startCompact}/${bounds.cleanEndDate}T${bounds.endCompact}&ctz=Asia/Taipei&details=${encodeURIComponent(details)}`;
   } catch {
     return '#';
   }
@@ -174,7 +243,7 @@ export const generateStaffGoogleCalendarLink = (appt) => {
     ]
       .filter(Boolean)
       .join('\n');
-    return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${bounds.cleanDate}T${bounds.startCompact}/${bounds.cleanDate}T${bounds.endCompact}&ctz=Asia/Taipei&details=${encodeURIComponent(details)}`;
+    return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${bounds.cleanStartDate}T${bounds.startCompact}/${bounds.cleanEndDate}T${bounds.endCompact}&ctz=Asia/Taipei&details=${encodeURIComponent(details)}`;
   } catch {
     return '#';
   }
@@ -219,10 +288,10 @@ export const exportAppointmentsToIcs = (appointments = [], filename = '智理預
 
     lines.push(
       'BEGIN:VEVENT',
-      `UID:smart-recovery-${appt.id || `${bounds.cleanDate}-${bounds.startCompact}`}@smartrecovery.studio`,
+      `UID:smart-recovery-${appt.id || `${bounds.cleanStartDate}-${bounds.startCompact}`}@smartrecovery.studio`,
       `DTSTAMP:${nowStamp}`,
-      `DTSTART;TZID=Asia/Taipei:${bounds.cleanDate}T${bounds.startCompact}`,
-      `DTEND;TZID=Asia/Taipei:${bounds.cleanDate}T${bounds.endCompact}`,
+      `DTSTART;TZID=Asia/Taipei:${bounds.cleanStartDate}T${bounds.startCompact}`,
+      `DTEND;TZID=Asia/Taipei:${bounds.cleanEndDate}T${bounds.endCompact}`,
       `SUMMARY:${escapeIcsText(summary)}`,
       `DESCRIPTION:${escapeIcsText(desc)}`,
       'BEGIN:VALARM',
@@ -286,10 +355,10 @@ export const exportSingleClientApptToIcs = ({
     'METHOD:PUBLISH',
     'X-WR-TIMEZONE:Asia/Taipei',
     'BEGIN:VEVENT',
-    `UID:sr-client-${bounds.cleanDate}-${bounds.startCompact}@smartrecovery.studio`,
+    `UID:sr-client-${bounds.cleanStartDate}-${bounds.startCompact}@smartrecovery.studio`,
     `DTSTAMP:${nowStamp}`,
-    `DTSTART;TZID=Asia/Taipei:${bounds.cleanDate}T${bounds.startCompact}`,
-    `DTEND;TZID=Asia/Taipei:${bounds.cleanDate}T${bounds.endCompact}`,
+    `DTSTART;TZID=Asia/Taipei:${bounds.cleanStartDate}T${bounds.startCompact}`,
+    `DTEND;TZID=Asia/Taipei:${bounds.cleanEndDate}T${bounds.endCompact}`,
     `SUMMARY:${escapeIcsText(summary)}`,
     `LOCATION:${escapeIcsText(locationText)}`,
     `DESCRIPTION:${escapeIcsText(desc)}`,
@@ -458,15 +527,12 @@ export const SERVICE_CARD_META = {
 
 export const getHoursUntilAppt = (appt) => {
   if (!appt?.date || !/^\d{4}-\d{2}-\d{2}$/.test(appt.date)) return -Infinity;
-  const rawSlot =
-    (Array.isArray(appt.timeSlots) && appt.timeSlots[0]) ||
-    appt.exactDisplayTime ||
-    appt.gasTime ||
-    '';
+  const sortedSlots = sortTimeSlots(appt.timeSlots);
+  const rawSlot = sortedSlots[0] || appt.exactDisplayTime || appt.gasTime || '';
   const match = String(rawSlot).match(/(\d{1,2}):(\d{2})/);
   const hh = match ? String(match[1]).padStart(2, '0') : '10';
   const mm = match ? match[2] : '00';
-  const dt = new Date(`${appt.date}T${hh}:${mm}:00+08:00`);
+  const dt = getBusinessSlotDateTime(appt.date, `${hh}:${mm}`);
   if (isNaN(dt.getTime())) return -Infinity;
   return (dt.getTime() - Date.now()) / 3600000;
 };

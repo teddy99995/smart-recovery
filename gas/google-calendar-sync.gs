@@ -1528,15 +1528,24 @@ function parseTimeRange_(dateStr, timeStr) {
     return ("0" + parts[0]).slice(-2) + ":" + ("0" + parts[1]).slice(-2);
   };
 
+  var DAY_MS = 24 * 60 * 60 * 1000;
   var startClock = match ? pad(match[1]) : "09:00";
+  var startHour = Number(startClock.split(":")[0]);
   var startTime = new Date(cleanDate + "T" + startClock + ":00" + TIMEZONE_OFFSET);
+  if (startHour < 6) {
+    startTime = new Date(startTime.getTime() + DAY_MS);
+  }
 
   var endTime;
   if (match && match[2]) {
     var endClock = pad(match[2]);
+    var endHour = Number(endClock.split(":")[0]);
     endTime = new Date(cleanDate + "T" + endClock + ":00" + TIMEZONE_OFFSET);
+    if (endHour < 6) {
+      endTime = new Date(endTime.getTime() + DAY_MS);
+    }
     if (endTime.getTime() <= startTime.getTime()) {
-      endTime = new Date(startTime.getTime() + 60 * 60 * 1000);
+      endTime = new Date(endTime.getTime() + DAY_MS);
     }
   } else {
     endTime = new Date(startTime.getTime() + 60 * 60 * 1000);

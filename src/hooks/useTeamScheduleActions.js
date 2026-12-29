@@ -2,7 +2,7 @@ import { syncPublicTeamDoc } from '../utils/sso';
 import { showToast, confirmDialog } from '../utils/uiFeedback';
 import { deleteDoc, doc, setDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../config/firebase';
-import { ALL_TIME_SLOTS, getLocalDateStr, copyToClipboard } from '../utils/shared';
+import { getLocalDateStr, copyToClipboard, getSlotsInMinuteRange, sortTimeSlots } from '../utils/shared';
 import { callGeminiAPI } from '../utils/gemini';
 import { logAuditEvent } from '../utils/audit';
 
@@ -136,16 +136,13 @@ export function useTeamScheduleActions(ctx) {
     };
 
     // Schedule handlers
-    const handleSectionSelect = (startH, endH) => {
-      const sectionSlots = ALL_TIME_SLOTS.filter((s) => {
-        const h = parseInt(s.split(':')[0], 10);
-        return h >= startH && h < endH;
-      });
+    const handleSectionSelect = (startMin, endMin) => {
+      const sectionSlots = getSlotsInMinuteRange(startMin, endMin);
       setSelectedSlots((prev) => {
         const allSelected = sectionSlots.every((s) => prev.includes(s));
         return allSelected
           ? prev.filter((s) => !sectionSlots.includes(s))
-          : Array.from(new Set([...prev, ...sectionSlots]));
+          : sortTimeSlots(Array.from(new Set([...prev, ...sectionSlots])));
       });
     };
 
@@ -206,7 +203,7 @@ export function useTeamScheduleActions(ctx) {
         );
       }
 
-      const sortedSlots = [...selectedSlots].sort();
+      const sortedSlots = sortTimeSlots(selectedSlots);
       if (sortedSlots.length === 0) {
         const existingCount = targetDates.filter((date) =>
           schedules.some(
@@ -279,7 +276,7 @@ export function useTeamScheduleActions(ctx) {
         (s) => s.advisorId === scheduleAdvisorId && s.date === prevDateStr
       );
       if (existing && Array.isArray(existing.slots) && existing.slots.length > 0) {
-        setSelectedSlots([...existing.slots].sort());
+        setSelectedSlots(sortTimeSlots(existing.slots));
         showToast(
           `✅ 已帶入上週同日（${prevDateStr}）的 ${existing.slots.length} 個時段，可微調後按儲存！`,
           'success'
@@ -301,7 +298,7 @@ export function useTeamScheduleActions(ctx) {
           (s) => s.advisorId === scheduleAdvisorId && s.date === sourceDate
         );
         if (matched && Array.isArray(matched.slots) && matched.slots.length > 0) {
-          sourceEntries.push({ targetDate, sourceDate, slots: [...matched.slots].sort() });
+          sourceEntries.push({ targetDate, sourceDate, slots: sortTimeSlots(matched.slots) });
         }
       }
       if (sourceEntries.length === 0) {

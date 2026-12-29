@@ -33,7 +33,8 @@ import {
   generateGoogleCalendarLink,
   exportSingleClientApptToIcs,
   copyToClipboard,
-  getDayLabel
+  getDayLabel,
+  sortTimeSlots
 } from '../utils/shared';
 import {
   BOOKING_PLANS,
@@ -324,7 +325,7 @@ export default function PublicBookingView({
 
   const selectedStartTime =
     Array.isArray(formData.timeSlots) && formData.timeSlots.length > 0
-      ? [...formData.timeSlots].sort()[0].split('-')[0]
+      ? sortTimeSlots(formData.timeSlots)[0].split('-')[0]
       : '';
 
   const selectedBlock = useMemo(() => {
@@ -1720,6 +1721,7 @@ export default function PublicBookingView({
                           <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
                             {dayBlocks.map((block) => {
                               const isSelected = selectedStartTime === block.startTime;
+                              const isAfterMidnight = parseInt(block.startTime.split(':')[0], 10) < 6;
                               return (
                                 <button
                                   key={block.startTime}
@@ -1732,6 +1734,11 @@ export default function PublicBookingView({
                                   }`}
                                 >
                                   {block.startTime}
+                                  {isAfterMidnight && (
+                                    <span className="block text-[9px] font-bold opacity-75 leading-none mt-0.5">
+                                      隔日凌晨
+                                    </span>
+                                  )}
                                 </button>
                               );
                             })}
@@ -1977,9 +1984,9 @@ export default function PublicBookingView({
                                       className="p-2.5 rounded-xl bg-[#f6f5f0] border border-stone-200 text-xs font-bold text-[#192039] outline-none"
                                     >
                                       <option value="不限時段">不限時段皆可</option>
-                                      <option value="上午時段 (10:00-13:00)">上午時段 (10:00-13:00)</option>
-                                      <option value="下午時段 (13:00-18:00)">下午時段 (13:00-18:00)</option>
-                                      <option value="晚間時段 (18:00-21:30)">晚間時段 (18:00-21:30)</option>
+                                      <option value="早班時段 (09:00-12:30)">早班時段 (09:00-12:30)</option>
+                                      <option value="午班時段 (12:30-18:00)">午班時段 (12:30-18:00)</option>
+                                      <option value="晚班時段 (18:00-01:30)">晚班時段 (18:00-01:30)</option>
                                     </select>
                                     <input
                                       type="text"

@@ -3,13 +3,13 @@ import { Calendar, Clock, X, RefreshCw, AlertTriangle } from 'lucide-react';
 import { collection, doc, getDocs, query, updateDoc, where } from 'firebase/firestore';
 import { signInAnonymously } from 'firebase/auth';
 import { db, auth } from '../config/firebase';
-import { getDayLabel } from '../utils/shared';
+import { getDayLabel, sortTimeSlots, getBusinessSlotDateTime } from '../utils/shared';
 import { formatBookingTimeRange } from '../utils/bookingSlots';
 import { sendWebhook } from '../utils/webhook';
 import { showToast } from '../utils/uiFeedback';
 
 function findContiguousBlocks(availableSlots, count, durationMinutes) {
-  const sorted = [...new Set(availableSlots)].sort();
+  const sorted = sortTimeSlots([...new Set(availableSlots)]);
   if (count <= 1) {
     return sorted.map((s) => ({
       slots: [s],
@@ -84,7 +84,7 @@ export default function ClientRescheduleModal({
       const openSlots = sched.slots.filter((sl) => {
         if (bookedSet.has(sl)) return false;
         const startHHMM = String(sl).split('-')[0] || '10:00';
-        const slotDt = new Date(`${dateStr}T${startHHMM}:00+08:00`);
+        const slotDt = getBusinessSlotDateTime(dateStr, startHHMM);
         if (!isNaN(slotDt.getTime()) && slotDt.getTime() - nowMs < minLeadMs) return false;
         return true;
       });
@@ -132,7 +132,7 @@ export default function ClientRescheduleModal({
         return;
       }
 
-      const sortedSlots = [...selectedBlock.slots].sort();
+      const sortedSlots = sortTimeSlots(selectedBlock.slots);
       const exactDisplayTime = formatBookingTimeRange(sortedSlots, resolvedDurationMinutes);
       const gasTime = exactDisplayTime;
       const oldLabel = `${appt.date} ${appt.exactDisplayTime || ''}`.trim();

@@ -16,13 +16,7 @@ import {
   Users,
   X
 } from 'lucide-react';
-import { ALL_TIME_SLOTS, formatTimeSlots, getDayLabel, getLocalDateStr } from '../utils/shared';
-
-const getSlotsInRange = (startH, endH) =>
-  ALL_TIME_SLOTS.filter((s) => {
-    const h = parseInt(s.split(':')[0], 10);
-    return h >= startH && h < endH;
-  });
+import { formatTimeSlots, getDayLabel, getLocalDateStr, getSlotsInMinuteRange } from '../utils/shared';
 
 const SHIFT_PRESETS = [
   {
@@ -30,42 +24,42 @@ const SHIFT_PRESETS = [
     label: '全天',
     badgeLabel: '全天',
     badgeClass: 'bg-[#9aa486]/25 text-[#475437]',
-    slots: getSlotsInRange(9, 23)
+    slots: getSlotsInMinuteRange(9 * 60, 25 * 60 + 30)
   },
   {
     id: 'morning_afternoon',
     label: '早+午',
     badgeLabel: '早午',
     badgeClass: 'bg-[#e3b5a1]/35 text-[#7c5340]',
-    slots: getSlotsInRange(9, 18)
+    slots: getSlotsInMinuteRange(9 * 60, 18 * 60)
   },
   {
     id: 'afternoon_evening',
     label: '午+晚',
     badgeLabel: '午晚',
     badgeClass: 'bg-[#192039]/12 text-[#192039]',
-    slots: getSlotsInRange(14, 23)
+    slots: getSlotsInMinuteRange(12 * 60 + 30, 25 * 60 + 30)
   },
   {
     id: 'morning',
     label: '早班',
     badgeLabel: '早班',
     badgeClass: 'bg-[#e3b5a1]/30 text-[#8e5b46]',
-    slots: getSlotsInRange(9, 14)
+    slots: getSlotsInMinuteRange(9 * 60, 12 * 60 + 30)
   },
   {
     id: 'afternoon',
     label: '午班',
     badgeLabel: '午班',
     badgeClass: 'bg-[#9aa486]/20 text-[#556045]',
-    slots: getSlotsInRange(14, 18)
+    slots: getSlotsInMinuteRange(12 * 60 + 30, 18 * 60)
   },
   {
     id: 'evening',
     label: '晚班',
     badgeLabel: '晚班',
     badgeClass: 'bg-[#192039]/10 text-[#192039]',
-    slots: getSlotsInRange(18, 23)
+    slots: getSlotsInMinuteRange(18 * 60, 25 * 60 + 30)
   }
 ];
 
@@ -73,10 +67,10 @@ const SHIFT_SECTIONS = [
   {
     key: 'morning',
     shortLabel: '早',
-    title: '早班 (09:00-14:00)',
+    title: '早班 (09:00-12:30)',
     icon: Sun,
-    startH: 9,
-    endH: 14,
+    startMin: 9 * 60,
+    endMin: 12 * 60 + 30,
     bgColor: 'bg-[#e3b5a1]/25',
     textColor: 'text-[#8e5b46]',
     borderColor: 'border-[#e3b5a1]/50'
@@ -84,10 +78,10 @@ const SHIFT_SECTIONS = [
   {
     key: 'afternoon',
     shortLabel: '午',
-    title: '午班 (14:00-18:00)',
+    title: '午班 (12:30-18:00)',
     icon: Sun,
-    startH: 14,
-    endH: 18,
+    startMin: 12 * 60 + 30,
+    endMin: 18 * 60,
     bgColor: 'bg-[#9aa486]/20',
     textColor: 'text-[#556045]',
     borderColor: 'border-[#9aa486]/45'
@@ -95,10 +89,10 @@ const SHIFT_SECTIONS = [
   {
     key: 'evening',
     shortLabel: '晚',
-    title: '晚班 (18:00-22:30)',
+    title: '晚班 (18:00-01:30)',
     icon: Moon,
-    startH: 18,
-    endH: 23,
+    startMin: 18 * 60,
+    endMin: 25 * 60 + 30,
     bgColor: 'bg-[#192039]/10',
     textColor: 'text-[#192039]',
     borderColor: 'border-[#192039]/25'
@@ -229,7 +223,7 @@ function ShiftSectionsAccordion({
 
       {SHIFT_SECTIONS.map((sec) => {
         const Icon = sec.icon;
-        const sectionSlots = getSlotsInRange(sec.startH, sec.endH);
+        const sectionSlots = getSlotsInMinuteRange(sec.startMin, sec.endMin);
         const selectedInSection = sectionSlots.filter((s) => selectedSlots.includes(s)).length;
         const allSelected = sectionSlots.length > 0 && selectedInSection === sectionSlots.length;
         const isOpen = openShiftSections[sec.key];
@@ -272,7 +266,7 @@ function ShiftSectionsAccordion({
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    handleSectionSelect(sec.startH, sec.endH);
+                    handleSectionSelect(sec.startMin, sec.endMin);
                   }}
                   className={`text-[11px] font-bold px-2.5 py-1 rounded-lg transition-all ${
                     allSelected
@@ -396,7 +390,7 @@ export default function ScheduleView({
 
   const sectionCountsSummary = useMemo(() => {
     return SHIFT_SECTIONS.map((sec) => {
-      const secSlots = getSlotsInRange(sec.startH, sec.endH);
+      const secSlots = getSlotsInMinuteRange(sec.startMin, sec.endMin);
       const count = secSlots.filter((s) => selectedSlots.includes(s)).length;
       return `${sec.shortLabel} ${count}/${secSlots.length}`;
     }).join(' · ');

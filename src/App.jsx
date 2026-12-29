@@ -14,7 +14,7 @@ import { signInAnonymously } from 'firebase/auth';
 import { db, auth } from './config/firebase';
 import {
   SESSION_STORAGE_KEY, normalizeContact, getLocalDateStr, getLocalMonthStr, extractRecordDateStr,
-  sortTeamMembers
+  sortTeamMembers, sortTimeSlots, compareSlots
 } from './utils/shared';
 import { calculateTeamPayroll } from './utils/payroll';
 import { consumeSsoToken, sanitizePublicTeamMember, syncPublicTeamDoc } from './utils/sso';
@@ -846,13 +846,11 @@ export default function App() {
         });
         appts.sort((a, b) => {
           if (!a.date || !b.date) return 0;
-          const timeA = a.timeSlots?.[0]
-            ? new Date(`${a.date}T${a.timeSlots[0].split('-')[0]}`)
-            : new Date(`${a.date}T00:00`);
-          const timeB = b.timeSlots?.[0]
-            ? new Date(`${b.date}T${b.timeSlots[0].split('-')[0]}`)
-            : new Date(`${b.date}T00:00`);
-          return timeA.getTime() - timeB.getTime();
+          if (a.date !== b.date) return a.date.localeCompare(b.date);
+          return compareSlots(
+            a.exactDisplayTime || a.timeSlots?.[0] || '',
+            b.exactDisplayTime || b.timeSlots?.[0] || ''
+          );
         });
 
         if (currentUser) {
@@ -1204,7 +1202,7 @@ export default function App() {
       )
       .flatMap((a) => a.timeSlots || []);
 
-    return dailySchedule.slots.filter((slot) => !bookedSlots.includes(slot)).sort();
+    return sortTimeSlots(dailySchedule.slots.filter((slot) => !bookedSlots.includes(slot)));
   }, [editFormData.date, editFormData.advisorId, schedules, appointments, editingAppt]);
 
   const rebookAvailableSlots = useMemo(() => {
@@ -1221,7 +1219,7 @@ export default function App() {
           a.status !== '已取消'
       )
       .flatMap((a) => a.timeSlots || []);
-    return dailySchedule.slots.filter((slot) => !bookedSlots.includes(slot)).sort();
+    return sortTimeSlots(dailySchedule.slots.filter((slot) => !bookedSlots.includes(slot)));
   }, [rebookFormData.date, rebookFormData.consultant, schedules, appointments]);
 
   const advisorFutureSchedules = useMemo(() => {
@@ -1313,7 +1311,8 @@ export default function App() {
     return appointments
       .filter((a) => a.date === todayStr && a.status !== '已取消')
       .sort((a, b) =>
-        (a.exactDisplayTime || a.timeSlots?.[0] || '').localeCompare(
+        compareSlots(
+          a.exactDisplayTime || a.timeSlots?.[0] || '',
           b.exactDisplayTime || b.timeSlots?.[0] || ''
         )
       );

@@ -8,7 +8,8 @@ import {
   normalizeContact,
   getLocalDateStr,
   copyToClipboard,
-  buildTomorrowReminderText
+  buildTomorrowReminderText,
+  compareSlots
 } from '../utils/shared';
 import { db } from '../config/firebase';
 import { openWithSso } from '../utils/sso';
@@ -56,7 +57,8 @@ export default function NotificationBell({
         return true;
       })
       .sort((a, b) =>
-        (a.exactDisplayTime || a.timeSlots?.[0] || '').localeCompare(
+        compareSlots(
+          a.exactDisplayTime || a.timeSlots?.[0] || '',
           b.exactDisplayTime || b.timeSlots?.[0] || ''
         )
       );

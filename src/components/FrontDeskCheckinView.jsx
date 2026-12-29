@@ -21,7 +21,8 @@ import {
   getLocalDateStr,
   getDayLabel,
   normalizeContact,
-  copyToClipboard
+  copyToClipboard,
+  compareSlots
 } from '../utils/shared';
 import {
   getAppointmentDurationMinutes,
@@ -140,7 +141,7 @@ export default function FrontDeskCheckinView({
         if (a.date !== b.date) return a.date.localeCompare(b.date);
         const timeA = a.timeSlots?.[0] || a.exactDisplayTime || '';
         const timeB = b.timeSlots?.[0] || b.exactDisplayTime || '';
-        return timeA.localeCompare(timeB);
+        return compareSlots(timeA, timeB);
       });
   }, [
     scopedAppointments,

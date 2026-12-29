@@ -8,7 +8,8 @@ import {
   getDayLabel,
   copyToClipboard,
   buildTomorrowReminderText,
-  generateStaffGoogleCalendarLink
+  generateStaffGoogleCalendarLink,
+  compareSlots
 } from '../utils/shared';
 
 export default function TomorrowRemindersCard({
@@ -47,7 +48,8 @@ export default function TomorrowRemindersCard({
         return true;
       })
       .sort((a, b) =>
-        (a.exactDisplayTime || a.timeSlots?.[0] || '').localeCompare(
+        compareSlots(
+          a.exactDisplayTime || a.timeSlots?.[0] || '',
           b.exactDisplayTime || b.timeSlots?.[0] || ''
         )
       );

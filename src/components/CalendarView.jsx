@@ -1,7 +1,7 @@
 import { showToast } from '../utils/uiFeedback';
 import { useMemo } from 'react';
 import { Download } from 'lucide-react';
-import { ALL_TIME_SLOTS, getLocalDateStr, exportAppointmentsToIcs, normalizeContact } from '../utils/shared';
+import { ALL_TIME_SLOTS, getLocalDateStr, exportAppointmentsToIcs, normalizeContact, sortTimeSlots, getSlotStartMinutes } from '../utils/shared';
 import { getAppointmentDurationMinutes, isAppointmentExtraTime } from '../utils/bookingSlots';
 
 const SLOT_HEIGHT = 48;
@@ -157,23 +157,33 @@ export default function CalendarView({
         <div className="flex w-full min-w-full">
           <div className="w-14 sm:w-16 shrink-0 sticky left-0 z-30 border-r border-stone-200/80 bg-[#faf9f6]">
             <div className="h-12 border-b border-stone-200/80 sticky top-0 bg-[#faf9f6] z-40" />
-            {ALL_TIME_SLOTS.map((slot, i) => (
-              <div
-                key={i}
-                className="relative border-b border-stone-200/50 text-right pr-1.5 sm:pr-2 text-[10px] font-bold text-slate-400 tabular-nums"
-                style={{ height: `${SLOT_HEIGHT}px` }}
-              >
-                <span className="absolute -top-2.5 right-1.5 sm:right-2 bg-[#faf9f6] px-1">
-                  {slot.split('-')[0]}
-                </span>
-              </div>
-            ))}
+            {ALL_TIME_SLOTS.map((slot, i) => {
+              const startLabel = slot.split('-')[0];
+              const isAfterMidnight = parseInt(startLabel.split(':')[0], 10) < 6;
+              return (
+                <div
+                  key={i}
+                  className={`relative border-b border-stone-200/50 text-right pr-1.5 sm:pr-2 text-[10px] font-bold tabular-nums ${
+                    isAfterMidnight ? 'text-[#8e5b46]' : 'text-slate-400'
+                  }`}
+                  style={{ height: `${SLOT_HEIGHT}px` }}
+                >
+                  <span className="absolute -top-2.5 right-1.5 sm:right-2 bg-[#faf9f6] px-1">
+                    {startLabel}
+                  </span>
+                </div>
+              );
+            })}
           </div>
 
           <div className={`flex-1 flex ${calViewMode === 'week' ? 'min-w-[720px]' : 'min-w-0'}`}>
             {calendarDays.map((d) => {
               const dateStr = getLocalDateStr(d);
-              const isToday = dateStr === getLocalDateStr();
+              const todayStr = getLocalDateStr();
+              const isToday = dateStr === todayStr;
+              const yestDate = new Date();
+              yestDate.setDate(yestDate.getDate() - 1);
+              const isYesterday = dateStr === getLocalDateStr(yestDate);
               const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
               const dayAppts = appointments.filter((a) => {
@@ -187,11 +197,9 @@ export default function CalendarView({
                 const items = dayAppts
                   .filter((a) => Array.isArray(a.timeSlots) && a.timeSlots.length > 0)
                   .map((appt) => {
-                    const sortedSlots = [...appt.timeSlots].sort();
-                    const [startHr, startMin] = sortedSlots[0].split('-')[0].split(':');
-                    const startIdx =
-                      (parseInt(startHr, 10) - START_HOUR) * 2 +
-                      (parseInt(startMin, 10) === 30 ? 1 : 0);
+                    const sortedSlots = sortTimeSlots(appt.timeSlots);
+                    const startMin = getSlotStartMinutes(sortedSlots[0]);
+                    const startIdx = Math.max(0, Math.round((startMin - START_HOUR * 60) / 30));
                     const endIdx = startIdx + sortedSlots.length;
                     return { appt, sortedSlots, startIdx, endIdx };
                   })
@@ -224,8 +232,12 @@ export default function CalendarView({
 
               const nowHour = currentTimeLine.getHours();
               const nowMin = currentTimeLine.getMinutes();
-              const nowTop = ((nowHour - START_HOUR) * 2 + nowMin / 30) * SLOT_HEIGHT;
-              const showNowLine = isToday && nowHour >= START_HOUR && nowHour < 23;
+              const showNowOnToday = isToday && nowHour >= START_HOUR;
+              const showNowOnYesterday = isYesterday && (nowHour < 1 || (nowHour === 1 && nowMin <= 30));
+              const showNowLine = showNowOnToday || showNowOnYesterday;
+              const nowTop = showNowOnYesterday
+                ? ((nowHour + 24 - START_HOUR) * 2 + nowMin / 30) * SLOT_HEIGHT
+                : ((nowHour - START_HOUR) * 2 + nowMin / 30) * SLOT_HEIGHT;
 
               return (
                 <div

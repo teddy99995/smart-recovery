@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { db } from '../config/firebase';
 import { openWithSso } from '../utils/sso';
-import { SUITE_URLS, normalizeContact, getLocalDateStr } from '../utils/shared';
+import { SUITE_URLS, normalizeContact, getLocalDateStr, compareSlots } from '../utils/shared';
 
 export default function QuickCommandModal({
   open,
@@ -106,8 +106,9 @@ export default function QuickCommandModal({
         return nameMatch || phoneMatch;
       })
       .sort((a, b) =>
-        String(a.exactDisplayTime || a.timeSlots?.[0] || '').localeCompare(
-          String(b.exactDisplayTime || b.timeSlots?.[0] || '')
+        compareSlots(
+          a.exactDisplayTime || a.timeSlots?.[0] || '',
+          b.exactDisplayTime || b.timeSlots?.[0] || ''
         )
       )
       .slice(0, 5);

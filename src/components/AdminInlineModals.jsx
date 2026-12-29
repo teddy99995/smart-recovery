@@ -1,6 +1,6 @@
 import { showToast } from '../utils/uiFeedback';
 import { Key, Edit2, CheckCircle, X, Check } from 'lucide-react';
-import { formatDateTimeLocal, getLocalDateStr, copyToClipboard } from '../utils/shared';
+import { formatDateTimeLocal, getLocalDateStr, copyToClipboard, sortTimeSlots } from '../utils/shared';
 import {
   getAppointmentDurationMinutes,
   isAppointmentExtraTime,
@@ -308,7 +308,7 @@ export default function AdminInlineModals({
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                   <label className="block text-sm text-slate-300">重新勾選時段 (可複選)</label>
                   {Array.isArray(editFormData.timeSlots) && editFormData.timeSlots.length > 0 && (() => {
-                    const sortedSel = [...editFormData.timeSlots].sort();
+                    const sortedSel = sortTimeSlots(editFormData.timeSlots);
                     const origDur = getAppointmentDurationMinutes(editingAppt);
                     const isFirst =
                       editingAppt.isFirstTime === 'yes' || editingAppt.customerType === '首次評估';

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CalendarPlus, Clock, Copy, Check, MessageCircle, Link2 } from 'lucide-react';
-import { getLocalDateStr, getDayLabel, copyToClipboard } from '../utils/shared';
+import { getLocalDateStr, getDayLabel, copyToClipboard, sortTimeSlots } from '../utils/shared';
 import { showToast } from '../utils/uiFeedback';
 import {
   REBOOK_PLAN_LIST,
@@ -10,7 +10,7 @@ import {
 } from '../utils/bookingSlots';
 
 const getContiguousRunFrom = (startSlot, availableSlots, count) => {
-  const sortedAvail = [...new Set(availableSlots || [])].sort();
+  const sortedAvail = sortTimeSlots([...new Set(availableSlots || [])]);
   const startIdx = sortedAvail.indexOf(startSlot);
   if (startIdx === -1) return null;
   const candidate = sortedAvail.slice(startIdx, startIdx + count);
@@ -183,9 +183,7 @@ export default function RebookModal({
     );
   }
 
-  const selectedSlots = Array.isArray(rebookFormData.timeSlots)
-    ? [...rebookFormData.timeSlots].sort()
-    : [];
+  const selectedSlots = sortTimeSlots(rebookFormData.timeSlots);
   const activePlan =
     getBookingPlanByKey(rebookFormData.planKey) ||
     REBOOK_PLAN_LIST.find(
@@ -207,7 +205,7 @@ export default function RebookModal({
 
   const handleSelectPlan = (plan) => {
     setRebookFormData((prev) => {
-      const prevSlots = Array.isArray(prev.timeSlots) ? [...prev.timeSlots].sort() : [];
+      const prevSlots = sortTimeSlots(prev.timeSlots);
       let nextSlots = [];
       if (prevSlots.length > 0) {
         const autoRun = getContiguousRunFrom(
@@ -230,7 +228,7 @@ export default function RebookModal({
 
   const handleToggleSlot = (slot) => {
     setRebookFormData((prev) => {
-      const current = Array.isArray(prev.timeSlots) ? [...prev.timeSlots].sort() : [];
+      const current = sortTimeSlots(prev.timeSlots);
       if (current.length === 0) {
         const autoRun = getContiguousRunFrom(slot, rebookAvailableSlots, requiredSlots);
         return {
@@ -240,7 +238,7 @@ export default function RebookModal({
       }
       const next = current.includes(slot)
         ? current.filter((s) => s !== slot)
-        : [...current, slot].sort();
+        : sortTimeSlots([...current, slot]);
       return { ...prev, timeSlots: next };
     });
   };

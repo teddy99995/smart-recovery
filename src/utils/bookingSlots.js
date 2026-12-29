@@ -1,4 +1,13 @@
-import { formatTimeSlots, getDayLabel, BODY_PARTS, SUITE_URLS, normalizeContact } from './shared';
+import {
+  formatTimeSlots,
+  getDayLabel,
+  BODY_PARTS,
+  SUITE_URLS,
+  normalizeContact,
+  sortTimeSlots,
+  parseBusinessClockMinutes,
+  getBusinessSlotDateTime
+} from './shared';
 
 export const BOOKING_PLANS = {
   FIRST_40: {
@@ -163,7 +172,7 @@ export function addMinutesToClock(hhmm, minutes) {
 
 export function formatBookingTimeRange(slots, durationMinutes) {
   if (!Array.isArray(slots) || slots.length === 0) return '';
-  const sorted = [...slots].sort();
+  const sorted = sortTimeSlots(slots);
   const dur = Number(durationMinutes);
   if (dur > 0 && dur % 30 !== 0 && sorted.length >= 1) {
     const start = String(sorted[0]).split('-')[0];
@@ -176,7 +185,7 @@ export function formatBookingTimeRange(slots, durationMinutes) {
 export function findContiguousSlotBlocks(openSlots, requiredSlots = 1, durationMinutes = 30) {
   const count = Math.max(1, Number(requiredSlots) || 1);
   const dur = Number(durationMinutes);
-  const sorted = [...new Set(openSlots || [])].sort();
+  const sorted = sortTimeSlots([...new Set(openSlots || [])]);
   const blocks = [];
 
   for (let i = 0; i <= sorted.length - count; i++) {
@@ -235,11 +244,7 @@ export function getAdvisorOpenBlocksForDate({
     if (todayStr && dateStr === todayStr && typeof nowMs === 'number') {
       const startHHMM = String(sl).split('-')[0] || '';
       if (/^\d{1,2}:\d{2}$/.test(startHHMM)) {
-        const padded = startHHMM
-          .split(':')
-          .map((p) => String(p).padStart(2, '0'))
-          .join(':');
-        const slotDt = new Date(`${dateStr}T${padded}:00+08:00`);
+        const slotDt = getBusinessSlotDateTime(dateStr, startHHMM);
         if (!Number.isNaN(slotDt.getTime()) && slotDt.getTime() <= nowMs) {
           return false;
         }
@@ -297,7 +302,9 @@ export function getAggregatedDayAvailability({
     });
   });
 
-  return Array.from(blockMap.values()).sort((a, b) => a.startTime.localeCompare(b.startTime));
+  return Array.from(blockMap.values()).sort(
+    (a, b) => parseBusinessClockMinutes(a.startTime) - parseBusinessClockMinutes(b.startTime)
+  );
 }
 
 export function getQuickDatePills({
@@ -454,7 +461,7 @@ export const REBOOK_PLAN_LIST = [
 
 export function areSlotsContiguous(slots) {
   if (!Array.isArray(slots) || slots.length <= 1) return true;
-  const sorted = [...slots].sort();
+  const sorted = sortTimeSlots(slots);
   for (let i = 0; i < sorted.length - 1; i += 1) {
     const endA = String(sorted[i]).split('-')[1];
     const startB = String(sorted[i + 1]).split('-')[0];

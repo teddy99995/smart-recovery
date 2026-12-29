@@ -1,7 +1,7 @@
 import { showToast, confirmDialog } from '../utils/uiFeedback';
 import { collection, addDoc, deleteDoc, doc, setDoc, query, getDocs, getDoc, where } from 'firebase/firestore';
 import { db } from '../config/firebase';
-import { normalizeContact, formatTimeSlots, getLocalDateStr } from '../utils/shared';
+import { normalizeContact, formatTimeSlots, getLocalDateStr, sortTimeSlots } from '../utils/shared';
 import {
   BOOKING_PLANS,
   areSlotsContiguous,
@@ -128,7 +128,7 @@ export function useBookingActions(ctx) {
     const handleSubmitRebook = async () => {
       if (isRebooking) return;
       const cleanRebookName = (rebookCustomer.name || '').trim();
-      const chosenSlots = Array.isArray(rebookFormData.timeSlots) ? [...rebookFormData.timeSlots].sort() : [];
+      const chosenSlots = sortTimeSlots(rebookFormData.timeSlots);
       if (!cleanRebookName || !rebookFormData.date || chosenSlots.length === 0 || !rebookFormData.service || !rebookFormData.consultant) {
         showToast('請填寫完整客人姓名、預約資料並至少選擇一個時段！');
         return;
@@ -314,7 +314,7 @@ export function useBookingActions(ctx) {
         return;
       }
 
-      const sortedSlots = [...formData.timeSlots].sort();
+      const sortedSlots = sortTimeSlots(formData.timeSlots);
       const requiredSlots = getRequiredSlotsForBooking(
         formData.isFirstTime,
         formData.durationMinutes
@@ -666,7 +666,7 @@ export function useBookingActions(ctx) {
       }
       if (editFormData.timeSlots.length === 0) return showToast('請至少選擇一個時段！');
 
-      const sortedSlots = [...editFormData.timeSlots].sort();
+      const sortedSlots = sortTimeSlots(editFormData.timeSlots);
       const origDur = getAppointmentDurationMinutes(editingAppt);
       const isFirst =
         editingAppt.isFirstTime === 'yes' || editingAppt.customerType === '首次評估';
