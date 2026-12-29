@@ -2220,6 +2220,7 @@ export default function App() {
                     scheduleDate={scheduleDate}
                     setScheduleDate={handleScheduleDateChange}
                     selectedSlots={selectedSlots}
+                    setSelectedSlots={setSelectedSlots}
                     handleSectionSelect={handleSectionSelect}
                     toggleAdminSlot={toggleAdminSlot}
                     rangeStartDate={rangeStartDate}
