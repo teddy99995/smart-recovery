@@ -63,6 +63,19 @@ const SHIFT_SECTIONS = [
   }
 ];
 
+const WEEKDAY_HEADERS = ['日', '一', '二', '三', '四', '五', '六'];
+
+const parseDateParts = (dateStr) => {
+  const [y, m, d] = String(dateStr || '').split('-').map(Number);
+  const dt = new Date(y, (m || 1) - 1, d || 1);
+  return {
+    year: y,
+    month: m,
+    day: d,
+    dayOfWeek: dt.getDay()
+  };
+};
+
 const slotsEqual = (a, b) => {
   if (a.length !== b.length) return false;
   const setA = new Set(a);
@@ -136,6 +149,57 @@ export default function ScheduleView({
     () => (selectedSlots.length > 0 ? formatTimeSlots(selectedSlots) : ''),
     [selectedSlots]
   );
+
+  const scheduledDateSet = useMemo(
+    () => new Set((advisorFutureSchedules || []).map((s) => s.date)),
+    [advisorFutureSchedules]
+  );
+
+  const calendarMeta = useMemo(() => {
+    if (!Array.isArray(next28Days) || next28Days.length === 0) {
+      return { cells: [], monthRangeLabel: '' };
+    }
+    const first = parseDateParts(next28Days[0]);
+    const last = parseDateParts(next28Days[next28Days.length - 1]);
+    const leadingBlanks = first.dayOfWeek;
+    const cells = Array.from({ length: leadingBlanks }, () => null);
+    next28Days.forEach((dateStr, idx) => {
+      const parts = parseDateParts(dateStr);
+      cells.push({
+        dateStr,
+        ...parts,
+        isMonthStart: idx === 0 || parts.day === 1,
+        isToday: idx === 0
+      });
+    });
+    const remainder = cells.length % 7;
+    if (remainder !== 0) {
+      const trailingBlanks = 7 - remainder;
+      for (let i = 0; i < trailingBlanks; i += 1) {
+        cells.push(null);
+      }
+    }
+    const monthRangeLabel =
+      first.month === last.month
+        ? `${first.month} 月`
+        : `${first.month} 月 ～ ${last.month} 月`;
+    return { cells, monthRangeLabel };
+  }, [next28Days]);
+
+  const handleToggleWeekdayColumn = (dayOfWeek) => {
+    const selectableDates = (next28Days || []).filter((dateStr) => {
+      if (dateStr === scheduleDate) return false;
+      return parseDateParts(dateStr).dayOfWeek === dayOfWeek;
+    });
+    if (selectableDates.length === 0) return;
+    setAdditionalDates((prev) => {
+      const allSelected = selectableDates.every((d) => prev.includes(d));
+      if (allSelected) {
+        return prev.filter((d) => !selectableDates.includes(d));
+      }
+      return Array.from(new Set([...prev, ...selectableDates])).sort();
+    });
+  };
 
   const applyPreset = (slots) => {
     if (typeof setSelectedSlots === 'function') {
@@ -453,7 +517,7 @@ export default function ScheduleView({
                       : 'text-slate-600 hover:text-[#192039]'
                   }`}
                 >
-                  28 天點選
+                  日曆點選 (28天)
                 </button>
                 <button
                   type="button"
@@ -495,30 +559,130 @@ export default function ScheduleView({
                   </button>
                 </div>
               ) : (
-                <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5">
-                  {next28Days.map((dateStr) => {
-                    const { date, weekday } = getDayLabel(dateStr);
-                    const isSelected = additionalDates.includes(dateStr);
-                    const isMainDate = dateStr === scheduleDate;
-                    return (
-                      <button
-                        key={dateStr}
-                        type="button"
-                        onClick={() => toggleExtraDate(dateStr)}
-                        disabled={isMainDate}
-                        className={`py-1.5 rounded-xl border text-[11px] flex flex-col items-center transition-all tabular-nums ${
-                          isMainDate
-                            ? 'bg-stone-100 border-stone-200/80 opacity-50 cursor-not-allowed'
-                            : isSelected
-                              ? 'bg-[#192039] text-[#e3b5a1] border-[#192039] shadow-xs'
-                              : 'bg-white border-stone-200/80 text-slate-600 hover:border-[#9aa486]'
-                        }`}
-                      >
-                        <span className="opacity-70 text-[10px]">週{weekday}</span>
-                        <span className="font-bold">{date}</span>
-                      </button>
-                    );
-                  })}
+                <div className="rounded-2xl bg-white border border-stone-200/85 p-2.5 sm:p-3.5 space-y-2 shadow-2xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+                    <span className="text-xs sm:text-sm font-black text-[#192039] tabular-nums">
+                      {calendarMeta.monthRangeLabel}
+                    </span>
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] font-bold text-slate-500">
+                      <span className="inline-flex items-center gap-1">
+                        <span className="px-1 rounded bg-[#e3b5a1]/35 text-[#8e5b46] font-black">主</span>
+                        主排班日
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#9aa486]" />
+                        已有班表
+                      </span>
+                      <span className="text-slate-400">點上方星期可整欄全選</span>
+                    </div>
+                  </div>
+
+                  {/* 7 欄星期標題列（點擊可整欄切換全選／取消） */}
+                  <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
+                    {WEEKDAY_HEADERS.map((label, dayIdx) => {
+                      const isWeekend = dayIdx === 0 || dayIdx === 6;
+                      const colDates = (next28Days || []).filter(
+                        (d) => d !== scheduleDate && parseDateParts(d).dayOfWeek === dayIdx
+                      );
+                      const colAllSelected =
+                        colDates.length > 0 && colDates.every((d) => additionalDates.includes(d));
+                      return (
+                        <button
+                          key={label}
+                          type="button"
+                          onClick={() => handleToggleWeekdayColumn(dayIdx)}
+                          disabled={colDates.length === 0}
+                          title={
+                            colDates.length === 0
+                              ? '此欄無可選日期'
+                              : colAllSelected
+                                ? `取消全選所有週${label}`
+                                : `一鍵全選所有週${label}`
+                          }
+                          className={`py-1.5 rounded-lg text-[11px] font-black text-center transition-all border disabled:opacity-40 disabled:cursor-not-allowed ${
+                            colAllSelected
+                              ? 'bg-[#192039] text-[#e3b5a1] border-[#192039]'
+                              : isWeekend
+                                ? 'bg-[#faf6f1] text-[#8e5b46] border-[#e3b5a1]/40 hover:border-[#e3b5a1]'
+                                : 'bg-[#f6f5f0] text-[#192039] border-stone-200/80 hover:border-[#9aa486]'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* 固定 7 欄日曆格（手機與桌機皆對齊星期欄位） */}
+                  <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
+                    {calendarMeta.cells.map((cell, idx) => {
+                      if (!cell) {
+                        return (
+                          <div
+                            key={`blank-${idx}`}
+                            aria-hidden="true"
+                            className="min-h-[46px] sm:min-h-[50px] rounded-xl bg-stone-100/50"
+                          />
+                        );
+                      }
+                      const isMainDate = cell.dateStr === scheduleDate;
+                      const isSelected = additionalDates.includes(cell.dateStr);
+                      const isWeekend = cell.dayOfWeek === 0 || cell.dayOfWeek === 6;
+                      const hasShift = scheduledDateSet.has(cell.dateStr);
+                      const topLabel = cell.isMonthStart
+                        ? `${cell.month}月`
+                        : cell.isToday
+                          ? '今'
+                          : '';
+
+                      return (
+                        <button
+                          key={cell.dateStr}
+                          type="button"
+                          onClick={() => toggleExtraDate(cell.dateStr)}
+                          disabled={isMainDate}
+                          aria-label={`${cell.month}月${cell.day}日 週${WEEKDAY_HEADERS[cell.dayOfWeek]}${isMainDate ? '（主排班日）' : ''}`}
+                          className={`min-h-[46px] sm:min-h-[50px] py-1 px-0.5 rounded-xl border flex flex-col items-center justify-between transition-all tabular-nums ${
+                            isMainDate
+                              ? 'bg-[#e3b5a1]/30 border-[#e3b5a1] text-[#192039] cursor-default'
+                              : isSelected
+                                ? 'bg-[#192039] text-[#e3b5a1] border-[#192039] shadow-xs active:scale-[0.97]'
+                                : isWeekend
+                                  ? 'bg-[#faf6f1] border-stone-200/85 text-[#8e5b46] hover:border-[#e3b5a1] active:scale-[0.97]'
+                                  : 'bg-white border-stone-200/85 text-[#192039] hover:border-[#9aa486] active:scale-[0.97]'
+                          }`}
+                        >
+                          <span
+                            className={`text-[9px] font-bold leading-none h-2.5 ${
+                              isSelected
+                                ? 'text-[#e3b5a1]/85'
+                                : cell.isMonthStart
+                                  ? 'text-[#8e5b46]'
+                                  : 'text-slate-400'
+                            }`}
+                          >
+                            {topLabel}
+                          </span>
+                          <span className="text-xs sm:text-sm font-black leading-none">
+                            {cell.day}
+                          </span>
+                          <span className="h-2.5 flex items-center justify-center">
+                            {isMainDate ? (
+                              <span className="text-[9px] font-black leading-none text-[#7c5340]">
+                                主
+                              </span>
+                            ) : hasShift ? (
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${
+                                  isSelected ? 'bg-[#e3b5a1]' : 'bg-[#9aa486]'
+                                }`}
+                              />
+                            ) : null}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
 
