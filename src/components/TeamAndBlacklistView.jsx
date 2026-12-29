@@ -12,12 +12,15 @@ import {
   PlusCircle,
   Plus,
   Sparkles,
+  LogOut,
   X,
 } from 'lucide-react';
 
 export default function TeamAndBlacklistView({
   mode,
   isBossOrAdmin,
+  currentUser = null,
+  handleForceLogoutMember,
   blacklistedList,
   handleOpenHistoryModal,
   handleRemoveBlacklist,
@@ -335,6 +338,26 @@ export default function TeamAndBlacklistView({
                           title="編輯公開預約頁形象簡介卡"
                         >
                           <Sparkles size={12} /> 形象卡
+                        </button>
+                      )}
+                      {isBossOrAdmin && handleForceLogoutMember && (
+                        <button
+                          type="button"
+                          onClick={() => handleForceLogoutMember(m.id, m.name)}
+                          className="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200/90 text-[11px] font-bold inline-flex items-center gap-1 transition-colors shadow-sm"
+                          title={
+                            m.id === currentUser?.id
+                              ? '解除此帳號（含本機）所有已登入裝置'
+                              : `強制登出 ${m.name} 的所有已登入裝置`
+                          }
+                        >
+                          <LogOut size={12} />
+                          <span>
+                            解除裝置
+                            {Array.isArray(m.boundDevices) && m.boundDevices.length > 0
+                              ? ` (${m.boundDevices.length})`
+                              : ''}
+                          </span>
                         </button>
                       )}
                       <button

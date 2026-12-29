@@ -25,6 +25,7 @@ import {
   getAppointmentDurationMinutes,
   isAppointmentExtraTime,
 } from '../utils/bookingSlots';
+import { maskClientPhone } from '../utils/deviceRegistry';
 import TomorrowRemindersCard from './TomorrowRemindersCard';
 import WaitlistRadarCard from './WaitlistRadarCard';
 import FollowUpCareCard from './FollowUpCareCard';
@@ -32,6 +33,7 @@ import FollowUpCareCard from './FollowUpCareCard';
 export default function AppointmentsWarRoomView({
   isBossOrAdmin,
   canViewAllStore = isBossOrAdmin,
+  maskPhone = false,
   currentUser,
   adminViewAdvisor,
   setAdminViewAdvisor,
@@ -577,7 +579,7 @@ export default function AppointmentsWarRoomView({
                     </span>
                   </div>
                   <p className="text-sm font-medium text-slate-700">
-                    {appt.name} (<span className="tabular-nums">{appt.phone}</span>) -{' '}
+                    {appt.name} (<span className="tabular-nums">{maskPhone ? maskClientPhone(appt.phone) : appt.phone}</span>) -{' '}
                     <span className="text-[#7e8a69] font-bold">{appt.serviceType}</span>
                     <span className="ml-2 text-[11px] bg-white text-[#192039] px-2 py-0.5 rounded border border-stone-200/80 font-bold">
                       指定：{appt.advisorName}

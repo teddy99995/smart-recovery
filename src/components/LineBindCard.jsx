@@ -8,7 +8,9 @@ export default function LineBindCard({
   customerByNormPhone = {},
   isBoundOverride = null,
   compact = false,
-  inStoreNote = ''
+  inStoreNote = '',
+  onUnbind = null,
+  isUnbinding = false
 }) {
   const [fallbackCopied, setFallbackCopied] = useState(false);
   const [chipCopied, setChipCopied] = useState(false);
@@ -60,9 +62,21 @@ export default function LineBindCard({
           <span className="text-sm font-black text-[#057a35]">
             💚 您已開啟官方 LINE 前一日自動提醒
           </span>
-          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white text-[#059441] border border-[#06C755]/25">
-            已綁定
-          </span>
+          <div className="flex items-center gap-1.5">
+            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white text-[#059441] border border-[#06C755]/25">
+              已綁定
+            </span>
+            {onUnbind && (
+              <button
+                type="button"
+                disabled={isUnbinding}
+                onClick={onUnbind}
+                className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white hover:bg-rose-50 text-slate-500 hover:text-rose-600 border border-stone-200 hover:border-rose-200 transition-colors disabled:opacity-50"
+              >
+                {isUnbinding ? '解除中...' : '解除綁定'}
+              </button>
+            )}
+          </div>
         </div>
         <p className="text-xs text-emerald-800/85 mt-1 leading-relaxed">
           預約前一日下午 13:30 系統將自動透過官方 LINE 提醒您，期待與您見面！

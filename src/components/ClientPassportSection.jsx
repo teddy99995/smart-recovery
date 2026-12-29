@@ -13,7 +13,8 @@ import {
   RefreshCw,
   XCircle,
   SearchX,
-  Users
+  Users,
+  Lock
 } from 'lucide-react';
 import {
   doc,
@@ -22,7 +23,8 @@ import {
   query,
   where,
   getDocs,
-  updateDoc
+  updateDoc,
+  deleteField
 } from 'firebase/firestore';
 import { signInAnonymously } from 'firebase/auth';
 import { db, auth } from '../config/firebase';
@@ -35,24 +37,16 @@ import {
 } from '../utils/shared';
 import { buildIntakeUrl, getAppointmentDurationMinutes } from '../utils/bookingSlots';
 import { sendWebhook } from '../utils/webhook';
+import { logAuditEvent } from '../utils/audit';
+import {
+  maskClientPhone,
+  maskClientName,
+  isPassportNameMatch
+} from '../utils/deviceRegistry';
 import LineBindCard from './LineBindCard';
 import ClientRescheduleModal from './ClientRescheduleModal';
 
-const maskPhone = (raw) => {
-  const digits = normalizeContact(raw || '');
-  if (digits.length >= 10) {
-    return `${digits.slice(0, 4)}-***-${digits.slice(-3)}`;
-  }
-  return digits || '';
-};
-
-const formatDisplayPhone = (raw) => {
-  const digits = normalizeContact(raw || '');
-  if (/^09\d{8}$/.test(digits)) {
-    return `${digits.slice(0, 4)}-${digits.slice(4, 7)}-${digits.slice(7)}`;
-  }
-  return digits || raw || '';
-};
+const maskPhone = maskClientPhone;
 
 const resolveValidClientName = (candidates, normPhone) => {
   for (const candidate of candidates) {
@@ -69,6 +63,7 @@ const resolveValidClientName = (candidates, normPhone) => {
 
 export default function ClientPassportSection({
   searchPhone,
+  verifyName = '',
   clientAppts = [],
   onClientApptsChange,
   schedules = [],
@@ -82,6 +77,7 @@ export default function ClientPassportSection({
 }) {
   const [activeTab, setActiveTab] = useState('appts');
   const [logScope, setLogScope] = useState('shared'); // 'shared' | 'self'
+  const [isUnbindingLine, setIsUnbindingLine] = useState(false);
   const [passportData, setPassportData] = useState({
     phone: '',
     customer: null,
@@ -344,6 +340,40 @@ export default function ClientPassportSection({
       familyMembers.length > 0
   );
 
+  const handleClientUnbindLine = async () => {
+    if (!normPhone || isUnbindingLine) return;
+    const ok = await confirmDialog(
+      '確定要解除此門號的官方 LINE 預約提醒綁定嗎？\n解除後將停止預約前一日 13:30 的 LINE 自動提醒，您日後仍可隨時重新傳送「綁定 + 手機號碼」再次啟用。'
+    );
+    if (!ok) return;
+    setIsUnbindingLine(true);
+    try {
+      if (!auth.currentUser) {
+        await signInAnonymously(auth);
+      }
+      await updateDoc(doc(db, 'customers', normPhone), {
+        lineUserId: deleteField(),
+        lineBoundAt: deleteField()
+      });
+      setPassportData((prev) => ({
+        ...prev,
+        customer: prev.customer ? { ...prev.customer, lineUserId: '', lineBoundAt: '' } : prev.customer
+      }));
+      logAuditEvent(db, {
+        actorId: 'client_self',
+        actorName: validOwnerName || maskPhone(normPhone),
+        action: 'client_unbind_line_oa',
+        target: maskPhone(normPhone),
+        detail: `客戶自助於護照解除官方 LINE 綁定 (${maskPhone(normPhone)})`
+      });
+      showToast('🔓 已解除此門號的官方 LINE 預約提醒綁定！', 'success');
+    } catch (err) {
+      showToast('解除綁定失敗，請稍後再試或聯繫官方 LINE：' + err.message, 'error');
+    } finally {
+      setIsUnbindingLine(false);
+    }
+  };
+
   if (!hasAnyRecord) {
     return (
       <div className="bg-[#faf9f6] border border-stone-200/90 rounded-2xl p-7 sm:p-8 text-center space-y-4 animate-fade-up">
@@ -356,7 +386,7 @@ export default function ClientPassportSection({
           </h3>
           <p className="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-md mx-auto">
             資料庫中找不到門號{' '}
-            <span className="font-black text-[#192039] tabular-nums">{normPhone}</span>{' '}
+            <span className="font-black text-[#192039] tabular-nums">{maskPhone(normPhone)}</span>{' '}
             的預約或套票紀錄。請確認手機號碼是否輸入正確；若您是第一次來訪，歡迎立即線上預約！
           </p>
         </div>
@@ -371,6 +401,36 @@ export default function ClientPassportSection({
             </button>
           </div>
         )}
+      </div>
+    );
+  }
+
+  const needsNameVerification = Boolean(
+    studioConfig?.requirePassportNameVerify !== false && validOwnerName
+  );
+  const isVerified = !needsNameVerification || isPassportNameMatch(verifyName, validOwnerName);
+
+  if (!isVerified) {
+    return (
+      <div className="bg-[#faf9f6] border border-[#e3b5a1]/70 rounded-2xl p-6 sm:p-8 text-center space-y-3.5 animate-fade-up">
+        <div className="w-12 h-12 rounded-2xl bg-[#192039] text-[#e3b5a1] flex items-center justify-center mx-auto shadow-sm">
+          <Lock size={22} />
+        </div>
+        <div className="space-y-1.5">
+          <h3 className="text-base sm:text-lg font-black text-[#192039]">
+            個資保護驗證
+          </h3>
+          <p className="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-md mx-auto">
+            為保護您的個人資料與預約隱私，請於上方同時輸入與預約相符的{' '}
+            <strong className="text-[#192039]">姓名（或姓氏）</strong>
+            再點擊「開啟護照」。
+          </p>
+          {verifyName.trim() !== '' && (
+            <p className="text-xs font-bold text-rose-600 pt-1">
+              輸入的姓名與此門號紀錄不相符，請重新確認後再試。
+            </p>
+          )}
+        </div>
       </div>
     );
   }
@@ -396,13 +456,18 @@ export default function ClientPassportSection({
             {validOwnerName ? `Hi，${validOwnerName}` : 'Hi，智理夥伴'}
           </h3>
           <p className="text-xs text-white/65 font-medium tabular-nums">
-            {validOwnerName ? '您的專屬運動恢復護照' : '專屬運動恢復護照'} · {formatDisplayPhone(normPhone)}
+            {validOwnerName ? '您的專屬運動恢復護照' : '專屬運動恢復護照'} · {maskPhone(normPhone)}
           </p>
+          {!validOwnerName && (
+            <p className="text-[11px] text-[#e3b5a1]/80 font-medium pt-0.5">
+              🔒 完成首次預約建立姓名後，查詢護照將同步啟用姓名核對保護。
+            </p>
+          )}
           {(holder || familyMembers.length > 0) && (
             <div className="flex flex-wrap items-center gap-1.5 pt-1.5">
               {holder && (
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#e3b5a1]/20 border border-[#e3b5a1]/45 text-[#e3b5a1] text-[11px] font-bold">
-                  <Users size={11} /> 家人共用卡・主卡：{holder.name || maskPhone(holder.id)}
+                  <Users size={11} /> 家人共用卡・主卡：{holder.name ? maskClientName(holder.name) : maskPhone(holder.id)}
                 </span>
               )}
               {familyMembers.length > 0 && (
@@ -425,7 +490,7 @@ export default function ClientPassportSection({
               {ownTotal > 0 || ownRemaining > 0
                 ? '可用套票堂數'
                 : holder
-                  ? `家人共用主卡 (${holder.name || maskPhone(holder.id)})`
+                  ? `家人共用主卡 (${holder.name ? maskClientName(holder.name) : maskPhone(holder.id)})`
                   : '目前方案'}
             </span>
             <span className="text-base sm:text-lg font-black text-white tabular-nums mt-0.5 leading-tight">
@@ -526,6 +591,8 @@ export default function ClientPassportSection({
         isBoundOverride={cust ? Boolean(cust.lineUserId) : isBoundOverride}
         compact
         inStoreNote="📍 預約當日請於抵達店內現場後掃描櫃檯立牌完成 3 秒報到"
+        onUnbind={handleClientUnbindLine}
+        isUnbinding={isUnbindingLine}
       />
 
       {/* Tab 1: 預約行程 */}
@@ -725,7 +792,7 @@ export default function ClientPassportSection({
 
               {holder && (
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  您目前與主卡 <strong className="text-[#192039]">{holder.name || maskPhone(holder.id)}</strong>（{maskPhone(holder.id)}）共用套票堂數；下方可即時查閱主卡儲值與全家人共同核銷紀錄。
+                  您目前與主卡 <strong className="text-[#192039]">{holder.name ? maskClientName(holder.name) : maskPhone(holder.id)}</strong>（{maskPhone(holder.id)}）共用套票堂數；下方可即時查閱主卡儲值與全家人共同核銷紀錄。
                 </p>
               )}
 
@@ -740,7 +807,7 @@ export default function ClientPassportSection({
                         key={fm.id}
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-stone-200/90 text-xs font-bold text-[#192039] tabular-nums"
                       >
-                        👤 {fm.name}（{maskPhone(fm.id)}）
+                        👤 {maskClientName(fm.name) || '家人'}（{maskPhone(fm.id)}）
                       </span>
                     ))}
                   </div>
@@ -849,6 +916,9 @@ export default function ClientPassportSection({
           )}
         </div>
       )}
+      <div className="rounded-xl bg-[#f6f5f0] border border-stone-200/80 px-3.5 py-2.5 text-[11px] font-medium text-slate-500 text-center leading-relaxed">
+        🔒 智理運動恢復依《個人資料保護法》保護您的預約與服務紀錄，僅供預約聯繫與恢復服務使用。
+      </div>
       {reschedulingAppt && (
         <ClientRescheduleModal
           appt={reschedulingAppt}

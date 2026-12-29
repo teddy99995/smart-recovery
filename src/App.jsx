@@ -18,6 +18,13 @@ import {
 } from './utils/shared';
 import { calculateTeamPayroll } from './utils/payroll';
 import { consumeSsoToken, sanitizePublicTeamMember, syncPublicTeamDoc } from './utils/sso';
+import {
+  getOrCreateDeviceId,
+  readStaffSession,
+  writeStaffSession,
+  registerStaffDevice,
+  isSessionRevoked
+} from './utils/deviceRegistry';
 
 import SuiteNav from './components/SuiteNav';
 import PublicBookingView from './components/PublicBookingView';
@@ -131,6 +138,12 @@ export default function App() {
     showWaitlistOption: true,
     bookingNoticeBanner: '',
     allowAdvisorAllStoreCheckin: false,
+    requirePassportNameVerify: true,
+    staffIdleLogoutMinutes: 120,
+    maskClientPhoneForStaff: false,
+    boundKioskDevices: [],
+    kioskRevokedBefore: 0,
+    revokedKioskDevices: {},
     telegramBotToken: '',
     telegramChatId: '',
     discordWebhookUrl: '',
@@ -148,6 +161,9 @@ export default function App() {
     showWaitlistOption: true,
     bookingNoticeBanner: '',
     allowAdvisorAllStoreCheckin: false,
+    requirePassportNameVerify: true,
+    staffIdleLogoutMinutes: 120,
+    maskClientPhoneForStaff: false,
     telegramBotToken: '',
     telegramChatId: '',
     discordWebhookUrl: '',
@@ -218,6 +234,12 @@ export default function App() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [clientSearchPhone, setClientSearchPhone] = useState('');
+  const [clientVerifyName, setClientVerifyName] = useState('');
+  const [rememberDevice, setRememberDevice] = useState(true);
+  const [hasSavedDeviceInfo, setHasSavedDeviceInfo] = useState(() =>
+    Boolean(savedInfo.name || savedInfo.phone)
+  );
+  const [currentDeviceId] = useState(() => getOrCreateDeviceId());
   const [clientAppts, setClientAppts] = useState([]);
   const [hasSearched, setHasSearched] = useState(false);
   const [isSearchingAppt, setIsSearchingAppt] = useState(false);
@@ -521,6 +543,20 @@ export default function App() {
             const nextShowWaitlist = data.showWaitlistOption !== false;
             const nextNoticeBanner = typeof data.bookingNoticeBanner === 'string' ? data.bookingNoticeBanner : '';
             const nextAllowAdvisorAllStore = Boolean(data.allowAdvisorAllStoreCheckin);
+            const nextRequirePassportNameVerify = data.requirePassportNameVerify !== false;
+            const nextStaffIdleLogoutMinutes =
+              data.staffIdleLogoutMinutes !== undefined
+                ? Math.max(0, Math.min(480, Math.round(Number(data.staffIdleLogoutMinutes) || 0)))
+                : 120;
+            const nextMaskClientPhoneForStaff = Boolean(data.maskClientPhoneForStaff);
+            const nextBoundKioskDevices = Array.isArray(data.boundKioskDevices)
+              ? data.boundKioskDevices
+              : [];
+            const nextKioskRevokedBefore = Number(data.kioskRevokedBefore) || 0;
+            const nextRevokedKioskDevices =
+              data.revokedKioskDevices && typeof data.revokedKioskDevices === 'object'
+                ? data.revokedKioskDevices
+                : {};
             setStudioConfig((prev) => ({
               ...prev,
               lineOaBasicId: nextBasicId,
@@ -534,7 +570,13 @@ export default function App() {
               showLineConciergeCard: nextShowLineConcierge,
               showWaitlistOption: nextShowWaitlist,
               bookingNoticeBanner: nextNoticeBanner,
-              allowAdvisorAllStoreCheckin: nextAllowAdvisorAllStore
+              allowAdvisorAllStoreCheckin: nextAllowAdvisorAllStore,
+              requirePassportNameVerify: nextRequirePassportNameVerify,
+              staffIdleLogoutMinutes: nextStaffIdleLogoutMinutes,
+              maskClientPhoneForStaff: nextMaskClientPhoneForStaff,
+              boundKioskDevices: nextBoundKioskDevices,
+              kioskRevokedBefore: nextKioskRevokedBefore,
+              revokedKioskDevices: nextRevokedKioskDevices
             }));
             setStudioConfigDraft((prev) => ({
               ...prev,
@@ -548,7 +590,10 @@ export default function App() {
               showLineConciergeCard: nextShowLineConcierge,
               showWaitlistOption: nextShowWaitlist,
               bookingNoticeBanner: nextNoticeBanner,
-              allowAdvisorAllStoreCheckin: nextAllowAdvisorAllStore
+              allowAdvisorAllStoreCheckin: nextAllowAdvisorAllStore,
+              requirePassportNameVerify: nextRequirePassportNameVerify,
+              staffIdleLogoutMinutes: nextStaffIdleLogoutMinutes,
+              maskClientPhoneForStaff: nextMaskClientPhoneForStaff
             }));
           }
         },
@@ -659,13 +704,13 @@ export default function App() {
     const staffCheck = user.role === 'staff';
     setCalTargetAdvisor(adminCheck || staffCheck ? 'all' : user.id);
 
-    try {
-      localStorage.setItem(
-        SESSION_STORAGE_KEY,
-        JSON.stringify({ id: user.id, name: user.name, role: user.role })
-      );
-    } catch {
-      // ignore storage errors
+    const loginAt =
+      options.restoredLoginAt !== undefined ? Number(options.restoredLoginAt) || 0 : Date.now();
+    const deviceId = options.restoredDeviceId || getOrCreateDeviceId();
+
+    if (!options.isRestore) {
+      writeStaffSession(user, { deviceId, loginAt });
+      registerStaffDevice(db, user.id, '預約系統').catch(() => {});
     }
 
     if (options.month && /^\d{4}-\d{2}$/.test(options.month)) {
@@ -734,21 +779,27 @@ export default function App() {
       };
     }
 
-    try {
-      const savedRaw = localStorage.getItem(SESSION_STORAGE_KEY);
-      if (savedRaw) {
-        const saved = JSON.parse(savedRaw);
-        const matched = teamMembers.find((m) => m.id === saved?.id);
-        if (matched) {
-          Promise.resolve().then(() => {
-            establishStaffSessionRef.current(matched, { tab: tabParam, month: monthParam, phone: phoneParam });
+    const saved = readStaffSession();
+    if (saved?.id) {
+      const matched = teamMembers.find((m) => m.id === saved.id);
+      if (matched) {
+        Promise.resolve().then(() => {
+          establishStaffSessionRef.current(matched, {
+            tab: tabParam,
+            month: monthParam,
+            phone: phoneParam,
+            isRestore: true,
+            restoredLoginAt: saved.loginAt || 0,
+            restoredDeviceId: saved.deviceId || ''
           });
-        } else {
+        });
+      } else {
+        try {
           localStorage.removeItem(SESSION_STORAGE_KEY);
+        } catch {
+          // ignore storage errors
         }
       }
-    } catch {
-      // ignore invalid storage
     }
   }, [teamLoaded, teamMembers]);
 
@@ -1289,10 +1340,64 @@ export default function App() {
   );
 
   // 操作邏輯（拆至 src/hooks/）
-  const { handleLogin, handleLogout, handleUpdatePassword, handleUpdateCommission, getAdvisorCalendarId, handleUpdateCalendarId, handleUpdateAdvisorProfile, handleUpdateFeedbackStatus, handleTogglePaid, handleUpdateRevenue, handleDeleteRevenue, exportToGoogleSheets, handleSaveStudioConfig, handleMarkCareDone, handleResolveWaitlist, handleDeleteWaitlist, handleRotateStoreKey, handleUnbindCustomerLine, handleAddProduct, handleDeleteProduct, handleAddPlan, handleDeletePlan, handleStartEditPlan, handleSaveEditPlan } = useAdminActions({ currentUser, customerByNormPhone, displayTeam, editPlanForm, editingRevenue, establishStaffSession, isBossOrAdmin, isRotatingStoreKey, loginForm, newPlan, newProduct, payrollSnapshots, priceList, revenueRecords, setAdditionalDates, setAdminTab, setClientFeedbacks, setCurrentUser, setEditPlanForm, setEditingAppt, setEditingPlanId, setEditingRevenue, setIsRotatingStoreKey, setIsSavingStudioConfig, setLoginForm, setNewPlan, setNewProduct, setRangeEndDate, setRangeStartDate, setRealtimeEvents, setReceiptCopied, setReceiptCopyBanner, setShowDailyClosingModal, setShowHistoryModal, setShowLoginModal, setShowPOS, setShowPwdModal, setShowQrModal, setShowRebookModal, setStudioConfig, setStudioConfigDraft, setStudioConfigSaved, setUserNewPwd, studioConfigDraft, teamMembers });
+  const { handleLogin, handleLogout, handleUpdatePassword, handleUpdateCommission, getAdvisorCalendarId, handleUpdateCalendarId, handleUpdateAdvisorProfile, handleUpdateFeedbackStatus, handleTogglePaid, handleUpdateRevenue, handleDeleteRevenue, exportToGoogleSheets, handleSaveStudioConfig, handleMarkCareDone, handleResolveWaitlist, handleDeleteWaitlist, handleRotateStoreKey, handleUnbindCustomerLine, handleRevokeKioskDevice, handleRevokeAllKioskDevices, handleRevokeStaffDevice, handleForceLogoutMember, handleForceLogoutAllOtherDevices, handleAddProduct, handleDeleteProduct, handleAddPlan, handleDeletePlan, handleStartEditPlan, handleSaveEditPlan } = useAdminActions({ currentUser, customerByNormPhone, displayTeam, editPlanForm, editingRevenue, establishStaffSession, isBossOrAdmin, isRotatingStoreKey, loginForm, newPlan, newProduct, payrollSnapshots, priceList, revenueRecords, setAdditionalDates, setAdminTab, setClientFeedbacks, setCurrentUser, setEditPlanForm, setEditingAppt, setEditingPlanId, setEditingRevenue, setIsRotatingStoreKey, setIsSavingStudioConfig, setLoginForm, setNewPlan, setNewProduct, setRangeEndDate, setRangeStartDate, setRealtimeEvents, setReceiptCopied, setReceiptCopyBanner, setShowDailyClosingModal, setShowHistoryModal, setShowLoginModal, setShowPOS, setShowPwdModal, setShowQrModal, setShowRebookModal, setStudioConfig, setStudioConfigDraft, setStudioConfigSaved, setUserNewPwd, studioConfigDraft, teamMembers });
   const { handleAddCartItem, handleAddCustomItem, handleClosePos, handleSelectTodayAppt, handleConfirmPayment, handleQuickCheckout, handleOpenPosForCustomer, handleDeductPackage, handleDeductFamilyPackage, handleUpdateApptStatus } = usePosActions({ appointments, calcAdvisor, calcDiscount, calcFinalAmount, cart, cartTotal, currentUser, customItem, customerByNormPhone, customers, getAdvisorCalendarId, isDesignated, isProcessingPkg, isSubmittingPos, isUpdatingStatus, paymentMethod, posApptId, posCustomer, priceList, setCalcAdvisor, setCalcDiscount, setCart, setCustomItem, setIsDesignated, setIsProcessingPkg, setIsSubmittingPos, setIsUpdatingStatus, setPaymentMethod, setPosApptId, setPosCustomer, setReceiptCopied, setReceiptCopyBanner, setShowPOS, teamMembers, todayAppointments });
-  const { handleEmptySlotClick, handleOpenNewBooking, handleOpenRebookModal, handleSubmitRebook, handleOpenHistoryModal, handleSaveMemo, handleRemoveBlacklist, handleSubmit, handleSearchAppt, handleInputChange, toggleBodyPart, handleDelete, handleOpenEditModal, handleToggleEditSlot, handleSaveEditAppt } = useBookingActions({ activeAdvisors, calTargetAdvisor, clientSearchPhone, editFormData, editingAppt, formData, getAdvisorCalendarId, isRebooking, isSavingEditAppt, isSubmitting, memoByNormPhone, memoInput, rebookCustomer, rebookFormData, schedules, setClientAppts, setConflictError, setEditFormData, setEditingAppt, setFormData, setHasSearched, setIsRebooking, setIsSavingEditAppt, setIsSearchingAppt, setIsSubmitting, setMemoInput, setRebookCustomer, setRebookFormData, setRebookSuccessInfo, setShowHistoryModal, setShowRebookModal, setStatusInput, setSuccessData, showHistoryModal, statusInput, teamMembers });
+  const { handleEmptySlotClick, handleOpenNewBooking, handleOpenRebookModal, handleSubmitRebook, handleOpenHistoryModal, handleSaveMemo, handleRemoveBlacklist, handleSubmit, handleSearchAppt, handleInputChange, toggleBodyPart, handleDelete, handleOpenEditModal, handleToggleEditSlot, handleSaveEditAppt, handleClearDeviceMemory } = useBookingActions({ activeAdvisors, calTargetAdvisor, clientSearchPhone, editFormData, editingAppt, formData, getAdvisorCalendarId, isRebooking, isSavingEditAppt, isSubmitting, memoByNormPhone, memoInput, rebookCustomer, rebookFormData, rememberDevice, schedules, setClientAppts, setClientSearchPhone, setClientVerifyName, setConflictError, setEditFormData, setEditingAppt, setFormData, setHasSavedDeviceInfo, setHasSearched, setIsRebooking, setIsSavingEditAppt, setIsSearchingAppt, setIsSubmitting, setMemoInput, setRebookCustomer, setRebookFormData, setRebookSuccessInfo, setShowHistoryModal, setShowRebookModal, setStatusInput, setSuccessData, showHistoryModal, statusInput, teamMembers });
   const { handleMoveAdvisorOrder, handleAddAdvisor, handleDeleteAdvisor, handleToggleAdminVisibility, handleSectionSelect, toggleAdminSlot, toggleExtraDate, handleBatchAddRange, handleSaveSchedule, handleCopyLastWeekSingleDay, handleCopyLastWeekFullWeek, handleDeleteFullDay, handleToggleAdvisor, generatePostSessionAdvice, copyAdvice } = useTeamScheduleActions({ activeAdvisors, additionalDates, adviceMap, currentUser, isAdminHidden, isBossOrAdmin, isReorderingTeam, newAdvisor, rangeEndDate, rangeStartDate, scheduleAdvisorId, scheduleDate, schedules, selectedSlots, setActiveAdvisors, setAdditionalDates, setAdviceMap, setIsReorderingTeam, setIsSavingSchedule, setNewAdvisor, setRangeEndDate, setRangeStartDate, setSelectedSlots, teamMembers });
+
+  const handleLogoutRef = useRef(handleLogout);
+  useEffect(() => {
+    handleLogoutRef.current = handleLogout;
+  });
+
+  // 即時監聽當前帳號裝置撤銷狀態（遠端強制登出／重設密碼／刪除帳號）
+  useEffect(() => {
+    const activeId = currentUser?.id;
+    if (!activeId) return undefined;
+    const unsubRevoke = onSnapshot(
+      doc(db, 'users', activeId),
+      (snap) => {
+        const session = readStaffSession();
+        if (!snap.exists() || isSessionRevoked(snap.data(), session)) {
+          handleLogoutRef.current({
+            forced: true,
+            reason: '🔒 此裝置的登入權限已被管理員解除，請重新登入。'
+          });
+        }
+      },
+      (err) => console.error('裝置撤銷監聽失敗：', err)
+    );
+    return () => unsubRevoke();
+  }, [currentUser?.id]);
+
+  // 後台閒置自動安全登出
+  const idleMinutesConfig = Number(studioConfig.staffIdleLogoutMinutes) || 0;
+  useEffect(() => {
+    if (!currentUser?.id || idleMinutesConfig <= 0) return undefined;
+    let lastActivityAt = Date.now();
+    let lastThrottledAt = lastActivityAt;
+    const markActive = () => {
+      const now = Date.now();
+      if (now - lastThrottledAt >= 10_000) {
+        lastActivityAt = now;
+        lastThrottledAt = now;
+      }
+    };
+    const events = ['pointerdown', 'keydown', 'touchstart', 'scroll'];
+    events.forEach((ev) => window.addEventListener(ev, markActive, { passive: true }));
+    const timer = setInterval(() => {
+      if (Date.now() - lastActivityAt >= idleMinutesConfig * 60_000) {
+        handleLogoutRef.current({
+          forced: true,
+          reason: `⏱️ 系統閒置已超過 ${idleMinutesConfig} 分鐘，為保護客資已自動安全登出。`
+        });
+      }
+    }, 30_000);
+    return () => {
+      events.forEach((ev) => window.removeEventListener(ev, markActive));
+      clearInterval(timer);
+    };
+  }, [currentUser?.id, idleMinutesConfig]);
 
 
   const isFeedbackRoute =
@@ -1611,6 +1716,12 @@ export default function App() {
             handleSearchAppt={handleSearchAppt}
             studioConfig={studioConfig}
             customerByNormPhone={customerByNormPhone}
+            clientVerifyName={clientVerifyName}
+            setClientVerifyName={setClientVerifyName}
+            rememberDevice={rememberDevice}
+            setRememberDevice={setRememberDevice}
+            hasSavedDeviceInfo={hasSavedDeviceInfo}
+            handleClearDeviceMemory={handleClearDeviceMemory}
           />
         ) : (
           <div className="bg-[#f6f5f0] rounded-3xl shadow-[0_20px_50px_-15px_rgba(0,0,0,0.45)] border border-white/10 flex flex-col lg:flex-row min-h-[750px] overflow-hidden">
@@ -1918,6 +2029,14 @@ export default function App() {
                     handleSaveStudioConfig={handleSaveStudioConfig}
                     isRotatingStoreKey={isRotatingStoreKey}
                     handleRotateStoreKey={handleRotateStoreKey}
+                    currentUser={currentUser}
+                    currentDeviceId={currentDeviceId}
+                    teamMembers={teamMembers}
+                    handleRevokeKioskDevice={handleRevokeKioskDevice}
+                    handleRevokeAllKioskDevices={handleRevokeAllKioskDevices}
+                    handleRevokeStaffDevice={handleRevokeStaffDevice}
+                    handleForceLogoutMember={handleForceLogoutMember}
+                    handleForceLogoutAllOtherDevices={handleForceLogoutAllOtherDevices}
                     onNavigateTab={(tab) => setAdminTab(tab)}
                   />
                 </Suspense>
@@ -1929,6 +2048,8 @@ export default function App() {
                   <TeamAndBlacklistView
                     mode={adminTab}
                     isBossOrAdmin={isBossOrAdmin}
+                    currentUser={currentUser}
+                    handleForceLogoutMember={handleForceLogoutMember}
                     blacklistedList={blacklistedList}
                     handleOpenHistoryModal={handleOpenHistoryModal}
                     handleRemoveBlacklist={handleRemoveBlacklist}
@@ -2000,6 +2121,7 @@ export default function App() {
                   <FrontDeskCheckinView
                     currentUser={currentUser}
                     canOperateAllStore={canOperateAllStoreCheckin}
+                    maskPhone={Boolean(studioConfig.maskClientPhoneForStaff && !isBossOrAdmin)}
                     appointments={appointments}
                     teamMembers={teamMembers}
                     customerByNormPhone={customerByNormPhone}
@@ -2019,6 +2141,7 @@ export default function App() {
                   <AppointmentsWarRoomView
                     isBossOrAdmin={isBossOrAdmin}
                     canViewAllStore={canViewAllStoreAppointments}
+                    maskPhone={Boolean(studioConfig.maskClientPhoneForStaff && !isBossOrAdmin)}
                     currentUser={currentUser}
                     adminViewAdvisor={adminViewAdvisor}
                     setAdminViewAdvisor={setAdminViewAdvisor}
@@ -2226,6 +2349,10 @@ export default function App() {
             isBossOrAdmin={isBossOrAdmin}
             onRotateStoreKey={handleRotateStoreKey}
             isRotatingKey={isRotatingStoreKey}
+            onOpenDeviceSettings={() => {
+              setShowQrModal(false);
+              setAdminTab('settings');
+            }}
             onClose={() => setShowQrModal(false)}
           />
         </Suspense>

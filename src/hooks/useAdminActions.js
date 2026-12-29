@@ -7,6 +7,12 @@ import { syncPublicTeamDoc } from '../utils/sso';
 import { buildPayrollSnapshotPayload } from '../utils/payroll';
 import { sendWebhook } from '../utils/webhook';
 import { logAuditEvent } from '../utils/audit';
+import {
+  getOrCreateDeviceId,
+  detectDeviceLabel,
+  writeStaffSession,
+  unregisterStaffDevice
+} from '../utils/deviceRegistry';
 
 /**
  * useAdminActions — App.jsx 拆出的操作邏輯（純事件處理器，無 React state）。
@@ -97,7 +103,18 @@ export function useAdminActions(ctx) {
       }
     };
 
-    const handleLogout = async () => {
+    const handleLogout = async (options) => {
+      const opts =
+        options && typeof options === 'object' && typeof options.preventDefault !== 'function'
+          ? options
+          : {};
+      const forced = Boolean(opts.forced);
+      const reason = typeof opts.reason === 'string' ? opts.reason : '';
+      const activeUserId = currentUser?.id;
+
+      if (!forced && activeUserId) {
+        await unregisterStaffDevice(db, activeUserId).catch(() => {});
+      }
       try {
         localStorage.removeItem(SESSION_STORAGE_KEY);
       } catch {
@@ -143,20 +160,32 @@ export function useAdminActions(ctx) {
         internalLinePushEnabled: true
       }));
       setReceiptCopied(false);
+      if (forced && reason) {
+        showToast(reason, 'warning');
+      }
     };
 
     const handleUpdatePassword = async (targetId, newPassword) => {
       if (!newPassword.trim()) return showToast('密碼不能為空！');
       try {
-        await setDoc(doc(db, 'users', targetId), { pwd: newPassword.trim() }, { merge: true });
+        const isRevokingOther = isBossOrAdmin && targetId !== currentUser?.id;
+        const patch = {
+          pwd: newPassword.trim(),
+          ...(isRevokingOther ? { sessionRevokedBefore: Date.now(), boundDevices: [] } : {})
+        };
+        await setDoc(doc(db, 'users', targetId), patch, { merge: true });
         logAuditEvent(db, {
           actorId: currentUser?.id,
           actorName: currentUser?.name,
-          action: 'update_password',
+          action: isRevokingOther ? 'reset_password_revoke_devices' : 'update_password',
           target: targetId,
-          detail: `更新帳號密碼 (${targetId})`
+          detail: isRevokingOther
+            ? `重設帳號密碼並解除已登入裝置 (${targetId})`
+            : `更新帳號密碼 (${targetId})`
         });
-        showToast('✅ 密碼更新成功！');
+        showToast(
+          isRevokingOther ? '✅ 密碼更新成功，並已強制登出該帳號其他裝置！' : '✅ 密碼更新成功！'
+        );
         if (currentUser?.id === targetId) {
           setCurrentUser((prev) => ({ ...prev, pwd: newPassword.trim() }));
           setShowPwdModal(false);
@@ -359,6 +388,12 @@ export function useAdminActions(ctx) {
       const nextShowWaitlist = studioConfigDraft.showWaitlistOption !== false;
       const nextNoticeBanner = (studioConfigDraft.bookingNoticeBanner || '').trim().slice(0, 160);
       const nextAllowAdvisorAllStore = Boolean(studioConfigDraft.allowAdvisorAllStoreCheckin);
+      const nextRequirePassportNameVerify = studioConfigDraft.requirePassportNameVerify !== false;
+      const nextStaffIdleLogoutMinutes =
+        studioConfigDraft.staffIdleLogoutMinutes !== undefined
+          ? Math.max(0, Math.min(480, Math.round(Number(studioConfigDraft.staffIdleLogoutMinutes) || 0)))
+          : 120;
+      const nextMaskClientPhoneForStaff = Boolean(studioConfigDraft.maskClientPhoneForStaff);
 
       setIsSavingStudioConfig(true);
       try {
@@ -376,6 +411,9 @@ export function useAdminActions(ctx) {
             showWaitlistOption: nextShowWaitlist,
             bookingNoticeBanner: nextNoticeBanner,
             allowAdvisorAllStoreCheckin: nextAllowAdvisorAllStore,
+            requirePassportNameVerify: nextRequirePassportNameVerify,
+            staffIdleLogoutMinutes: nextStaffIdleLogoutMinutes,
+            maskClientPhoneForStaff: nextMaskClientPhoneForStaff,
             telegramBotToken: deleteField(),
             telegramChatId: deleteField(),
             discordWebhookUrl: deleteField(),
@@ -406,6 +444,9 @@ export function useAdminActions(ctx) {
           showWaitlistOption: nextShowWaitlist,
           bookingNoticeBanner: nextNoticeBanner,
           allowAdvisorAllStoreCheckin: nextAllowAdvisorAllStore,
+          requirePassportNameVerify: nextRequirePassportNameVerify,
+          staffIdleLogoutMinutes: nextStaffIdleLogoutMinutes,
+          maskClientPhoneForStaff: nextMaskClientPhoneForStaff,
           telegramBotToken: cleanTgToken,
           telegramChatId: cleanTgChat,
           discordWebhookUrl: cleanDiscord,
@@ -517,6 +558,223 @@ export function useAdminActions(ctx) {
         showToast(`🔓 已解除 ${customerName || normPhone} 的官方 LINE 綁定！`);
       } catch (err) {
         showToast('解除 LINE 綁定失敗：' + err.message);
+      }
+    };
+
+    const handleRevokeKioskDevice = async (deviceId, label) => {
+      if (!isBossOrAdmin || !deviceId) {
+        showToast('此操作僅限執行長／管理員使用！', 'error');
+        return;
+      }
+      if (
+        !await confirmDialog(
+          `確定要遠端解除報到平板「${label || deviceId}」的綁定嗎？\n解除後該平板將立即回到鎖定畫面，需由管理員重新授權才可報到。`
+        )
+      ) {
+        return;
+      }
+      try {
+        const configRef = doc(db, 'settings', 'studioConfig');
+        const snap = await getDoc(configRef);
+        const existing = snap.exists() ? snap.data() || {} : {};
+        const boundList = Array.isArray(existing.boundKioskDevices) ? existing.boundKioskDevices : [];
+        const nextBound = boundList.filter((d) => d && d.deviceId && d.deviceId !== deviceId);
+        const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+        const rawRevoked =
+          existing.revokedKioskDevices && typeof existing.revokedKioskDevices === 'object'
+            ? existing.revokedKioskDevices
+            : {};
+        const prunedRevoked = Object.entries(rawRevoked)
+          .filter(([, ts]) => Number(ts) > cutoff)
+          .sort((a, b) => Number(b[1]) - Number(a[1]))
+          .slice(0, 29)
+          .reduce((acc, [k, v]) => {
+            acc[k] = Number(v);
+            return acc;
+          }, {});
+        prunedRevoked[deviceId] = Date.now();
+        await setDoc(
+          configRef,
+          { boundKioskDevices: nextBound, revokedKioskDevices: prunedRevoked },
+          { merge: true }
+        );
+        logAuditEvent(db, {
+          actorId: currentUser?.id,
+          actorName: currentUser?.name,
+          action: 'revoke_kiosk_device',
+          target: label || deviceId,
+          detail: `遠端解除店內報到平板綁定：${label || deviceId} (${deviceId})`
+        });
+        showToast(`🔓 已遠端解除報到平板「${label || deviceId}」綁定！`, 'success');
+      } catch (err) {
+        showToast('解除報到平板失敗：' + err.message, 'error');
+      }
+    };
+
+    const handleRevokeAllKioskDevices = async () => {
+      if (!isBossOrAdmin) {
+        showToast('此操作僅限執行長／管理員使用！', 'error');
+        return;
+      }
+      if (
+        !await confirmDialog(
+          '確定要「一鍵解除全部店內報到平板」的綁定嗎？\n解除後所有已綁定（包含舊版尚未登記）的常駐平板都會立即退回鎖定畫面；店內紙本報到立牌 QR 不受影響。'
+        )
+      ) {
+        return;
+      }
+      try {
+        await setDoc(
+          doc(db, 'settings', 'studioConfig'),
+          { boundKioskDevices: [], kioskRevokedBefore: Date.now() },
+          { merge: true }
+        );
+        logAuditEvent(db, {
+          actorId: currentUser?.id,
+          actorName: currentUser?.name,
+          action: 'revoke_all_kiosk_devices',
+          target: 'all_kiosk_devices',
+          detail: '一鍵遠端解除全部店內報到平板綁定'
+        });
+        showToast('🔓 已解除全部店內報到平板綁定！', 'success');
+      } catch (err) {
+        showToast('解除全部報到平板失敗：' + err.message, 'error');
+      }
+    };
+
+    const handleRevokeStaffDevice = async (userId, userName, deviceId, deviceLabel) => {
+      if (!isBossOrAdmin || !userId || !deviceId) {
+        showToast('此操作僅限執行長／管理員使用！', 'error');
+        return;
+      }
+      const isSelfCurrentDevice = userId === currentUser?.id && deviceId === getOrCreateDeviceId();
+      if (
+        !await confirmDialog(
+          isSelfCurrentDevice
+            ? `您正要解除「目前正在使用的這台裝置」(${deviceLabel || deviceId})！\n確認後本機將立即登出，確定嗎？`
+            : `確定要解除「${userName || userId}」在「${deviceLabel || deviceId}」的登入權限嗎？\n三套系統（預約／紀錄／財務）將同步強制登出該裝置。`
+        )
+      ) {
+        return;
+      }
+      try {
+        const userRef = doc(db, 'users', userId);
+        const snap = await getDoc(userRef);
+        const existing = snap.exists() ? snap.data() || {} : {};
+        const boundList = Array.isArray(existing.boundDevices) ? existing.boundDevices : [];
+        const nextBound = boundList.filter((d) => d && d.deviceId && d.deviceId !== deviceId);
+        const rawRevoked =
+          existing.revokedDeviceIds && typeof existing.revokedDeviceIds === 'object'
+            ? existing.revokedDeviceIds
+            : {};
+        const nextRevoked = { ...rawRevoked, [deviceId]: Date.now() };
+        await setDoc(
+          userRef,
+          { boundDevices: nextBound, revokedDeviceIds: nextRevoked },
+          { merge: true }
+        );
+        logAuditEvent(db, {
+          actorId: currentUser?.id,
+          actorName: currentUser?.name,
+          action: 'revoke_staff_device',
+          target: `${userName || userId} (${userId})`,
+          detail: `解除員工裝置登入：${deviceLabel || deviceId} (${deviceId})`
+        });
+        showToast(`🔓 已解除 ${userName || userId} 的「${deviceLabel || deviceId}」裝置！`, 'success');
+      } catch (err) {
+        showToast('解除裝置失敗：' + err.message, 'error');
+      }
+    };
+
+    const handleForceLogoutMember = async (userId, userName) => {
+      if (!isBossOrAdmin || !userId) {
+        showToast('此操作僅限執行長／管理員使用！', 'error');
+        return;
+      }
+      const isSelf = userId === currentUser?.id;
+      if (
+        !await confirmDialog(
+          isSelf
+            ? `確定要強制登出您自己（${userName || userId}）的所有裝置嗎？\n包含目前這台裝置在內，三套系統都將立即登出。`
+            : `確定要強制登出「${userName || userId}」的所有已登入裝置嗎？\n預約／紀錄／財務三套系統將同步立即生效。`
+        )
+      ) {
+        return;
+      }
+      try {
+        await setDoc(
+          doc(db, 'users', userId),
+          { sessionRevokedBefore: Date.now(), boundDevices: [] },
+          { merge: true }
+        );
+        logAuditEvent(db, {
+          actorId: currentUser?.id,
+          actorName: currentUser?.name,
+          action: 'force_logout_member',
+          target: `${userName || userId} (${userId})`,
+          detail: `強制登出成員所有裝置：${userName || userId}`
+        });
+        showToast(`🔓 已強制登出 ${userName || userId} 的所有裝置！`, 'success');
+      } catch (err) {
+        showToast('強制登出失敗：' + err.message, 'error');
+      }
+    };
+
+    const handleForceLogoutAllOtherDevices = async () => {
+      if (!isBossOrAdmin || !currentUser?.id) {
+        showToast('此操作僅限執行長／管理員使用！', 'error');
+        return;
+      }
+      if (
+        !await confirmDialog(
+          '⚠️ 確定要「強制登出所有其他裝置」嗎？\n所有團隊成員及其他電腦／手機的三套系統將立即登出，僅保留您目前正在使用的這台裝置。'
+        )
+      ) {
+        return;
+      }
+      try {
+        const now = Date.now();
+        const myDeviceId = getOrCreateDeviceId();
+        const safeLoginAt = now + 50;
+        // 先更新本機 session 的 loginAt，確保後續即時監聽不會誤踢自己
+        writeStaffSession(currentUser, { deviceId: myDeviceId, loginAt: safeLoginAt });
+        await Promise.all(
+          teamMembers.map((m) => {
+            if (!m?.id) return Promise.resolve();
+            if (m.id === currentUser.id) {
+              return setDoc(
+                doc(db, 'users', m.id),
+                {
+                  sessionRevokedBefore: now,
+                  boundDevices: [
+                    {
+                      deviceId: myDeviceId,
+                      label: detectDeviceLabel(),
+                      app: '預約系統',
+                      lastLoginAt: new Date(safeLoginAt).toISOString()
+                    }
+                  ]
+                },
+                { merge: true }
+              );
+            }
+            return setDoc(
+              doc(db, 'users', m.id),
+              { sessionRevokedBefore: now, boundDevices: [] },
+              { merge: true }
+            );
+          })
+        );
+        logAuditEvent(db, {
+          actorId: currentUser?.id,
+          actorName: currentUser?.name,
+          action: 'force_logout_all_other_devices',
+          target: 'all_staff_devices',
+          detail: `強制登出全體其他裝置（保留本機 ${detectDeviceLabel()}）`
+        });
+        showToast('🔓 已強制登出所有其他裝置，僅保留本機登入狀態！', 'success');
+      } catch (err) {
+        showToast('強制登出失敗：' + err.message, 'error');
       }
     };
 
@@ -641,5 +899,5 @@ export function useAdminActions(ctx) {
 
     // POS handlers
 
-  return { handleLogin, handleLogout, handleUpdatePassword, handleUpdateCommission, getAdvisorCalendarId, handleUpdateCalendarId, handleUpdateAdvisorProfile, handleUpdateFeedbackStatus, handleTogglePaid, handleUpdateRevenue, handleDeleteRevenue, exportToGoogleSheets, handleSaveStudioConfig, handleMarkCareDone, handleResolveWaitlist, handleDeleteWaitlist, handleRotateStoreKey, handleUnbindCustomerLine, handleAddProduct, handleDeleteProduct, handleAddPlan, handleDeletePlan, handleStartEditPlan, handleSaveEditPlan };
+  return { handleLogin, handleLogout, handleUpdatePassword, handleUpdateCommission, getAdvisorCalendarId, handleUpdateCalendarId, handleUpdateAdvisorProfile, handleUpdateFeedbackStatus, handleTogglePaid, handleUpdateRevenue, handleDeleteRevenue, exportToGoogleSheets, handleSaveStudioConfig, handleMarkCareDone, handleResolveWaitlist, handleDeleteWaitlist, handleRotateStoreKey, handleUnbindCustomerLine, handleRevokeKioskDevice, handleRevokeAllKioskDevices, handleRevokeStaffDevice, handleForceLogoutMember, handleForceLogoutAllOtherDevices, handleAddProduct, handleDeleteProduct, handleAddPlan, handleDeletePlan, handleStartEditPlan, handleSaveEditPlan };
 }

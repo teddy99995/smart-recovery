@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { QrCode, X, Copy, Check, MessageCircle, ExternalLink, RefreshCw } from 'lucide-react';
+import { QrCode, X, Copy, Check, MessageCircle, ExternalLink, RefreshCw, Monitor } from 'lucide-react';
 import { SUITE_URLS, normalizeContact, copyToClipboard } from '../utils/shared';
 
 export default function CheckinQrModal({
@@ -7,6 +7,7 @@ export default function CheckinQrModal({
   isBossOrAdmin,
   onRotateStoreKey,
   isRotatingKey,
+  onOpenDeviceSettings,
   onClose,
 }) {
   const [activeTab, setActiveTab] = useState('checkin');
@@ -16,6 +17,9 @@ export default function CheckinQrModal({
   const storeKey = (studioConfig?.inStoreCheckinKey || 'SR-INSTORE-2026').trim();
   const lineOaBasicId = (studioConfig?.lineOaBasicId || '').trim();
   const lineOaInviteUrl = (studioConfig?.lineOaInviteUrl || 'https://lin.ee/SaYoB3y').trim();
+  const boundKioskCount = Array.isArray(studioConfig?.boundKioskDevices)
+    ? studioConfig.boundKioskDevices.length
+    : 0;
 
   const checkinUrl = `${SUITE_URLS.medical}/checkin?storeKey=${encodeURIComponent(storeKey)}`;
   const intakeUrl = `${SUITE_URLS.medical}/intake`;
@@ -147,18 +151,35 @@ export default function CheckinQrModal({
                 <span>開啟店內現場報到畫面</span>
               </a>
 
-              {isBossOrAdmin && onRotateStoreKey && (
-                <button
-                  type="button"
-                  disabled={isRotatingKey}
-                  onClick={onRotateStoreKey}
-                  className="w-full py-2.5 px-4 rounded-xl font-bold text-amber-900 bg-amber-50 hover:bg-amber-100/80 border border-amber-200/90 text-xs transition-colors disabled:opacity-60 inline-flex items-center justify-center gap-1.5"
-                >
-                  <RefreshCw size={13} className={isRotatingKey ? 'animate-spin' : ''} />
-                  <span>
-                    {isRotatingKey ? '更換金鑰中...' : '更換店內報到金鑰（舊立牌 QR 立即失效）'}
-                  </span>
-                </button>
+              {isBossOrAdmin && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-center gap-1.5 text-[11px] font-bold text-slate-600 bg-[#f6f5f0] border border-stone-200/80 rounded-xl py-2 px-3">
+                    <Monitor size={13} className="text-[#9aa486]" />
+                    <span className="tabular-nums">目前已綁定常駐報到平板：{boundKioskCount} 台</span>
+                  </div>
+                  {onOpenDeviceSettings && (
+                    <button
+                      type="button"
+                      onClick={onOpenDeviceSettings}
+                      className="w-full py-2.5 px-4 rounded-xl font-bold text-rose-700 bg-rose-50 hover:bg-rose-100/80 border border-rose-200/90 text-xs transition-colors inline-flex items-center justify-center gap-1.5"
+                    >
+                      <span>🔓 管理／解除已綁定裝置</span>
+                    </button>
+                  )}
+                  {onRotateStoreKey && (
+                    <button
+                      type="button"
+                      disabled={isRotatingKey}
+                      onClick={onRotateStoreKey}
+                      className="w-full py-2.5 px-4 rounded-xl font-bold text-amber-900 bg-amber-50 hover:bg-amber-100/80 border border-amber-200/90 text-xs transition-colors disabled:opacity-60 inline-flex items-center justify-center gap-1.5"
+                    >
+                      <RefreshCw size={13} className={isRotatingKey ? 'animate-spin' : ''} />
+                      <span>
+                        {isRotatingKey ? '更換金鑰中...' : '更換店內報到金鑰（舊立牌 QR 立即失效）'}
+                      </span>
+                    </button>
+                  )}
+                </div>
               )}
             </div>
           </div>

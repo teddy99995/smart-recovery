@@ -32,12 +32,16 @@ export function useBookingActions(ctx) {
     memoInput,
     rebookCustomer,
     rebookFormData,
+    rememberDevice,
     schedules,
     setClientAppts,
+    setClientSearchPhone,
+    setClientVerifyName,
     setConflictError,
     setEditFormData,
     setEditingAppt,
     setFormData,
+    setHasSavedDeviceInfo,
     setHasSearched,
     setIsRebooking,
     setIsSavingEditAppt,
@@ -494,7 +498,13 @@ export function useBookingActions(ctx) {
         });
 
         try {
-          localStorage.setItem('smartRecoveryCustomer', JSON.stringify({ name: formData.name, phone: cleanPhone }));
+          if (rememberDevice !== false) {
+            localStorage.setItem('smartRecoveryCustomer', JSON.stringify({ name: formData.name, phone: cleanPhone }));
+            setHasSavedDeviceInfo?.(true);
+          } else {
+            localStorage.removeItem('smartRecoveryCustomer');
+            setHasSavedDeviceInfo?.(false);
+          }
         } catch {
           // ignore
         }
@@ -749,5 +759,20 @@ export function useBookingActions(ctx) {
     };
 
 
-  return { handleEmptySlotClick, handleOpenNewBooking, handleOpenRebookModal, handleSubmitRebook, handleOpenHistoryModal, handleSaveMemo, handleRemoveBlacklist, handleSubmit, handleSearchAppt, handleInputChange, toggleBodyPart, handleDelete, handleOpenEditModal, handleToggleEditSlot, handleSaveEditAppt };
+    const handleClearDeviceMemory = () => {
+      try {
+        localStorage.removeItem('smartRecoveryCustomer');
+      } catch {
+        // ignore storage errors
+      }
+      setFormData((prev) => ({ ...prev, name: '', phone: '' }));
+      setClientSearchPhone?.('');
+      setClientVerifyName?.('');
+      setClientAppts?.([]);
+      setHasSearched?.(false);
+      setHasSavedDeviceInfo?.(false);
+      showToast('✅ 已清除此裝置記住的姓名與電話！', 'success');
+    };
+
+  return { handleEmptySlotClick, handleOpenNewBooking, handleOpenRebookModal, handleSubmitRebook, handleOpenHistoryModal, handleSaveMemo, handleRemoveBlacklist, handleSubmit, handleSearchAppt, handleInputChange, toggleBodyPart, handleDelete, handleOpenEditModal, handleToggleEditSlot, handleSaveEditAppt, handleClearDeviceMemory };
 }

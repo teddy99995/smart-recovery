@@ -114,6 +114,12 @@ const BookingDisclaimer = ({ isOpen, onToggle, sectionRef }) => {
                 智理專注於「動作評估、健康促進與高階運動恢復」，非屬傳統醫療診斷與治療行為。若在評估過程中，發現您的身體需要進一步的醫療協助，我們也會為您提供最專業的轉介建議，陪您一起找到最適合的健康方案。
               </p>
             </div>
+            <div className="bg-white/85 p-3.5 sm:p-4 rounded-xl border border-[#9aa486]/25">
+              <h4 className="font-bold text-[#192039] mb-1">4. 個人資料保護告知</h4>
+              <p className="text-slate-600">
+                智理運動恢復依《個人資料保護法》蒐集您的姓名、聯絡電話與身體狀態備註，僅供預約安排、運動恢復服務紀錄與行前提醒通知使用，絕不會對外販售或提供給無關第三方。您隨時可透過官方 LINE 申請查詢、更正或刪除個人資料。
+              </p>
+            </div>
           </div>
         </div>
       )}
@@ -148,7 +154,13 @@ export default function PublicBookingView({
   isSearchingAppt,
   handleSearchAppt,
   studioConfig,
-  customerByNormPhone
+  customerByNormPhone,
+  clientVerifyName = '',
+  setClientVerifyName,
+  rememberDevice = true,
+  setRememberDevice,
+  hasSavedDeviceInfo = false,
+  handleClearDeviceMemory
 }) {
   const [nowMs] = useState(() => Date.now());
   const todayStr = useMemo(() => getLocalDateStr(new Date(nowMs)), [nowMs]);
@@ -2121,6 +2133,28 @@ export default function PublicBookingView({
                       </div>
                     </div>
 
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                      <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-600 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={rememberDevice !== false}
+                          onChange={(e) => setRememberDevice?.(e.target.checked)}
+                          className="w-4 h-4 rounded accent-[#192039]"
+                        />
+                        <span>記住我的姓名與電話於此裝置（共用手機請取消）</span>
+                      </label>
+                      {handleClearDeviceMemory &&
+                        (hasSavedDeviceInfo || formData.name || formData.phone) && (
+                          <button
+                            type="button"
+                            onClick={handleClearDeviceMemory}
+                            className="text-xs font-bold text-rose-600 hover:text-rose-700 underline underline-offset-2 transition-colors"
+                          >
+                            清除此裝置記憶
+                          </button>
+                        )}
+                    </div>
+
                     <div>
                       <label className="block text-xs font-bold text-slate-600 mb-1.5">
                         其他文字備註（選填）
@@ -2217,30 +2251,66 @@ export default function PublicBookingView({
               預約查詢・堂數存摺・課後建議
             </span>
           </div>
-          <form onSubmit={handleSearchAppt} className="flex items-stretch gap-2 mb-5">
-            <input
-              type="text"
-              value={clientSearchPhone}
-              onChange={(e) => {
-                setClientSearchPhone(e.target.value);
-                if (hasSearched) setHasSearched?.(false);
-              }}
-              placeholder="輸入預約時的 10 碼手機"
-              className="flex-1 min-w-0 px-4 py-3 bg-[#f6f5f0] border border-stone-200/80 rounded-2xl text-base outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] font-bold transition-all tabular-nums"
-              required
-            />
-            <button
-              type="submit"
-              disabled={isSearchingAppt}
-              className="shrink-0 bg-gradient-to-b from-[#192039] to-[#12182b] hover:from-[#232d48] hover:to-[#192039] text-[#e3b5a1] py-3 px-5 sm:px-6 rounded-2xl font-black transition-all duration-200 text-sm sm:text-base shadow-sm active:scale-[0.98] disabled:opacity-60 whitespace-nowrap"
+          <form onSubmit={handleSearchAppt} className="space-y-2.5 mb-5">
+            <div
+              className={`grid gap-2 ${
+                studioConfig?.requirePassportNameVerify !== false
+                  ? 'grid-cols-1 sm:grid-cols-[1.2fr_1fr_auto]'
+                  : 'grid-cols-1 sm:grid-cols-[1fr_auto]'
+              }`}
             >
-              {isSearchingAppt ? '查詢中...' : '開啟護照'}
-            </button>
+              <input
+                type="text"
+                value={clientSearchPhone}
+                onChange={(e) => {
+                  setClientSearchPhone(e.target.value);
+                  if (hasSearched) setHasSearched?.(false);
+                }}
+                placeholder="輸入預約時的 10 碼手機"
+                className="w-full min-w-0 px-4 py-3 bg-[#f6f5f0] border border-stone-200/80 rounded-2xl text-base outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] font-bold transition-all tabular-nums"
+                required
+              />
+              {studioConfig?.requirePassportNameVerify !== false && (
+                <input
+                  type="text"
+                  value={clientVerifyName}
+                  onChange={(e) => {
+                    setClientVerifyName?.(e.target.value);
+                    if (hasSearched) setHasSearched?.(false);
+                  }}
+                  placeholder="預約姓名（或姓氏）"
+                  className="w-full min-w-0 px-4 py-3 bg-[#f6f5f0] border border-stone-200/80 rounded-2xl text-base outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] font-bold transition-all"
+                />
+              )}
+              <button
+                type="submit"
+                disabled={isSearchingAppt}
+                className="shrink-0 bg-gradient-to-b from-[#192039] to-[#12182b] hover:from-[#232d48] hover:to-[#192039] text-[#e3b5a1] py-3 px-5 sm:px-6 rounded-2xl font-black transition-all duration-200 text-sm sm:text-base shadow-sm active:scale-[0.98] disabled:opacity-60 whitespace-nowrap"
+              >
+                {isSearchingAppt ? '查詢中...' : '開啟護照'}
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+              <p className="text-[11px] font-bold text-slate-500">
+                🔒 個資保護：{studioConfig?.requirePassportNameVerify !== false ? '查詢將核對姓名（或姓氏）並自動遮罩門號' : '畫面將自動遮罩門號保護隱私'}
+              </p>
+              {handleClearDeviceMemory &&
+                (hasSavedDeviceInfo || clientSearchPhone || clientVerifyName) && (
+                  <button
+                    type="button"
+                    onClick={handleClearDeviceMemory}
+                    className="text-[11px] font-bold text-rose-600 hover:text-rose-700 underline underline-offset-2 transition-colors"
+                  >
+                    清除此裝置記憶
+                  </button>
+                )}
+            </div>
           </form>
 
           {hasSearched && !isSearchingAppt && (
             <ClientPassportSection
               searchPhone={clientSearchPhone}
+              verifyName={clientVerifyName}
               clientAppts={clientAppts}
               onClientApptsChange={setClientAppts}
               schedules={schedules}

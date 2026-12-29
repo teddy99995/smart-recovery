@@ -28,6 +28,7 @@ import {
   isAppointmentExtraTime,
   buildIntakeUrl
 } from '../utils/bookingSlots';
+import { maskClientPhone } from '../utils/deviceRegistry';
 
 const getOffsetDateStr = (baseMs, offsetDays) => {
   const d = new Date(baseMs);
@@ -38,6 +39,7 @@ const getOffsetDateStr = (baseMs, offsetDays) => {
 export default function FrontDeskCheckinView({
   currentUser = null,
   canOperateAllStore = false,
+  maskPhone = false,
   appointments = [],
   teamMembers = [],
   customerByNormPhone = {},
@@ -469,7 +471,7 @@ export default function FrontDeskCheckinView({
                             className="inline-flex items-center gap-1 font-bold text-slate-700 hover:text-[#192039] tabular-nums"
                           >
                             <Phone size={12} className="text-[#9aa486]" />
-                            {appt.phone}
+                            {maskPhone ? maskClientPhone(appt.phone) : appt.phone}
                           </a>
                         )}
                         <span className="font-bold text-slate-500">

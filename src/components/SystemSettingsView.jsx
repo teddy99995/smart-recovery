@@ -4,7 +4,6 @@ import {
   Sliders,
   ShieldCheck,
   MessageCircle,
-  KeyRound,
   Check,
   ChevronDown,
   ChevronsUpDown,
@@ -12,8 +11,27 @@ import {
   Users,
   ShieldAlert,
   Package,
-  RefreshCw
+  RefreshCw,
+  Monitor,
+  Smartphone,
+  LogOut,
+  Trash2,
+  Lock
 } from 'lucide-react';
+
+const formatDeviceTime = (ts) => {
+  if (!ts) return '未知時間';
+  const d = typeof ts === 'number' ? new Date(ts) : new Date(String(ts));
+  if (Number.isNaN(d.getTime())) return '未知時間';
+  return d.toLocaleString('zh-TW', {
+    timeZone: 'Asia/Taipei',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false
+  });
+};
 
 function SettingsAccordion({
   isOpen,
@@ -105,11 +123,20 @@ export default function SystemSettingsView({
   handleSaveStudioConfig,
   isRotatingStoreKey,
   handleRotateStoreKey,
+  currentUser = null,
+  currentDeviceId = '',
+  teamMembers = [],
+  handleRevokeKioskDevice,
+  handleRevokeAllKioskDevices,
+  handleRevokeStaffDevice,
+  handleForceLogoutMember,
+  handleForceLogoutAllOtherDevices,
   onNavigateTab
 }) {
   const [openSections, setOpenSections] = useState({
+    privacyDevices: true,
     bookingRules: true,
-    permissions: true,
+    permissions: false,
     lineNotify: false,
     security: false
   });
@@ -122,12 +149,25 @@ export default function SystemSettingsView({
   const toggleAllSections = () => {
     const next = !allExpanded;
     setOpenSections({
+      privacyDevices: next,
       bookingRules: next,
       permissions: next,
       lineNotify: next,
       security: next
     });
   };
+
+  const boundKioskDevices = Array.isArray(studioConfig?.boundKioskDevices)
+    ? studioConfig.boundKioskDevices
+    : [];
+  const totalStaffDevices = teamMembers.reduce(
+    (sum, m) => sum + (Array.isArray(m.boundDevices) ? m.boundDevices.length : 0),
+    0
+  );
+  const idleMinutes =
+    studioConfigDraft.staffIdleLogoutMinutes !== undefined
+      ? Number(studioConfigDraft.staffIdleLogoutMinutes)
+      : 120;
 
   const minHours = Number(studioConfigDraft.selfRescheduleMinHours) || 24;
   const hasFreeNotify = Boolean(
@@ -173,6 +213,288 @@ export default function SystemSettingsView({
       </div>
 
       <form onSubmit={handleSaveStudioConfig} className="space-y-4">
+        {/* 0. 裝置綁定管理與個資防護（預設展開） */}
+        <SettingsAccordion
+          isOpen={openSections.privacyDevices}
+          onToggle={() => toggleSection('privacyDevices')}
+          icon={<Lock size={18} className="text-[#192039]" />}
+          title="裝置綁定管理與個資防護"
+          summary={`報到平板 ${boundKioskDevices.length} 台 · 員工登入裝置 ${totalStaffDevices} 台 · ${studioConfigDraft.requirePassportNameVerify !== false ? '護照姓名核對已啟用' : '護照免核對'}`}
+          accentClass="bg-gradient-to-br from-[#faf8f4] via-white to-[#f6f5f0] border-[#e3b5a1]/60"
+        >
+          <div className="space-y-4 pt-2">
+            {/* Sub-card 1: 個資防護設定 */}
+            <div className="bg-white border border-stone-200/80 rounded-2xl p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-xs sm:text-sm font-black text-[#192039] flex items-center gap-1.5">
+                    <ShieldCheck size={15} className="text-[#9aa486]" />
+                    顧客個資與後台安全防護設定
+                  </h4>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    調整下方開關與閒置登出時間後，請點頁面底部「儲存系統設定」套用。
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <ToggleRow
+                  checked={studioConfigDraft.requirePassportNameVerify !== false}
+                  onChange={(val) =>
+                    setStudioConfigDraft((prev) => ({
+                      ...prev,
+                      requirePassportNameVerify: val
+                    }))
+                  }
+                  title="護照查詢需核對姓名／姓氏（推薦開啟）"
+                  description="防止他人隨意輸入門號查看預約、套票堂數、課後建議或誤按取消改期。"
+                />
+                <ToggleRow
+                  checked={Boolean(studioConfigDraft.maskClientPhoneForStaff)}
+                  onChange={(val) =>
+                    setStudioConfigDraft((prev) => ({
+                      ...prev,
+                      maskClientPhoneForStaff: val
+                    }))
+                  }
+                  title="非管理員預設遮罩顧客完整手機中間碼"
+                  description="顧問與櫃檯於預約清單預設顯示 0912-***-678，降低客資外洩風險（撥號與查詢不受影響）。"
+                />
+              </div>
+
+              <div className="bg-[#faf9f6] border border-stone-200/80 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-black text-[#192039]">
+                    後台閒置自動安全登出（三系統同步）
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    超過設定時間無操作將自動登出，避免共用電腦／平板遺留客資畫面。
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  {[
+                    { value: 0, label: '關閉' },
+                    { value: 30, label: '30 分' },
+                    { value: 60, label: '60 分' },
+                    { value: 120, label: '120 分' },
+                    { value: 240, label: '240 分' }
+                  ].map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() =>
+                        setStudioConfigDraft((prev) => ({
+                          ...prev,
+                          staffIdleLogoutMinutes: opt.value
+                        }))
+                      }
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black border tabular-nums transition-all ${
+                        idleMinutes === opt.value
+                          ? 'bg-[#192039] text-[#e3b5a1] border-[#192039]'
+                          : 'bg-white text-slate-600 border-stone-200 hover:border-[#e3b5a1]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Sub-card 2: 店內常駐報到平板（Kiosk）清單與遠端解除 */}
+            <div className="bg-white border border-stone-200/80 rounded-2xl p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div>
+                  <h4 className="text-xs sm:text-sm font-black text-[#192039] flex items-center gap-2">
+                    <Monitor size={15} className="text-[#8e5b46]" />
+                    已綁定店內報到平板（Kiosk）
+                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-[#f6f5f0] border border-stone-200 text-[#192039] tabular-nums">
+                      已綁定 {boundKioskDevices.length} 台
+                    </span>
+                  </h4>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    遠端解除後，該平板將立即退回鎖定畫面；不影響店內紙本立牌 QR。
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {handleRotateStoreKey && (
+                    <button
+                      type="button"
+                      disabled={isRotatingStoreKey}
+                      onClick={handleRotateStoreKey}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200/90 text-xs font-bold transition-colors disabled:opacity-50"
+                    >
+                      <RefreshCw size={12} className={isRotatingStoreKey ? 'animate-spin' : ''} />
+                      {isRotatingStoreKey ? '輪換中...' : `輪換報到金鑰 (${studioConfig?.inStoreCheckinKey || 'SR-INSTORE-2026'})`}
+                    </button>
+                  )}
+                  {handleRevokeAllKioskDevices && (
+                    <button
+                      type="button"
+                      onClick={handleRevokeAllKioskDevices}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/90 text-xs font-bold transition-colors"
+                    >
+                      <Trash2 size={12} />
+                      一鍵解除全部報到平板
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {boundKioskDevices.length === 0 ? (
+                <div className="rounded-xl bg-[#faf9f6] border border-dashed border-stone-300/80 p-3.5 text-xs text-slate-500 leading-relaxed">
+                  目前清單尚無已登記的報到平板。若先前曾綁定舊版平板（尚未登記於此清單），仍可點擊右上方「<strong className="text-rose-700">一鍵解除全部報到平板</strong>」立即強制解除所有舊平板綁定。
+                </div>
+              ) : (
+                <div className="divide-y divide-stone-100 border border-stone-200/80 rounded-xl overflow-hidden">
+                  {boundKioskDevices.map((dev) => (
+                    <div
+                      key={dev.deviceId}
+                      className="px-3.5 py-2.5 bg-[#faf9f6]/60 flex flex-wrap items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-black text-[#192039] flex items-center gap-1.5">
+                          <Monitor size={13} className="text-[#9aa486] shrink-0" />
+                          <span>{dev.label || '店內報到裝置'}</span>
+                          <span className="text-[10px] font-bold text-slate-400 tabular-nums">
+                            #{String(dev.deviceId || '').slice(-6)}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                          授權人員：{dev.boundBy || '管理員'} · 綁定時間：{formatDeviceTime(dev.boundAt)}
+                        </div>
+                      </div>
+                      {handleRevokeKioskDevice && (
+                        <button
+                          type="button"
+                          onClick={() => handleRevokeKioskDevice(dev.deviceId, dev.label)}
+                          className="shrink-0 px-3 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 text-[11px] font-bold transition-colors"
+                        >
+                          解除綁定
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Sub-card 3: 團隊已登入裝置清單與遠端強制登出 */}
+            <div className="bg-white border border-stone-200/80 rounded-2xl p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div>
+                  <h4 className="text-xs sm:text-sm font-black text-[#192039] flex items-center gap-2">
+                    <Smartphone size={15} className="text-[#192039]" />
+                    團隊已登入裝置（三系統同步控管）
+                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-[#f6f5f0] border border-stone-200 text-[#192039] tabular-nums">
+                      {totalStaffDevices} 台連線裝置
+                    </span>
+                  </h4>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    若手機／平板遺失或有人員離職，可立即解除單一裝置或強制登出該成員所有裝置（預約／紀錄／財務同步生效）。
+                  </p>
+                </div>
+                {handleForceLogoutAllOtherDevices && (
+                  <button
+                    type="button"
+                    onClick={handleForceLogoutAllOtherDevices}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#192039] hover:bg-[#242e4f] text-[#e3b5a1] text-xs font-black transition-colors shadow-xs"
+                  >
+                    <LogOut size={12} />
+                    強制登出所有其他裝置（保留本機）
+                  </button>
+                )}
+              </div>
+
+              <div className="space-y-2.5">
+                {teamMembers.map((member) => {
+                  const devices = Array.isArray(member.boundDevices) ? member.boundDevices : [];
+                  return (
+                    <div
+                      key={member.id}
+                      className="rounded-xl border border-stone-200/80 bg-[#faf9f6] p-3 space-y-2"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-xs font-black text-[#192039]">{member.name}</span>
+                          <span className="text-[10px] font-bold text-slate-400">({member.id})</span>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-stone-200 text-slate-600 tabular-nums">
+                            {devices.length} 台裝置
+                          </span>
+                        </div>
+                        {handleForceLogoutMember && (
+                          <button
+                            type="button"
+                            onClick={() => handleForceLogoutMember(member.id, member.name)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200/90 text-[11px] font-bold transition-colors"
+                          >
+                            <LogOut size={11} />
+                            全部登出
+                          </button>
+                        )}
+                      </div>
+
+                      {devices.length === 0 ? (
+                        <p className="text-[11px] text-slate-400 px-1">目前尚無已登記裝置（可點「全部登出」撤銷任何舊版登入狀態）</p>
+                      ) : (
+                        <div className="space-y-1.5">
+                          {devices.map((dev) => {
+                            const isThisDevice =
+                              member.id === currentUser?.id &&
+                              currentDeviceId &&
+                              dev.deviceId === currentDeviceId;
+                            return (
+                              <div
+                                key={`${member.id}-${dev.deviceId}`}
+                                className="flex flex-wrap items-center justify-between gap-2 bg-white border border-stone-200/70 rounded-lg px-3 py-2"
+                              >
+                                <div className="min-w-0 flex flex-wrap items-center gap-1.5">
+                                  <span className="text-xs font-bold text-[#192039]">
+                                    {dev.label || '未知裝置'}
+                                  </span>
+                                  {isThisDevice && (
+                                    <span className="text-[10px] font-black px-1.5 py-0.5 rounded-full bg-[#eef2e8] text-[#4a5738] border border-[#9aa486]/45">
+                                      本機
+                                    </span>
+                                  )}
+                                  {dev.app && (
+                                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-[#f6f5f0] text-slate-500 border border-stone-200/80">
+                                      {dev.app}
+                                    </span>
+                                  )}
+                                  <span className="text-[10px] text-slate-400 tabular-nums">
+                                    最近登入：{formatDeviceTime(dev.lastLoginAt)}
+                                  </span>
+                                </div>
+                                {handleRevokeStaffDevice && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleRevokeStaffDevice(
+                                        member.id,
+                                        member.name,
+                                        dev.deviceId,
+                                        dev.label
+                                      )
+                                    }
+                                    className="shrink-0 px-2.5 py-1 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80 text-[11px] font-bold transition-colors"
+                                  >
+                                    解除裝置
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </SettingsAccordion>
+
         {/* 1. 預約規則、公告橫幅與前台功能開關 */}
         <SettingsAccordion
           isOpen={openSections.bookingRules}
@@ -480,41 +802,16 @@ export default function SystemSettingsView({
           </div>
         </SettingsAccordion>
 
-        {/* 4. 店內報到安全與管理捷徑 */}
+        {/* 4. 管理快捷入口 */}
         <SettingsAccordion
           isOpen={openSections.security}
           onToggle={() => toggleSection('security')}
           icon={<ShieldCheck size={18} className="text-[#8e5b46]" />}
-          title="店內報到金鑰與管理快捷入口"
-          summary={`目前報到金鑰：${studioConfig?.inStoreCheckinKey || 'SR-INSTORE-2026'}`}
+          title="其他管理快捷入口"
+          summary="價目與套票設定 · 黑名單管理"
           accentClass="bg-[#faf9f6] border-stone-200/80"
         >
           <div className="space-y-3 pt-2">
-            <div className="bg-white border border-stone-200/80 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <div className="text-xs font-bold text-slate-500 flex items-center gap-1.5">
-                  <KeyRound size={14} className="text-[#9aa486]" /> 目前店內報到 QR 安全金鑰
-                </div>
-                <div className="text-sm font-black text-[#192039] tracking-wider tabular-nums mt-1">
-                  {studioConfig?.inStoreCheckinKey || 'SR-INSTORE-2026'}
-                </div>
-                <p className="text-[11px] text-slate-400 mt-0.5">
-                  若擔心報到 QR 遭外流，可一鍵輪換新金鑰（輪換後記得更新店內立牌 QR）。
-                </p>
-              </div>
-              {handleRotateStoreKey && (
-                <button
-                  type="button"
-                  disabled={isRotatingStoreKey}
-                  onClick={handleRotateStoreKey}
-                  className="shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-[#192039] text-xs font-bold border border-stone-200 transition-colors disabled:opacity-50"
-                >
-                  <RefreshCw size={13} className={isRotatingStoreKey ? 'animate-spin' : ''} />
-                  {isRotatingStoreKey ? '輪換中...' : '重新產生金鑰'}
-                </button>
-              )}
-            </div>
-
             {onNavigateTab && (
               <div className="flex flex-wrap gap-2">
                 <button
