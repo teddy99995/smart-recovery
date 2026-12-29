@@ -8,7 +8,6 @@ import {
   Check,
   X,
   Edit2,
-  MessageCircle,
   ChevronDown,
   Award,
   ChevronsUpDown,
@@ -79,16 +78,10 @@ export default function PricesConfigView({
   newPlan,
   setNewPlan,
   handleAddPlan,
-  studioConfigDraft,
-  setStudioConfigDraft,
-  studioConfigSaved,
-  isSavingStudioConfig,
-  handleSaveStudioConfig,
 }) {
   const [openSections, setOpenSections] = useState({
     products: true,
     plans: false,
-    lineNotify: false,
     rules: false,
   });
 
@@ -102,21 +95,12 @@ export default function PricesConfigView({
     setOpenSections({
       products: next,
       plans: next,
-      lineNotify: next,
       rules: next,
     });
   };
 
   const servicesCount = (priceList.services || []).length;
   const addonsCount = (priceList.addons || []).length;
-  const hasFreeNotify = Boolean(
-    (studioConfigDraft.telegramBotToken && studioConfigDraft.telegramChatId) ||
-      studioConfigDraft.discordWebhookUrl
-  );
-  const lineSummary = [
-    studioConfigDraft.lineOaBasicId || '尚未填 @ID',
-    hasFreeNotify ? '免費通知已啟用' : '僅基本通知',
-  ].join(' · ');
 
   return (
     <div className="bg-white rounded-[24px] p-4 sm:p-6 md:p-8 border border-stone-200/80 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] m-3 sm:m-6 animate-fade-up space-y-5">
@@ -128,10 +112,10 @@ export default function PricesConfigView({
           </div>
           <div className="min-w-0">
             <h2 className="text-lg sm:text-xl font-black text-[#192039] truncate">
-              商品與商業邏輯設定
+              價目與套票方案設定
             </h2>
             <p className="text-[11px] font-bold text-slate-400">
-              雲端即時連動・點擊各區塊標題即可展開或收合
+              雲端即時連動收銀機・LINE 與預約規則已移至「系統設定中心」
             </p>
           </div>
         </div>
@@ -395,187 +379,7 @@ export default function PricesConfigView({
         </form>
       </AccordionSection>
 
-      {/* 3. 官方 LINE OA、地圖與免費通知通道 */}
-      <AccordionSection
-        isOpen={openSections.lineNotify}
-        onToggle={() => toggleSection('lineNotify')}
-        icon={<MessageCircle size={18} className="text-[#06C755]" />}
-        title="官方 LINE OA・地圖・通知通道設定"
-        summary={lineSummary}
-        accentClass="bg-gradient-to-br from-[#f4faf6] via-[#faf9f6] to-[#f6f5f0] border-[#06C755]/25"
-      >
-        <div className="pt-2 space-y-4">
-          {studioConfigSaved && (
-            <div className="inline-block text-xs font-bold px-3 py-1.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200 animate-fade-up">
-              ✅ 設定已儲存並即時同步至前台！
-            </div>
-          )}
-
-          <form onSubmit={handleSaveStudioConfig} className="space-y-4">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs sm:text-sm font-bold text-[#192039] mb-1.5">
-                  LINE 官方帳號 ID（@開頭，選填但強烈建議）
-                </label>
-                <input
-                  type="text"
-                  placeholder="例如：@123abcd"
-                  value={studioConfigDraft.lineOaBasicId}
-                  onChange={(e) =>
-                    setStudioConfigDraft((prev) => ({ ...prev, lineOaBasicId: e.target.value }))
-                  }
-                  onBlur={(e) => {
-                    const trimmed = e.target.value.trim();
-                    if (trimmed && !trimmed.startsWith('@')) {
-                      setStudioConfigDraft((prev) => ({ ...prev, lineOaBasicId: `@${trimmed}` }));
-                    }
-                  }}
-                  className="w-full px-4 py-3 bg-white border border-stone-200/90 rounded-2xl text-sm font-bold text-[#192039] outline-none focus:ring-2 focus:ring-[#06C755]/40 transition-all"
-                />
-                <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
-                  填入 @ID 後，客戶點擊「綁定 LINE 提醒」會直接開啟對話框並自動打好「綁定 09xxxxxxxx」，客戶只需按傳送即可完成綁定！
-                </p>
-              </div>
-
-              <div>
-                <label className="block text-xs sm:text-sm font-bold text-[#192039] mb-1.5">
-                  LINE 加好友備用連結
-                </label>
-                <input
-                  type="url"
-                  placeholder="https://lin.ee/SaYoB3y"
-                  value={studioConfigDraft.lineOaInviteUrl}
-                  onChange={(e) =>
-                    setStudioConfigDraft((prev) => ({ ...prev, lineOaInviteUrl: e.target.value }))
-                  }
-                  className="w-full px-4 py-3 bg-white border border-stone-200/90 rounded-2xl text-sm font-bold text-[#192039] outline-none focus:ring-2 focus:ring-[#06C755]/40 transition-all"
-                />
-                <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
-                  當未填寫 @ID 或客戶以非手機號碼預約時，將自動導向此官方 LINE 加好友連結並協助複製綁定碼。
-                </p>
-              </div>
-
-              <div>
-                <label className="block text-xs sm:text-sm font-bold text-[#192039] mb-1.5">
-                  🗺️ 工作室 Google 地圖導航連結（顯示於 LINE 黑金預約卡）
-                </label>
-                <input
-                  type="url"
-                  placeholder="例如：https://maps.app.goo.gl/..."
-                  value={studioConfigDraft.studioMapsUrl || ''}
-                  onChange={(e) =>
-                    setStudioConfigDraft((prev) => ({ ...prev, studioMapsUrl: e.target.value }))
-                  }
-                  className="w-full px-4 py-3 bg-white border border-stone-200/90 rounded-2xl text-sm font-bold text-[#192039] outline-none focus:ring-2 focus:ring-[#e3b5a1] transition-all"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs sm:text-sm font-bold text-[#192039] mb-1.5">
-                  ⭐ Google 地圖五星好評短連結（帶入課後 48hr 好評邀請）
-                </label>
-                <input
-                  type="url"
-                  placeholder="例如：https://g.page/r/.../review"
-                  value={studioConfigDraft.googleReviewUrl || ''}
-                  onChange={(e) =>
-                    setStudioConfigDraft((prev) => ({ ...prev, googleReviewUrl: e.target.value }))
-                  }
-                  className="w-full px-4 py-3 bg-white border border-stone-200/90 rounded-2xl text-sm font-bold text-[#192039] outline-none focus:ring-2 focus:ring-[#e3b5a1] transition-all"
-                />
-              </div>
-            </div>
-
-            {/* 旗艦內部零額度分流通知中心 */}
-            <div className="bg-white/90 border border-stone-200/80 rounded-2xl p-4 space-y-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h4 className="text-sm font-black text-[#192039]">
-                    🔔 旗艦內部通知分流（選填・把每月 200 則免費 LINE 額度全留給客人）
-                  </h4>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    串接免費無限則數的 Telegram 或 Discord 後，可關閉老闆個人 LINE 推播，到店報到與新預約皆即時免費震動通知！
-                  </p>
-                </div>
-                <label className="inline-flex items-center gap-2 text-xs font-bold text-[#192039] bg-[#f6f5f0] px-3 py-1.5 rounded-xl border border-stone-200 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={studioConfigDraft.internalLinePushEnabled !== false}
-                    onChange={(e) =>
-                      setStudioConfigDraft((prev) => ({
-                        ...prev,
-                        internalLinePushEnabled: e.target.checked,
-                      }))
-                    }
-                    className="accent-[#192039]"
-                  />
-                  <span>新預約／取消同步推播至老闆個人 LINE</span>
-                </label>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <input
-                  type="text"
-                  placeholder="Telegram Bot Token（選填）"
-                  value={studioConfigDraft.telegramBotToken || ''}
-                  onChange={(e) =>
-                    setStudioConfigDraft((prev) => ({
-                      ...prev,
-                      telegramBotToken: e.target.value,
-                    }))
-                  }
-                  className="px-3.5 py-2.5 bg-[#f6f5f0] border border-stone-200/80 rounded-xl text-xs font-bold text-[#192039] outline-none focus:bg-white"
-                />
-                <input
-                  type="text"
-                  placeholder="Telegram Chat ID（選填）"
-                  value={studioConfigDraft.telegramChatId || ''}
-                  onChange={(e) =>
-                    setStudioConfigDraft((prev) => ({
-                      ...prev,
-                      telegramChatId: e.target.value,
-                    }))
-                  }
-                  className="px-3.5 py-2.5 bg-[#f6f5f0] border border-stone-200/80 rounded-xl text-xs font-bold text-[#192039] outline-none focus:bg-white"
-                />
-                <input
-                  type="url"
-                  placeholder="Discord Webhook URL（選填）"
-                  value={studioConfigDraft.discordWebhookUrl || ''}
-                  onChange={(e) =>
-                    setStudioConfigDraft((prev) => ({
-                      ...prev,
-                      discordWebhookUrl: e.target.value,
-                    }))
-                  }
-                  className="px-3.5 py-2.5 bg-[#f6f5f0] border border-stone-200/80 rounded-xl text-xs font-bold text-[#192039] outline-none focus:bg-white"
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-              <div className="flex-1 bg-white/85 border border-[#9aa486]/35 rounded-2xl px-4 py-3 text-xs font-bold text-[#4a5738] leading-relaxed">
-                已綁定官方 LINE 的客戶，將於預約前一日下午 13:30 自動收到「智理黑金互動預約卡」（含一鍵確認出席、地圖導航與行前評估）。
-              </div>
-
-              <button
-                type="submit"
-                disabled={isSavingStudioConfig}
-                className="w-full sm:w-auto shrink-0 bg-[#192039] hover:bg-[#232d48] text-[#e3b5a1] px-6 py-3 rounded-2xl text-sm font-bold shadow-sm transition-all disabled:opacity-60 flex items-center justify-center gap-2"
-              >
-                {studioConfigSaved ? (
-                  <Check size={16} />
-                ) : (
-                  <MessageCircle size={16} className="text-[#06C755]" />
-                )}
-                <span>{isSavingStudioConfig ? '儲存中...' : '儲存旗艦通知與連結設定'}</span>
-              </button>
-            </div>
-          </form>
-        </div>
-      </AccordionSection>
-
-      {/* 4. 內部抽成與激勵獎金規則 */}
+      {/* 3. 內部抽成與激勵獎金規則 */}
       <AccordionSection
         isOpen={openSections.rules}
         onToggle={() => toggleSection('rules')}

@@ -588,7 +588,8 @@ export default function ClientPassportSection({
                       >
                         <MapPin size={14} /> 路線導航
                       </a>
-                      {getHoursUntilAppt(appt) > 24 ? (
+                      {studioConfig?.allowClientSelfReschedule !== false &&
+                      getHoursUntilAppt(appt) > (Number(studioConfig?.selfRescheduleMinHours) || 24) ? (
                         <>
                           <button
                             type="button"
@@ -613,7 +614,9 @@ export default function ClientPassportSection({
                           rel="noopener noreferrer"
                           className="text-xs bg-amber-50 border border-amber-200 text-amber-800 px-3 py-2 rounded-xl font-bold hover:bg-amber-100 transition-colors inline-flex items-center gap-1"
                         >
-                          24 小時內改期／取消請洽官方 LINE
+                          {studioConfig?.allowClientSelfReschedule === false
+                            ? '改期／取消請洽官方 LINE'
+                            : `${Number(studioConfig?.selfRescheduleMinHours) || 24} 小時內改期／取消請洽官方 LINE`}
                         </a>
                       )}
                     </div>

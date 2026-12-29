@@ -36,6 +36,8 @@ const getOffsetDateStr = (baseMs, offsetDays) => {
 };
 
 export default function FrontDeskCheckinView({
+  currentUser = null,
+  canOperateAllStore = false,
   appointments = [],
   teamMembers = [],
   customerByNormPhone = {},
@@ -62,9 +64,16 @@ export default function FrontDeskCheckinView({
     [teamMembers]
   );
 
-  // Today's all-store summary stats
+  // Scope appointments by permission: CEO/admin/staff see all-store; regular advisor sees own clients only
+  const scopedAppointments = useMemo(() => {
+    if (canOperateAllStore) return appointments;
+    if (!currentUser?.id) return [];
+    return appointments.filter((a) => a.advisorId === currentUser.id);
+  }, [appointments, canOperateAllStore, currentUser]);
+
+  // Today's summary stats
   const todayStats = useMemo(() => {
-    const todayActive = appointments.filter(
+    const todayActive = scopedAppointments.filter(
       (a) => a.date === todayStr && a.status !== '已取消'
     );
     const pending = todayActive.filter(
@@ -78,18 +87,18 @@ export default function FrontDeskCheckinView({
       checkedIn,
       done
     };
-  }, [appointments, todayStr]);
+  }, [scopedAppointments, todayStr]);
 
-  // Filtered & sorted appointments across the whole store
+  // Filtered & sorted appointments
   const filteredAppointments = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const normQ = normalizeContact(q);
 
-    return appointments
+    return scopedAppointments
       .filter((appt) => {
         if (!appt.date || appt.status === '已取消') return false;
 
-        if (selectedAdvisor !== 'all' && appt.advisorId !== selectedAdvisor) {
+        if (canOperateAllStore && selectedAdvisor !== 'all' && appt.advisorId !== selectedAdvisor) {
           return false;
         }
 
@@ -132,7 +141,8 @@ export default function FrontDeskCheckinView({
         return timeA.localeCompare(timeB);
       });
   }, [
-    appointments,
+    scopedAppointments,
+    canOperateAllStore,
     searchQuery,
     dateRange,
     customDate,
@@ -152,14 +162,16 @@ export default function FrontDeskCheckinView({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-white/10">
           <div>
             <p className="text-[11px] font-bold tracking-[0.2em] text-[#e3b5a1]/85 uppercase">
-              Front Desk · 全店櫃檯協作
+              {canOperateAllStore ? 'Front Desk · 全店櫃檯協作' : 'My Clients · 個人個案接待'}
             </p>
             <h3 className="text-lg sm:text-xl font-black tracking-tight flex items-center gap-2 mt-0.5">
               <UserCheck size={20} className="text-[#e3b5a1]" />
-              櫃檯代客報到／修改預約時間
+              {canOperateAllStore ? '全店個案報到／修改預約時間' : '我的個案報到／修改預約時間'}
             </h3>
             <p className="text-xs text-slate-300/85 mt-1">
-              所有登入職員與顧問皆可在此搜尋全店預約，一鍵幫客戶報到、調整預約時間或改派顧問。
+              {canOperateAllStore
+                ? '可即時搜尋全店所有顧問的個案，一鍵代客報到、調整預約時間或改派顧問。'
+                : '快速搜尋您名下的今日與未來個案，一鍵幫客戶報到、調整預約時間或補傳行前評估連結。'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-center">
@@ -247,7 +259,11 @@ export default function FrontDeskCheckinView({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="輸入客戶姓名、手機號碼或顧問姓名，即時搜尋全店今日與未來預約..."
+              placeholder={
+                canOperateAllStore
+                  ? '輸入客戶姓名、手機號碼或顧問姓名，即時搜尋全店今日與未來預約...'
+                  : '輸入客戶姓名或手機號碼，即時搜尋您名下的今日與未來預約...'
+              }
               className="w-full pl-10 pr-9 py-2.5 bg-[#f6f5f0] border border-stone-200/80 rounded-xl text-sm font-bold text-[#192039] placeholder:font-normal placeholder:text-slate-400 outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1]"
             />
             {searchQuery && (
@@ -262,18 +278,20 @@ export default function FrontDeskCheckinView({
             )}
           </div>
 
-          <select
-            value={selectedAdvisor}
-            onChange={(e) => setSelectedAdvisor(e.target.value)}
-            className="px-3.5 py-2.5 bg-[#f6f5f0] border border-stone-200/80 rounded-xl text-sm font-bold text-[#192039] outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] sm:w-44"
-          >
-            <option value="all">👥 全部顧問</option>
-            {bookableAdvisors.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
+          {canOperateAllStore && (
+            <select
+              value={selectedAdvisor}
+              onChange={(e) => setSelectedAdvisor(e.target.value)}
+              className="px-3.5 py-2.5 bg-[#f6f5f0] border border-stone-200/80 rounded-xl text-sm font-bold text-[#192039] outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] sm:w-44"
+            >
+              <option value="all">👥 全部顧問</option>
+              {bookableAdvisors.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">

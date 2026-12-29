@@ -10,6 +10,7 @@ import {
 
 export default function AdminInlineModals({
   currentUser,
+  canOperateAllStore = true,
   teamMembers,
   displayTeam,
   showLoginModal,
@@ -285,8 +286,9 @@ export default function AdminInlineModals({
                 <div>
                   <label className="block text-sm mb-1.5 text-slate-300">負責顧問</label>
                   <select
-                    className="w-full p-2.5 rounded-xl bg-white/[0.08] text-white outline-none focus:ring-2 focus:ring-[#e3b5a1] border border-white/15"
+                    className="w-full p-2.5 rounded-xl bg-white/[0.08] text-white outline-none focus:ring-2 focus:ring-[#e3b5a1] border border-white/15 disabled:opacity-65"
                     value={editFormData.advisorId}
+                    disabled={!canOperateAllStore}
                     onChange={(e) =>
                       setEditFormData({ ...editFormData, advisorId: e.target.value, timeSlots: [] })
                     }

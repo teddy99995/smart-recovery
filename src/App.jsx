@@ -36,6 +36,7 @@ const AnalyticsView = lazy(() => import('./components/AnalyticsView'));
 const MyPerformanceView = lazy(() => import('./components/MyPerformanceView'));
 const RetentionRadarView = lazy(() => import('./components/RetentionRadarView'));
 const PricesConfigView = lazy(() => import('./components/PricesConfigView'));
+const SystemSettingsView = lazy(() => import('./components/SystemSettingsView'));
 const TeamAndBlacklistView = lazy(() => import('./components/TeamAndBlacklistView'));
 const AppointmentsWarRoomView = lazy(() => import('./components/AppointmentsWarRoomView'));
 const FrontDeskCheckinView = lazy(() => import('./components/FrontDeskCheckinView'));
@@ -101,10 +102,10 @@ const BrandFooter = ({ children }) => (
 );
 
 const ALLOWED_TABS = new Set([
-  'appointments', 'frontdesk', 'calendar', 'schedule', 'crm', 'my-performance', 'analytics', 'team', 'prices', 'blacklist'
+  'appointments', 'frontdesk', 'calendar', 'schedule', 'crm', 'my-performance', 'analytics', 'team', 'prices', 'settings', 'blacklist'
 ]);
-const ADMIN_ONLY_TABS = new Set(['analytics', 'team', 'prices', 'blacklist']);
-const STAFF_HIDDEN_TABS = new Set(['schedule', 'my-performance', 'analytics', 'team', 'prices', 'blacklist']);
+const ADMIN_ONLY_TABS = new Set(['analytics', 'team', 'prices', 'settings', 'blacklist']);
+const STAFF_HIDDEN_TABS = new Set(['schedule', 'my-performance', 'analytics', 'team', 'prices', 'settings', 'blacklist']);
 
 export default function App() {
   // Core Firestore state
@@ -123,6 +124,13 @@ export default function App() {
     inStoreCheckinKey: 'SR-INSTORE-2026',
     studioMapsUrl: '',
     googleReviewUrl: '',
+    selfRescheduleMinHours: 24,
+    allowClientSelfReschedule: true,
+    showAiHelper: true,
+    showLineConciergeCard: true,
+    showWaitlistOption: true,
+    bookingNoticeBanner: '',
+    allowAdvisorAllStoreCheckin: false,
     telegramBotToken: '',
     telegramChatId: '',
     discordWebhookUrl: '',
@@ -133,6 +141,13 @@ export default function App() {
     lineOaInviteUrl: 'https://lin.ee/SaYoB3y',
     studioMapsUrl: '',
     googleReviewUrl: '',
+    selfRescheduleMinHours: 24,
+    allowClientSelfReschedule: true,
+    showAiHelper: true,
+    showLineConciergeCard: true,
+    showWaitlistOption: true,
+    bookingNoticeBanner: '',
+    allowAdvisorAllStoreCheckin: false,
     telegramBotToken: '',
     telegramChatId: '',
     discordWebhookUrl: '',
@@ -157,6 +172,8 @@ export default function App() {
   const isBossOrAdmin = currentUser?.role === 'admin' || currentUser?.id === 'ted';
   const isFrontDeskStaff = currentUser?.role === 'staff';
   const canViewAllStoreAppointments = isBossOrAdmin || isFrontDeskStaff;
+  const canOperateAllStoreCheckin =
+    isBossOrAdmin || isFrontDeskStaff || Boolean(studioConfig.allowAdvisorAllStoreCheckin);
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [isManualLogin, setIsManualLogin] = useState(false);
   const [loginForm, setLoginForm] = useState({ account: '', password: '' });
@@ -494,20 +511,44 @@ export default function App() {
             const nextCheckinKey = data.inStoreCheckinKey || 'SR-INSTORE-2026';
             const nextMapsUrl = typeof data.studioMapsUrl === 'string' ? data.studioMapsUrl : '';
             const nextReviewUrl = typeof data.googleReviewUrl === 'string' ? data.googleReviewUrl : '';
+            const nextMinHours = Math.max(
+              1,
+              Math.min(168, Math.round(Number(data.selfRescheduleMinHours) || 24))
+            );
+            const nextAllowSelfReschedule = data.allowClientSelfReschedule !== false;
+            const nextShowAiHelper = data.showAiHelper !== false;
+            const nextShowLineConcierge = data.showLineConciergeCard !== false;
+            const nextShowWaitlist = data.showWaitlistOption !== false;
+            const nextNoticeBanner = typeof data.bookingNoticeBanner === 'string' ? data.bookingNoticeBanner : '';
+            const nextAllowAdvisorAllStore = Boolean(data.allowAdvisorAllStoreCheckin);
             setStudioConfig((prev) => ({
               ...prev,
               lineOaBasicId: nextBasicId,
               lineOaInviteUrl: nextInviteUrl,
               inStoreCheckinKey: nextCheckinKey,
               studioMapsUrl: nextMapsUrl,
-              googleReviewUrl: nextReviewUrl
+              googleReviewUrl: nextReviewUrl,
+              selfRescheduleMinHours: nextMinHours,
+              allowClientSelfReschedule: nextAllowSelfReschedule,
+              showAiHelper: nextShowAiHelper,
+              showLineConciergeCard: nextShowLineConcierge,
+              showWaitlistOption: nextShowWaitlist,
+              bookingNoticeBanner: nextNoticeBanner,
+              allowAdvisorAllStoreCheckin: nextAllowAdvisorAllStore
             }));
             setStudioConfigDraft((prev) => ({
               ...prev,
               lineOaBasicId: nextBasicId,
               lineOaInviteUrl: nextInviteUrl,
               studioMapsUrl: nextMapsUrl,
-              googleReviewUrl: nextReviewUrl
+              googleReviewUrl: nextReviewUrl,
+              selfRescheduleMinHours: nextMinHours,
+              allowClientSelfReschedule: nextAllowSelfReschedule,
+              showAiHelper: nextShowAiHelper,
+              showLineConciergeCard: nextShowLineConcierge,
+              showWaitlistOption: nextShowWaitlist,
+              bookingNoticeBanner: nextNoticeBanner,
+              allowAdvisorAllStoreCheckin: nextAllowAdvisorAllStore
             }));
           }
         },
@@ -1228,8 +1269,15 @@ export default function App() {
   }, [appointments]);
 
   const todayPendingCheckinCount = useMemo(
-    () => todayAppointments.filter((a) => a.status !== '已報到' && a.status !== '已完成').length,
-    [todayAppointments]
+    () =>
+      todayAppointments.filter((a) => {
+        if (a.status === '已報到' || a.status === '已完成') return false;
+        if (!canOperateAllStoreCheckin && currentUser?.id && a.advisorId !== currentUser.id) {
+          return false;
+        }
+        return true;
+      }).length,
+    [todayAppointments, canOperateAllStoreCheckin, currentUser]
   );
 
   // Team management
@@ -1544,18 +1592,22 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="flex flex-row lg:flex-col gap-2 overflow-x-auto lg:overflow-visible pb-1 lg:pb-0 lg:space-y-1.5 lg:flex-1 no-scrollbar">
+              <div className="flex flex-row lg:flex-col gap-2 overflow-x-auto lg:overflow-visible pb-1 lg:pb-0 lg:space-y-1 lg:flex-1 no-scrollbar">
+                <div className="hidden lg:block px-3 pt-0.5 pb-1 text-[10px] font-bold tracking-[0.2em] uppercase text-white/35">
+                  日常營運
+                </div>
                 <button
                   type="button"
                   onClick={() => setAdminTab('frontdesk')}
-                  className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center justify-between gap-2 lg:gap-3 transition-all duration-200 ${
+                  className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-3.5 lg:py-2.5 rounded-full lg:rounded-xl text-[13px] lg:text-[13.5px] font-bold flex items-center justify-between gap-2 lg:gap-2.5 transition-all duration-200 ${
                     adminTab === 'frontdesk'
-                      ? 'bg-[#e3b5a1] text-[#192039] shadow-sm'
+                      ? 'bg-[#e3b5a1] text-[#192039] shadow-[0_6px_16px_-6px_rgba(227,181,161,0.55)]'
                       : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
                   }`}
                 >
-                  <span className="flex items-center gap-2 lg:gap-3">
-                    <UserCheck size={17} className="shrink-0" /> 櫃檯報到／改期
+                  <span className="flex items-center gap-2 lg:gap-2.5">
+                    <UserCheck size={16} className="shrink-0" />
+                    {canOperateAllStoreCheckin ? '全店報到／改期' : '我的報到／改期'}
                   </span>
                   {todayPendingCheckinCount > 0 && (
                     <span
@@ -1572,76 +1624,83 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setAdminTab('appointments')}
-                  className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center gap-2 lg:gap-3 transition-all duration-200 ${
+                  className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-3.5 lg:py-2.5 rounded-full lg:rounded-xl text-[13px] lg:text-[13.5px] font-bold flex items-center gap-2 lg:gap-2.5 transition-all duration-200 ${
                     adminTab === 'appointments'
-                      ? 'bg-[#e3b5a1] text-[#192039] shadow-sm'
+                      ? 'bg-[#e3b5a1] text-[#192039] shadow-[0_6px_16px_-6px_rgba(227,181,161,0.55)]'
                       : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
                   }`}
                 >
-                  <Clipboard size={17} className="shrink-0" /> 預約戰情室
+                  <Clipboard size={16} className="shrink-0" /> 預約戰情室
                 </button>
                 <button
                   type="button"
                   onClick={() => setAdminTab('calendar')}
-                  className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center gap-2 lg:gap-3 transition-all duration-200 ${
+                  className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-3.5 lg:py-2.5 rounded-full lg:rounded-xl text-[13px] lg:text-[13.5px] font-bold flex items-center gap-2 lg:gap-2.5 transition-all duration-200 ${
                     adminTab === 'calendar'
-                      ? 'bg-[#e3b5a1] text-[#192039] shadow-sm'
+                      ? 'bg-[#e3b5a1] text-[#192039] shadow-[0_6px_16px_-6px_rgba(227,181,161,0.55)]'
                       : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
                   }`}
                 >
-                  <Calendar size={17} className="shrink-0" /> 日曆檢視模式
+                  <Calendar size={16} className="shrink-0" /> 日曆檢視
                 </button>
                 {!isFrontDeskStaff && (
                   <button
                     type="button"
                     onClick={() => setAdminTab('schedule')}
-                    className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center gap-2 lg:gap-3 transition-all duration-200 ${
+                    className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-3.5 lg:py-2.5 rounded-full lg:rounded-xl text-[13px] lg:text-[13.5px] font-bold flex items-center gap-2 lg:gap-2.5 transition-all duration-200 ${
                       adminTab === 'schedule'
-                        ? 'bg-[#e3b5a1] text-[#192039] shadow-sm'
+                        ? 'bg-[#e3b5a1] text-[#192039] shadow-[0_6px_16px_-6px_rgba(227,181,161,0.55)]'
                         : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
                     }`}
                   >
-                    <Clock size={17} className="shrink-0" /> 排班系統
+                    <Clock size={16} className="shrink-0" /> 排班系統
                   </button>
                 )}
+
+                <div className="hidden lg:block px-3 pt-3 pb-1 text-[10px] font-bold tracking-[0.2em] uppercase text-white/35 border-t border-white/[0.07] mt-2">
+                  客戶與個人
+                </div>
                 <button
                   type="button"
                   onClick={() => setAdminTab('crm')}
-                  className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center gap-2 lg:gap-3 transition-all duration-200 ${
+                  className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-3.5 lg:py-2.5 rounded-full lg:rounded-xl text-[13px] lg:text-[13.5px] font-bold flex items-center gap-2 lg:gap-2.5 transition-all duration-200 ${
                     adminTab === 'crm'
-                      ? 'bg-[#e3b5a1] text-[#192039] shadow-sm'
+                      ? 'bg-[#e3b5a1] text-[#192039] shadow-[0_6px_16px_-6px_rgba(227,181,161,0.55)]'
                       : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
                   }`}
                 >
-                  <Radar size={17} className="shrink-0" /> 留存雷達
+                  <Radar size={16} className="shrink-0" /> 留存雷達
                 </button>
                 {!isFrontDeskStaff && (
                   <button
                     type="button"
                     onClick={() => setAdminTab('my-performance')}
-                    className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center gap-2 lg:gap-3 transition-all duration-200 ${
+                    className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-3.5 lg:py-2.5 rounded-full lg:rounded-xl text-[13px] lg:text-[13.5px] font-bold flex items-center gap-2 lg:gap-2.5 transition-all duration-200 ${
                       adminTab === 'my-performance'
-                        ? 'bg-[#e3b5a1] text-[#192039] shadow-sm'
+                        ? 'bg-[#e3b5a1] text-[#192039] shadow-[0_6px_16px_-6px_rgba(227,181,161,0.55)]'
                         : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
                     }`}
                   >
-                    <Award size={17} className="shrink-0" /> 我的業績分潤
+                    <Award size={16} className="shrink-0" /> 我的業績分潤
                   </button>
                 )}
 
                 {isBossOrAdmin && (
                   <>
+                    <div className="hidden lg:block px-3 pt-3 pb-1 text-[10px] font-bold tracking-[0.2em] uppercase text-[#e3b5a1]/60 border-t border-white/[0.07] mt-2">
+                      執行長管理
+                    </div>
                     <button
                       type="button"
                       onClick={() => setAdminTab('analytics')}
-                      className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center justify-between gap-2 lg:gap-3 transition-all duration-200 ${
+                      className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-3.5 lg:py-2.5 rounded-full lg:rounded-xl text-[13px] lg:text-[13.5px] font-bold flex items-center justify-between gap-2 lg:gap-2.5 transition-all duration-200 ${
                         adminTab === 'analytics'
-                          ? 'bg-[#e3b5a1] text-[#192039] shadow-sm'
+                          ? 'bg-[#e3b5a1] text-[#192039] shadow-[0_6px_16px_-6px_rgba(227,181,161,0.55)]'
                           : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
                       }`}
                     >
-                      <span className="flex items-center gap-2 lg:gap-3">
-                        <BarChart size={17} className="shrink-0" /> 營業營收
+                      <span className="flex items-center gap-2 lg:gap-2.5">
+                        <BarChart size={16} className="shrink-0" /> 營業營收
                       </span>
                       {unresolvedFeedbackCount > 0 && (
                         <span
@@ -1658,35 +1717,46 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setAdminTab('team')}
-                      className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center gap-2 lg:gap-3 transition-all duration-200 ${
+                      className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-3.5 lg:py-2.5 rounded-full lg:rounded-xl text-[13px] lg:text-[13.5px] font-bold flex items-center gap-2 lg:gap-2.5 transition-all duration-200 ${
                         adminTab === 'team'
-                          ? 'bg-[#e3b5a1] text-[#192039] shadow-sm'
+                          ? 'bg-[#e3b5a1] text-[#192039] shadow-[0_6px_16px_-6px_rgba(227,181,161,0.55)]'
                           : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
                       }`}
                     >
-                      <UserPlus size={17} className="shrink-0" /> 團隊管理
+                      <UserPlus size={16} className="shrink-0" /> 團隊管理
                     </button>
                     <button
                       type="button"
                       onClick={() => setAdminTab('prices')}
-                      className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center gap-2 lg:gap-3 transition-all duration-200 ${
+                      className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-3.5 lg:py-2.5 rounded-full lg:rounded-xl text-[13px] lg:text-[13.5px] font-bold flex items-center gap-2 lg:gap-2.5 transition-all duration-200 ${
                         adminTab === 'prices'
-                          ? 'bg-[#e3b5a1] text-[#192039] shadow-sm'
+                          ? 'bg-[#e3b5a1] text-[#192039] shadow-[0_6px_16px_-6px_rgba(227,181,161,0.55)]'
                           : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
                       }`}
                     >
-                      <Package size={17} className="shrink-0" /> 商業邏輯設定
+                      <Package size={16} className="shrink-0" /> 價目與套票
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAdminTab('settings')}
+                      className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-3.5 lg:py-2.5 rounded-full lg:rounded-xl text-[13px] lg:text-[13.5px] font-bold flex items-center gap-2 lg:gap-2.5 transition-all duration-200 ${
+                        adminTab === 'settings'
+                          ? 'bg-[#e3b5a1] text-[#192039] shadow-[0_6px_16px_-6px_rgba(227,181,161,0.55)]'
+                          : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
+                      }`}
+                    >
+                      <Settings size={16} className="shrink-0" /> 系統設定中心
                     </button>
                     <button
                       type="button"
                       onClick={() => setAdminTab('blacklist')}
-                      className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-4 lg:py-3 rounded-full lg:rounded-xl text-[13px] lg:text-[14px] font-bold flex items-center gap-2 lg:gap-3 transition-all duration-200 ${
+                      className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-3.5 lg:py-2.5 rounded-full lg:rounded-xl text-[13px] lg:text-[13.5px] font-bold flex items-center gap-2 lg:gap-2.5 transition-all duration-200 ${
                         adminTab === 'blacklist'
                           ? 'bg-rose-500 text-white shadow-sm'
                           : 'text-slate-300 hover:bg-white/[0.06] hover:text-rose-300 bg-white/[0.05] lg:bg-transparent'
                       }`}
                     >
-                      <ShieldAlert size={17} className="shrink-0" /> 黑名單管理
+                      <ShieldAlert size={16} className="shrink-0" /> 黑名單管理
                     </button>
                   </>
                 )}
@@ -1743,7 +1813,7 @@ export default function App() {
 
             {/* 右側主控台內容區 */}
             <div className="flex-1 min-w-0 bg-[#f6f5f0] relative overflow-y-auto min-h-[600px] lg:h-auto custom-scrollbar">
-              {/* 商業邏輯設定 (Prices & Deposit Plans) */}
+              {/* 價目與套票方案設定 */}
               {adminTab === 'prices' && isBossOrAdmin && (
                 <Suspense fallback={LAZY_FALLBACK}>
                   <PricesConfigView
@@ -1763,11 +1833,23 @@ export default function App() {
                     newPlan={newPlan}
                     setNewPlan={setNewPlan}
                     handleAddPlan={handleAddPlan}
+                  />
+                </Suspense>
+              )}
+
+              {/* 系統設定中心（僅執行長／admin／管理員可用） */}
+              {adminTab === 'settings' && isBossOrAdmin && (
+                <Suspense fallback={LAZY_FALLBACK}>
+                  <SystemSettingsView
+                    studioConfig={studioConfig}
                     studioConfigDraft={studioConfigDraft}
                     setStudioConfigDraft={setStudioConfigDraft}
                     studioConfigSaved={studioConfigSaved}
                     isSavingStudioConfig={isSavingStudioConfig}
                     handleSaveStudioConfig={handleSaveStudioConfig}
+                    isRotatingStoreKey={isRotatingStoreKey}
+                    handleRotateStoreKey={handleRotateStoreKey}
+                    onNavigateTab={(tab) => setAdminTab(tab)}
                   />
                 </Suspense>
               )}
@@ -1843,10 +1925,12 @@ export default function App() {
                 </Suspense>
               )}
 
-              {/* 櫃檯代客報到／修改預約時間專區 (全體職員／顧問皆可操作全店) */}
+              {/* 報到／修改預約時間專區（依權限分級：一般顧問看自己、執行長／管理員／櫃檯看全店） */}
               {adminTab === 'frontdesk' && (
                 <Suspense fallback={LAZY_FALLBACK}>
                   <FrontDeskCheckinView
+                    currentUser={currentUser}
+                    canOperateAllStore={canOperateAllStoreCheckin}
                     appointments={appointments}
                     teamMembers={teamMembers}
                     customerByNormPhone={customerByNormPhone}
@@ -2031,6 +2115,7 @@ export default function App() {
         <Suspense fallback={null}>
           <AdminInlineModals
             currentUser={currentUser}
+            canOperateAllStore={canOperateAllStoreCheckin}
             teamMembers={teamMembers}
             displayTeam={displayTeam}
             showLoginModal={showLoginModal}

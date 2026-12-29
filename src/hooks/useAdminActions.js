@@ -337,6 +337,9 @@ export function useAdminActions(ctx) {
     // Studio Flagship Notification, LINE OA & Links Config
     const handleSaveStudioConfig = async (e) => {
       e.preventDefault();
+      if (!isBossOrAdmin) {
+        return showToast('權限不足：僅執行長與管理員可修改系統設定！', 'error');
+      }
       const rawId = (studioConfigDraft.lineOaBasicId || '').trim();
       const formattedId = rawId ? (rawId.startsWith('@') ? rawId : `@${rawId}`) : '';
       const cleanInviteUrl = (studioConfigDraft.lineOaInviteUrl || '').trim() || 'https://lin.ee/SaYoB3y';
@@ -346,6 +349,16 @@ export function useAdminActions(ctx) {
       const cleanTgChat = (studioConfigDraft.telegramChatId || '').trim();
       const cleanDiscord = (studioConfigDraft.discordWebhookUrl || '').trim();
       const nextInternalLine = studioConfigDraft.internalLinePushEnabled !== false;
+      const nextMinHours = Math.max(
+        1,
+        Math.min(168, Math.round(Number(studioConfigDraft.selfRescheduleMinHours) || 24))
+      );
+      const nextAllowSelfReschedule = studioConfigDraft.allowClientSelfReschedule !== false;
+      const nextShowAiHelper = studioConfigDraft.showAiHelper !== false;
+      const nextShowLineConcierge = studioConfigDraft.showLineConciergeCard !== false;
+      const nextShowWaitlist = studioConfigDraft.showWaitlistOption !== false;
+      const nextNoticeBanner = (studioConfigDraft.bookingNoticeBanner || '').trim().slice(0, 160);
+      const nextAllowAdvisorAllStore = Boolean(studioConfigDraft.allowAdvisorAllStoreCheckin);
 
       setIsSavingStudioConfig(true);
       try {
@@ -356,6 +369,13 @@ export function useAdminActions(ctx) {
             lineOaInviteUrl: cleanInviteUrl,
             studioMapsUrl: cleanMapsUrl,
             googleReviewUrl: cleanReviewUrl,
+            selfRescheduleMinHours: nextMinHours,
+            allowClientSelfReschedule: nextAllowSelfReschedule,
+            showAiHelper: nextShowAiHelper,
+            showLineConciergeCard: nextShowLineConcierge,
+            showWaitlistOption: nextShowWaitlist,
+            bookingNoticeBanner: nextNoticeBanner,
+            allowAdvisorAllStoreCheckin: nextAllowAdvisorAllStore,
             telegramBotToken: deleteField(),
             telegramChatId: deleteField(),
             discordWebhookUrl: deleteField(),
@@ -379,6 +399,13 @@ export function useAdminActions(ctx) {
           lineOaInviteUrl: cleanInviteUrl,
           studioMapsUrl: cleanMapsUrl,
           googleReviewUrl: cleanReviewUrl,
+          selfRescheduleMinHours: nextMinHours,
+          allowClientSelfReschedule: nextAllowSelfReschedule,
+          showAiHelper: nextShowAiHelper,
+          showLineConciergeCard: nextShowLineConcierge,
+          showWaitlistOption: nextShowWaitlist,
+          bookingNoticeBanner: nextNoticeBanner,
+          allowAdvisorAllStoreCheckin: nextAllowAdvisorAllStore,
           telegramBotToken: cleanTgToken,
           telegramChatId: cleanTgChat,
           discordWebhookUrl: cleanDiscord,

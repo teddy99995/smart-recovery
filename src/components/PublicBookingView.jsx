@@ -1200,6 +1200,12 @@ export default function PublicBookingView({
                 sectionRef={disclaimerRef}
               />
 
+              {studioConfig?.bookingNoticeBanner?.trim() && (
+                <div className="px-4 py-3 rounded-2xl bg-gradient-to-r from-[#faf5ef] via-[#fdf9f4] to-[#f4f7f0] border border-[#e3b5a1]/80 text-xs sm:text-sm font-bold text-[#192039] shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] leading-relaxed animate-fade-up">
+                  {studioConfig.bookingNoticeBanner.trim()}
+                </div>
+              )}
+
               {/* Single Streamlined Booking Card */}
               <div className="bg-white rounded-3xl border border-stone-200/80 shadow-[0_8px_30px_-8px_rgba(25,32,57,0.14)] p-5 sm:p-7 relative overflow-hidden">
                 <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#9aa486] via-[#d5b9a5] to-[#e3b5a1]" />
@@ -1214,22 +1220,24 @@ export default function PublicBookingView({
                         </span>
                         身體狀況與預約時長
                       </h2>
-                      <button
-                        type="button"
-                        onClick={() => setShowAiHelper((p) => !p)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
-                          showAiHelper
-                            ? 'bg-[#192039] text-[#e3b5a1] border-[#192039] shadow-xs'
-                            : 'bg-[#faf6f1] text-[#7c5340] border-[#e3b5a1]/75 hover:bg-[#f3ece4]'
-                        }`}
-                      >
-                        <Sparkles size={13} />
-                        <span>{showAiHelper ? '收合 AI 顧問' : '不確定怎麼選？問 AI 顧問'}</span>
-                      </button>
+                      {studioConfig?.showAiHelper !== false && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAiHelper((p) => !p)}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
+                            showAiHelper
+                              ? 'bg-[#192039] text-[#e3b5a1] border-[#192039] shadow-xs'
+                              : 'bg-[#faf6f1] text-[#7c5340] border-[#e3b5a1]/75 hover:bg-[#f3ece4]'
+                          }`}
+                        >
+                          <Sparkles size={13} />
+                          <span>{showAiHelper ? '收合 AI 顧問' : '不確定怎麼選？問 AI 顧問'}</span>
+                        </button>
+                      )}
                     </div>
 
                     {/* Collapsible AI Recovery Helper (Option C) */}
-                    {showAiHelper && (
+                    {studioConfig?.showAiHelper !== false && showAiHelper && (
                       <div className="bg-gradient-to-br from-[#faf6f1] to-white border border-[#e3b5a1]/70 rounded-2xl p-4 space-y-3 animate-fade-up">
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex items-center gap-1.5 text-sm font-black text-[#192039]">
@@ -1876,19 +1884,21 @@ export default function PublicBookingView({
                           )}
 
                           {/* Optional compact waitlist toggle */}
-                          <div className="pt-1 border-t border-[#e3b5a1]/35 flex justify-end">
-                            <button
-                              type="button"
-                              onClick={() => setShowWaitlistForm((p) => !p)}
-                              className="text-xs font-bold text-slate-500 hover:text-[#192039] underline underline-offset-4 transition-colors"
-                            >
-                              {showWaitlistForm
-                                ? '收合候補登記'
-                                : `⚡ 仍想等 ${selectedDateLabel} 釋出空檔？登記候補通知`}
-                            </button>
-                          </div>
+                          {studioConfig?.showWaitlistOption !== false && (
+                            <div className="pt-1 border-t border-[#e3b5a1]/35 flex justify-end">
+                              <button
+                                type="button"
+                                onClick={() => setShowWaitlistForm((p) => !p)}
+                                className="text-xs font-bold text-slate-500 hover:text-[#192039] underline underline-offset-4 transition-colors"
+                              >
+                                {showWaitlistForm
+                                  ? '收合候補登記'
+                                  : `⚡ 仍想等 ${selectedDateLabel} 釋出空檔？登記候補通知`}
+                              </button>
+                            </div>
+                          )}
 
-                          {showWaitlistForm && formData.date && (
+                          {studioConfig?.showWaitlistOption !== false && showWaitlistForm && formData.date && (
                             <div className="p-3 rounded-xl bg-white border border-stone-200/80 space-y-2.5 animate-fade-up">
                               {isWaitlistSubmittedForDate ? (
                                 <div className="p-3.5 rounded-xl bg-[#f4faf6] border border-[#06C755]/35 space-y-2.5">
@@ -1982,7 +1992,9 @@ export default function PublicBookingView({
                         </div>
                       )}
 
-                      {teamLoaded && !(showWaitlistForm && isWaitlistSubmittedForDate) && (
+                      {teamLoaded &&
+                        studioConfig?.showLineConciergeCard !== false &&
+                        !(showWaitlistForm && isWaitlistSubmittedForDate) && (
                         <div className="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-br from-[#f4faf6] via-[#faf9f5] to-[#f6f5f0] border border-[#06C755]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                           <div className="min-w-0">
                             <p className="text-xs sm:text-sm font-black text-[#192039]">
@@ -2159,7 +2171,8 @@ export default function PublicBookingView({
                   <div className="px-3.5 py-2.5 rounded-xl bg-[#faf9f6] border border-stone-200/80 text-xs text-slate-600 leading-relaxed flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                     <span>
                       🌿 <strong className="text-[#192039]">遲到與異動須知：</strong>
-                      遲到仍於原定時間結束（費用照原時段計）；改期／取消請於 24 小時前通知。
+                      遲到仍於原定時間結束（費用照原時段計）；改期／取消請於{' '}
+                      {Number(studioConfig?.selfRescheduleMinHours) || 24} 小時前通知。
                     </span>
                     <button
                       type="button"
