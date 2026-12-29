@@ -1340,7 +1340,7 @@ export default function App() {
 
       {/* 頂部統一導覽工具列與即時跨系統通知中心（sticky 排版，絕不遮擋內容或通知彈窗） */}
       {!currentUser ? (
-        <div className="sticky top-0 z-50 -mx-3 sm:-mx-4 md:-mx-8 px-3 sm:px-4 md:px-8 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2 mb-1 flex items-center justify-between bg-transparent">
+        <div className="relative z-20 -mx-3 sm:-mx-4 md:-mx-8 px-3 sm:px-4 md:px-8 pt-[max(0.75rem,env(safe-area-inset-top))] pb-1 flex items-center justify-between bg-transparent">
           <button
             type="button"
             onClick={() => setShowLoginModal(true)}

@@ -46,6 +46,27 @@ const maskPhone = (raw) => {
   return digits || '';
 };
 
+const formatDisplayPhone = (raw) => {
+  const digits = normalizeContact(raw || '');
+  if (/^09\d{8}$/.test(digits)) {
+    return `${digits.slice(0, 4)}-${digits.slice(4, 7)}-${digits.slice(7)}`;
+  }
+  return digits || raw || '';
+};
+
+const resolveValidClientName = (candidates, normPhone) => {
+  for (const candidate of candidates) {
+    const clean = String(candidate || '').trim();
+    if (!clean) continue;
+    const normCand = normalizeContact(clean);
+    if (normCand && (normCand === normPhone || /^0?9\d{8}$/.test(normCand) || /^\d{7,}$/.test(normCand))) {
+      continue;
+    }
+    return clean;
+  }
+  return '';
+};
+
 export default function ClientPassportSection({
   searchPhone,
   clientAppts = [],
@@ -277,10 +298,14 @@ export default function ClientPassportSection({
 
   const latestValidAppt =
     clientAppts.find((a) => a.status !== '已取消') || null;
+  const validOwnerName = resolveValidClientName(
+    [cust?.name, clientAppts?.[0]?.name, latestValidAppt?.name],
+    normPhone
+  );
   const triggerRebookNow = () => {
     if (!onRebookNow) return;
     onRebookNow({
-      name: cust?.name || latestValidAppt?.name || '',
+      name: validOwnerName,
       phone: normPhone,
       lastDuration: latestValidAppt ? getAppointmentDurationMinutes(latestValidAppt) : 60,
       lastBodyParts: Array.isArray(latestValidAppt?.bodyParts) ? latestValidAppt.bodyParts : []
@@ -350,106 +375,123 @@ export default function ClientPassportSection({
     );
   }
 
-  const displayOwnerName = cust?.name || clientAppts?.[0]?.name || '貴賓';
-
   return (
-    <div className="space-y-5">
-      {/* 數位護照尊榮標頭卡 */}
-      <div className="bg-gradient-to-br from-[#192039] via-[#1d2645] to-[#12182b] text-white rounded-2xl p-5 shadow-[0_12px_30px_-10px_rgba(25,32,57,0.4)] border border-[#e3b5a1]/25">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-[11px] font-bold tracking-[0.22em] text-[#e3b5a1] uppercase">
-              Smart Recovery Passport
-            </p>
-            <h3 className="text-xl font-black mt-0.5 tracking-tight">
-              {displayOwnerName} 的運動恢復護照
-            </h3>
-            <p className="text-xs text-white/60 font-semibold tabular-nums mt-0.5">
-              專屬門號：{normPhone}
-            </p>
-            {(holder || familyMembers.length > 0) && (
-              <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                {holder && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#e3b5a1]/20 border border-[#e3b5a1]/45 text-[#e3b5a1] text-[11px] font-bold">
-                    <Users size={11} /> 家人共用卡・主卡：{holder.name || maskPhone(holder.id)}
-                  </span>
-                )}
-                {familyMembers.length > 0 && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#9aa486]/25 border border-[#9aa486]/50 text-[#d7e2c5] text-[11px] font-bold">
-                    <Users size={11} /> 家人共用主卡・已連動 {familyMembers.length} 位家人
-                  </span>
-                )}
-              </div>
-            )}
-          </div>
-          <div className="flex flex-col items-end gap-2">
-            <div className="bg-white/10 border border-[#e3b5a1]/30 rounded-xl px-4 py-2 text-right">
-              <span className="block text-[10px] font-bold text-[#e3b5a1] tracking-wider uppercase">
-                {ownTotal > 0 || ownRemaining > 0
-                  ? '可用套票堂數'
-                  : holder
-                    ? `家人共用主卡 (${holder.name || maskPhone(holder.id)})`
-                    : '套票狀態'}
-              </span>
-              <span className="text-lg font-black text-white tabular-nums">
-                {ownTotal > 0 || ownRemaining > 0
-                  ? `${ownRemaining} / ${ownTotal} 堂`
-                  : holder
-                    ? holderTotal > 0
-                      ? `剩 ${holderRemaining} / ${holderTotal} 堂`
-                      : `剩 ${holderRemaining} 堂`
-                    : '單次體驗'}
-              </span>
+    <div className="space-y-4 sm:space-y-5">
+      {/* 數位護照精品標頭卡 */}
+      <div className="relative overflow-hidden bg-gradient-to-br from-[#192039] via-[#1c2544] to-[#11172a] text-white rounded-[24px] p-5 sm:p-6 shadow-[0_18px_40px_-14px_rgba(18,24,43,0.55)] border border-[#e3b5a1]/30">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-16 -right-12 w-48 h-48 rounded-full bg-[#e3b5a1]/12 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-20 -left-12 w-44 h-44 rounded-full bg-[#9aa486]/10 blur-3xl"
+        />
+
+        <div className="relative space-y-1.5">
+          <p className="text-[10px] sm:text-[11px] font-bold tracking-[0.22em] text-[#e3b5a1]/90 uppercase">
+            Smart Recovery Passport
+          </p>
+          <h3 className="text-2xl sm:text-[26px] font-black tracking-tight text-white leading-snug">
+            {validOwnerName ? `Hi，${validOwnerName}` : 'Hi，智理夥伴'}
+          </h3>
+          <p className="text-xs text-white/65 font-medium tabular-nums">
+            {validOwnerName ? '您的專屬運動恢復護照' : '專屬運動恢復護照'} · {formatDisplayPhone(normPhone)}
+          </p>
+          {(holder || familyMembers.length > 0) && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-1.5">
+              {holder && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#e3b5a1]/20 border border-[#e3b5a1]/45 text-[#e3b5a1] text-[11px] font-bold">
+                  <Users size={11} /> 家人共用卡・主卡：{holder.name || maskPhone(holder.id)}
+                </span>
+              )}
+              {familyMembers.length > 0 && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#9aa486]/25 border border-[#9aa486]/50 text-[#d7e2c5] text-[11px] font-bold">
+                  <Users size={11} /> 家人共用主卡・已連動 {familyMembers.length} 位家人
+                </span>
+              )}
             </div>
-            {onRebookNow && (
-              <button
-                type="button"
-                onClick={triggerRebookNow}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#e3b5a1] hover:bg-[#d9a690] text-[#192039] text-xs font-black shadow-sm transition-colors"
-              >
-                <CalendarPlus size={14} /> 一鍵預約下一次
-              </button>
-            )}
-          </div>
+          )}
         </div>
 
-        {/* 3-Tab 護照分頁切換 */}
-        <div className="grid grid-cols-3 gap-1.5 bg-black/25 p-1 rounded-xl mt-4 border border-white/10">
+        {/* 對稱雙欄：套票狀態 + 預約下一次 */}
+        <div
+          className={`relative mt-4 grid gap-2.5 items-stretch ${
+            onRebookNow ? 'grid-cols-2' : 'grid-cols-1'
+          }`}
+        >
+          <div className="bg-white/[0.07] border border-white/12 rounded-2xl px-3.5 py-2.5 flex flex-col justify-center text-left min-w-0">
+            <span className="block text-[10px] font-bold text-[#e3b5a1]/90 tracking-wider truncate">
+              {ownTotal > 0 || ownRemaining > 0
+                ? '可用套票堂數'
+                : holder
+                  ? `家人共用主卡 (${holder.name || maskPhone(holder.id)})`
+                  : '目前方案'}
+            </span>
+            <span className="text-base sm:text-lg font-black text-white tabular-nums mt-0.5 leading-tight">
+              {ownTotal > 0 || ownRemaining > 0
+                ? `${ownRemaining} / ${ownTotal} 堂`
+                : holder
+                  ? holderTotal > 0
+                    ? `剩 ${holderRemaining} / ${holderTotal} 堂`
+                    : `剩 ${holderRemaining} 堂`
+                  : '單次預約'}
+            </span>
+          </div>
+
+          {onRebookNow && (
+            <button
+              type="button"
+              onClick={triggerRebookNow}
+              className="rounded-2xl px-3.5 py-2.5 bg-gradient-to-br from-[#e3b5a1] to-[#d6a28c] hover:brightness-105 text-[#192039] font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-[0_8px_20px_-8px_rgba(227,181,161,0.5)] transition-all active:scale-[0.98] whitespace-nowrap"
+            >
+              <CalendarPlus size={15} className="shrink-0" />
+              <span>預約下一次</span>
+            </button>
+          )}
+        </div>
+
+        {/* 3-Tab 護照分頁切換（手機單行不折行） */}
+        <div className="relative grid grid-cols-3 gap-1 bg-black/30 p-1 rounded-2xl mt-4 border border-white/[0.08]">
           <button
             type="button"
             onClick={() => setActiveTab('appts')}
-            className={`py-2 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+            className={`py-2 px-1.5 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 whitespace-nowrap transition-all ${
               activeTab === 'appts'
                 ? 'bg-[#e3b5a1] text-[#192039] shadow-sm'
                 : 'text-white/70 hover:text-white'
             }`}
           >
-            <Calendar size={14} />
-            <span>預約 ({clientAppts.length})</span>
+            <Calendar size={13} className="shrink-0" />
+            <span>預約</span>
+            <span className="tabular-nums opacity-80">{clientAppts.length}</span>
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('package')}
-            className={`py-2 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+            className={`py-2 px-1.5 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 whitespace-nowrap transition-all ${
               activeTab === 'package'
                 ? 'bg-[#e3b5a1] text-[#192039] shadow-sm'
                 : 'text-white/70 hover:text-white'
             }`}
           >
-            <Ticket size={14} />
+            <Ticket size={13} className="shrink-0" />
             <span>堂數存摺</span>
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('homework')}
-            className={`py-2 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+            className={`py-2 px-1.5 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 whitespace-nowrap transition-all ${
               activeTab === 'homework'
                 ? 'bg-[#e3b5a1] text-[#192039] shadow-sm'
                 : 'text-white/70 hover:text-white'
             }`}
           >
-            <Sparkles size={14} />
-            <span>課後建議 ({homeworks.length})</span>
+            <Sparkles size={13} className="shrink-0" />
+            <span>
+              <span className="hidden sm:inline">課後</span>建議
+            </span>
+            <span className="tabular-nums opacity-80">{homeworks.length}</span>
           </button>
         </div>
       </div>

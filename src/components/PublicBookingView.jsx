@@ -2208,11 +2208,16 @@ export default function PublicBookingView({
       )}
 
       {appMode === 'tracking' && (
-        <div className="bg-white rounded-3xl border border-stone-200/80 shadow-[0_8px_30px_-8px_rgba(25,32,57,0.14)] p-6 sm:p-8 relative min-h-[400px] animate-fade-up">
-          <h2 className="text-xl font-bold mb-6 flex items-center gap-2 text-[#192039] border-b border-stone-200/80 pb-4 tracking-tight">
-            <Calendar className="text-[#9aa486]" /> 我的預約與運動恢復護照
-          </h2>
-          <form onSubmit={handleSearchAppt} className="flex flex-col sm:flex-row gap-3 mb-6">
+        <div className="bg-white rounded-3xl border border-stone-200/80 shadow-[0_8px_30px_-8px_rgba(25,32,57,0.14)] p-5 sm:p-7 relative min-h-[400px] animate-fade-up">
+          <div className="flex items-center justify-between gap-2 mb-4 border-b border-stone-200/75 pb-3.5">
+            <h2 className="text-lg sm:text-xl font-black flex items-center gap-2 text-[#192039] tracking-tight">
+              <Calendar size={20} className="text-[#9aa486] shrink-0" /> 運動恢復護照
+            </h2>
+            <span className="hidden sm:inline-flex text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#f6f5f0] text-slate-500 border border-stone-200/80">
+              預約查詢・堂數存摺・課後建議
+            </span>
+          </div>
+          <form onSubmit={handleSearchAppt} className="flex items-stretch gap-2 mb-5">
             <input
               type="text"
               value={clientSearchPhone}
@@ -2220,16 +2225,16 @@ export default function PublicBookingView({
                 setClientSearchPhone(e.target.value);
                 if (hasSearched) setHasSearched?.(false);
               }}
-              placeholder="請輸入您預約時的 10 碼手機號碼"
-              className="flex-1 p-4 bg-[#f6f5f0] border border-stone-200/80 rounded-xl text-base outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] font-bold transition-all tabular-nums"
+              placeholder="輸入預約時的 10 碼手機"
+              className="flex-1 min-w-0 px-4 py-3 bg-[#f6f5f0] border border-stone-200/80 rounded-2xl text-base outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] font-bold transition-all tabular-nums"
               required
             />
             <button
               type="submit"
               disabled={isSearchingAppt}
-              className="bg-gradient-to-b from-[#192039] to-[#12182b] hover:from-[#232d48] hover:to-[#192039] text-[#e3b5a1] py-4 px-8 rounded-xl font-bold transition-all duration-200 text-lg shadow-sm disabled:opacity-60"
+              className="shrink-0 bg-gradient-to-b from-[#192039] to-[#12182b] hover:from-[#232d48] hover:to-[#192039] text-[#e3b5a1] py-3 px-5 sm:px-6 rounded-2xl font-black transition-all duration-200 text-sm sm:text-base shadow-sm active:scale-[0.98] disabled:opacity-60 whitespace-nowrap"
             >
-              {isSearchingAppt ? '開啟中...' : '開啟護照'}
+              {isSearchingAppt ? '查詢中...' : '開啟護照'}
             </button>
           </form>
 
