@@ -2228,7 +2228,6 @@ export default function App() {
                     rangeEndDate={rangeEndDate}
                     setRangeEndDate={setRangeEndDate}
                     handleBatchAddRange={handleBatchAddRange}
-                    next28Days={next28Days}
                     additionalDates={additionalDates}
                     setAdditionalDates={setAdditionalDates}
                     toggleExtraDate={toggleExtraDate}

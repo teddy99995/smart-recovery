@@ -152,56 +152,111 @@ export function useTeamScheduleActions(ctx) {
     const toggleAdminSlot = (slot) =>
       setSelectedSlots((prev) => (prev.includes(slot) ? prev.filter((s) => s !== slot) : [...prev, slot]));
 
+    const addDaysYmd = (ymd, deltaDays) => {
+      const [y, m, d] = String(ymd || '').split('-').map(Number);
+      if (!y || !m || !d) return '';
+      const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+      return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+    };
+
     const toggleExtraDate = (dateStr) => {
-      if (dateStr === scheduleDate) {
-        showToast('此日期已是上方選擇的主排班日期！');
-        return;
-      }
+      if (!dateStr) return;
       setAdditionalDates((prev) =>
-        prev.includes(dateStr) ? prev.filter((d) => d !== dateStr) : [...prev, dateStr]
+        prev.includes(dateStr) ? prev.filter((d) => d !== dateStr) : [...prev, dateStr].sort()
       );
     };
 
     const handleBatchAddRange = () => {
       if (!rangeStartDate || !rangeEndDate) return showToast('請填寫開始與結束日期！');
-      if (new Date(rangeEndDate) < new Date(rangeStartDate)) return showToast('結束日期不能早於開始日期！');
-      const [sy, sm, sd] = rangeStartDate.split('-').map(Number);
-      const [ey, em, ed] = rangeEndDate.split('-').map(Number);
-      const currentDate = new Date(sy, sm - 1, sd);
-      const endDate = new Date(ey, em - 1, ed);
+      if (rangeEndDate < rangeStartDate) return showToast('結束日期不能早於開始日期！');
+      const todayStr = getLocalDateStr();
+      const maxDateStr = addDaysYmd(todayStr, 365);
+      if (rangeStartDate < todayStr || rangeEndDate > maxDateStr) {
+        return showToast(`日期區間需介於今日起一年內（${todayStr} ～ ${maxDateStr}）！`, 'warning');
+      }
       const addedList = [];
-      while (currentDate <= endDate) {
-        const dateStr = getLocalDateStr(currentDate);
-        if (dateStr !== scheduleDate && !additionalDates.includes(dateStr)) addedList.push(dateStr);
-        currentDate.setDate(currentDate.getDate() + 1);
+      let cursor = rangeStartDate;
+      let guard = 0;
+      while (cursor && cursor <= rangeEndDate && guard <= 370) {
+        if (!additionalDates.includes(cursor)) addedList.push(cursor);
+        cursor = addDaysYmd(cursor, 1);
+        guard += 1;
       }
       if (addedList.length > 0) {
-        setAdditionalDates((prev) => [...prev, ...addedList].sort());
+        setAdditionalDates((prev) => Array.from(new Set([...prev, ...addedList])).sort());
         showToast(`✅ 已成功匯入 ${addedList.length} 天！`);
         setRangeStartDate('');
         setRangeEndDate('');
+      } else {
+        showToast('此區間內的日期都已在選取清單中。', 'warning');
       }
     };
 
-    const handleSaveSchedule = async () => {
-      if (!scheduleDate || !scheduleAdvisorId) return showToast('請先選擇顧問與日期！');
+    const handleSaveSchedule = async (overrideDates) => {
+      if (!scheduleAdvisorId) return showToast('請先選擇顧問！');
+      const explicitDates = Array.isArray(overrideDates) ? overrideDates : null;
+      const targetDates = explicitDates !== null
+        ? Array.from(new Set(explicitDates.filter(Boolean))).sort()
+        : Array.from(new Set([scheduleDate, ...additionalDates].filter(Boolean))).sort();
+
+      if (targetDates.length === 0) {
+        return showToast(
+          explicitDates !== null ? '請先在月曆上點選要排班的日期！' : '請先選擇顧問與日期！',
+          'warning'
+        );
+      }
+
+      const sortedSlots = [...selectedSlots].sort();
+      if (sortedSlots.length === 0) {
+        const existingCount = targetDates.filter((date) =>
+          schedules.some(
+            (s) =>
+              s.advisorId === scheduleAdvisorId &&
+              s.date === date &&
+              Array.isArray(s.slots) &&
+              s.slots.length > 0
+          )
+        ).length;
+        if (existingCount === 0) {
+          return showToast(
+            '請先點選要排的班型（如全天、早+午），或選擇已有班表的日期來設為休假！',
+            'warning'
+          );
+        }
+        const ok = await confirmDialog(
+          `確定要清除所選 ${targetDates.length} 天（其中 ${existingCount} 天目前已有班表）的排班，設為休假嗎？\n（若有客人已預約，客人的預約紀錄仍會保留）`
+        );
+        if (!ok) return;
+      }
+
       setIsSavingSchedule(true);
       try {
-        const batch = writeBatch(db);
-        [scheduleDate, ...additionalDates].forEach((date) => {
-          const docRef = doc(db, 'schedules', `${scheduleAdvisorId}_${date}`);
-          if (selectedSlots.length === 0) batch.delete(docRef);
-          else
-            batch.set(docRef, {
-              advisorId: scheduleAdvisorId,
-              date,
-              slots: [...selectedSlots].sort(),
-              updatedAt: new Date().toISOString()
-            });
-        });
-        await batch.commit();
-        showToast(`✅ 排班設定已成功套用至 ${1 + additionalDates.length} 個日期！`);
-        setAdditionalDates([]);
+        const CHUNK_SIZE = 400;
+        const nowIso = new Date().toISOString();
+        for (let i = 0; i < targetDates.length; i += CHUNK_SIZE) {
+          const chunk = targetDates.slice(i, i + CHUNK_SIZE);
+          const batch = writeBatch(db);
+          chunk.forEach((date) => {
+            const docRef = doc(db, 'schedules', `${scheduleAdvisorId}_${date}`);
+            if (sortedSlots.length === 0) {
+              batch.delete(docRef);
+            } else {
+              batch.set(docRef, {
+                advisorId: scheduleAdvisorId,
+                date,
+                slots: sortedSlots,
+                updatedAt: nowIso
+              });
+            }
+          });
+          await batch.commit();
+        }
+        if (sortedSlots.length === 0) {
+          showToast(`✅ 已將 ${targetDates.length} 天設為休假（清除班表）！`);
+        } else {
+          showToast(`✅ 排班設定已成功套用至 ${targetDates.length} 個日期！`);
+        }
+        setAdditionalDates((prev) => prev.filter((d) => !targetDates.includes(d)));
       } catch (err) {
         showToast('儲存失敗：' + err.message);
       } finally {
