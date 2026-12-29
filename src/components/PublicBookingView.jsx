@@ -2232,6 +2232,12 @@ export default function PublicBookingView({
               customerByNormPhone={customerByNormPhone}
               isBoundOverride={trackingLineBound}
               onRebookNow={handleRebookFromPassport}
+              onGoToBooking={() => {
+                setAppMode('booking');
+                if (typeof window !== 'undefined' && window.scrollTo) {
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+              }}
             />
           )}
         </div>

@@ -11,7 +11,9 @@ import {
   MapPin,
   Download,
   RefreshCw,
-  XCircle
+  XCircle,
+  SearchX,
+  Users
 } from 'lucide-react';
 import {
   doc,
@@ -36,6 +38,14 @@ import { sendWebhook } from '../utils/webhook';
 import LineBindCard from './LineBindCard';
 import ClientRescheduleModal from './ClientRescheduleModal';
 
+const maskPhone = (raw) => {
+  const digits = normalizeContact(raw || '');
+  if (digits.length >= 10) {
+    return `${digits.slice(0, 4)}-***-${digits.slice(-3)}`;
+  }
+  return digits || '';
+};
+
 export default function ClientPassportSection({
   searchPhone,
   clientAppts = [],
@@ -46,14 +56,18 @@ export default function ClientPassportSection({
   studioConfig,
   customerByNormPhone,
   isBoundOverride,
-  onRebookNow
+  onRebookNow,
+  onGoToBooking
 }) {
   const [activeTab, setActiveTab] = useState('appts');
+  const [logScope, setLogScope] = useState('shared'); // 'shared' | 'self'
   const [passportData, setPassportData] = useState({
     phone: '',
     customer: null,
     sharedHolder: null,
+    familyMembers: [],
     homeworks: [],
+    recordsCount: 0,
     loading: false
   });
   const [confirmingId, setConfirmingId] = useState('');
@@ -75,14 +89,27 @@ export default function ClientPassportSection({
           await signInAnonymously(auth);
         }
 
-        const [custSnap, recSnap] = await Promise.all([
+        const [custSnap, recSnap, familySnap] = await Promise.all([
           getDoc(doc(db, 'customers', normPhone)),
-          getDocs(query(collection(db, 'medical_records'), where('phone', '==', normPhone)))
+          getDocs(query(collection(db, 'medical_records'), where('phone', '==', normPhone))),
+          getDocs(
+            query(collection(db, 'customers'), where('sharedPackageHolderPhone', '==', normPhone))
+          )
         ]);
 
         if (cancelled) return;
 
         const cust = custSnap.exists() ? { id: custSnap.id, ...custSnap.data() } : null;
+        const familyList = familySnap.docs
+          .filter((d) => d.id !== normPhone)
+          .map((d) => {
+            const fd = d.data() || {};
+            return {
+              id: d.id,
+              name: fd.name || '家人'
+            };
+          });
+
         let holder = null;
         const holderPhone = normalizeContact(cust?.sharedPackageHolderPhone || '');
         if (holderPhone && holderPhone !== normPhone) {
@@ -112,13 +139,24 @@ export default function ClientPassportSection({
             phone: normPhone,
             customer: cust,
             sharedHolder: holder,
+            familyMembers: familyList,
             homeworks: hwList,
+            recordsCount: recSnap.size,
             loading: false
           });
         }
       } catch {
         if (!cancelled) {
-          setPassportData((prev) => ({ ...prev, phone: normPhone, loading: false }));
+          setPassportData((prev) => ({
+            ...prev,
+            phone: normPhone,
+            customer: null,
+            sharedHolder: null,
+            familyMembers: [],
+            homeworks: [],
+            recordsCount: 0,
+            loading: false
+          }));
         }
       }
     };
@@ -195,11 +233,13 @@ export default function ClientPassportSection({
     }
   };
 
+  const isCurrentPhoneLoaded = passportData.phone === normPhone && !passportData.loading;
   const cust =
     passportData.phone === normPhone
       ? passportData.customer
       : customerByNormPhone?.[normPhone] || null;
   const holder = passportData.phone === normPhone ? passportData.sharedHolder : null;
+  const familyMembers = passportData.phone === normPhone ? passportData.familyMembers : [];
   const homeworks = passportData.phone === normPhone ? passportData.homeworks : [];
 
   const ownRemaining = Number(cust?.remainingSessions || 0);
@@ -207,9 +247,15 @@ export default function ClientPassportSection({
   const holderRemaining = Number(holder?.remainingSessions || 0);
   const holderTotal = Number(holder?.totalSessions || 0);
 
-  const packageLogs = Array.isArray(cust?.packageLogs)
+  const ownPackageLogs = Array.isArray(cust?.packageLogs)
     ? [...cust.packageLogs].reverse()
     : [];
+  const holderPackageLogs = Array.isArray(holder?.packageLogs)
+    ? [...holder.packageLogs].reverse()
+    : [];
+  const effectiveLogScope = holder ? logScope : 'self';
+  const displayedPackageLogs =
+    holder && effectiveLogScope === 'shared' ? holderPackageLogs : ownPackageLogs;
 
   const upcomingFirstTimeAppt = clientAppts.find(
     (a) =>
@@ -249,13 +295,62 @@ export default function ClientPassportSection({
       return { text: '現場結帳', cls: 'bg-teal-50 text-teal-700 border-teal-200' };
     }
     if (type === 'family_deduct') {
-      return { text: '親友共用扣堂', cls: 'bg-amber-50 text-amber-800 border-amber-200' };
+      return { text: '家人共用扣堂', cls: 'bg-amber-50 text-amber-800 border-amber-200' };
     }
     if (type === 'refund_deduct') {
       return { text: '取消回沖', cls: 'bg-blue-50 text-blue-700 border-blue-200' };
     }
     return { text: '服務核銷', cls: 'bg-[#f6f5f0] text-[#192039] border-stone-200' };
   };
+
+  if (!isCurrentPhoneLoaded) {
+    return (
+      <div className="bg-[#faf9f6] border border-stone-200/80 rounded-2xl p-8 text-center space-y-2 animate-pulse">
+        <p className="text-sm font-black text-[#192039]">正在查詢您的預約與運動恢復護照...</p>
+        <p className="text-xs text-slate-400 tabular-nums">門號：{normPhone}</p>
+      </div>
+    );
+  }
+
+  const hasAnyRecord = Boolean(
+    cust ||
+      clientAppts.length > 0 ||
+      passportData.recordsCount > 0 ||
+      familyMembers.length > 0
+  );
+
+  if (!hasAnyRecord) {
+    return (
+      <div className="bg-[#faf9f6] border border-stone-200/90 rounded-2xl p-7 sm:p-8 text-center space-y-4 animate-fade-up">
+        <div className="w-12 h-12 rounded-2xl bg-[#192039]/8 border border-stone-200/80 text-[#192039] flex items-center justify-center mx-auto">
+          <SearchX size={24} className="text-[#9aa486]" />
+        </div>
+        <div className="space-y-1.5">
+          <h3 className="text-base sm:text-lg font-black text-[#192039]">
+            查無此門號的預約或會員紀錄
+          </h3>
+          <p className="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-md mx-auto">
+            資料庫中找不到門號{' '}
+            <span className="font-black text-[#192039] tabular-nums">{normPhone}</span>{' '}
+            的預約或套票紀錄。請確認手機號碼是否輸入正確；若您是第一次來訪，歡迎立即線上預約！
+          </p>
+        </div>
+        {onGoToBooking && (
+          <div className="pt-1">
+            <button
+              type="button"
+              onClick={onGoToBooking}
+              className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-[#192039] hover:bg-[#232d48] text-[#e3b5a1] text-sm font-black shadow-sm transition-colors"
+            >
+              <CalendarPlus size={16} /> 前往線上預約
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const displayOwnerName = cust?.name || clientAppts?.[0]?.name || '貴賓';
 
   return (
     <div className="space-y-5">
@@ -267,11 +362,25 @@ export default function ClientPassportSection({
               Smart Recovery Passport
             </p>
             <h3 className="text-xl font-black mt-0.5 tracking-tight">
-              {cust?.name || clientAppts?.[0]?.name || '貴賓'} 的運動恢復護照
+              {displayOwnerName} 的運動恢復護照
             </h3>
             <p className="text-xs text-white/60 font-semibold tabular-nums mt-0.5">
               專屬門號：{normPhone}
             </p>
+            {(holder || familyMembers.length > 0) && (
+              <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                {holder && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#e3b5a1]/20 border border-[#e3b5a1]/45 text-[#e3b5a1] text-[11px] font-bold">
+                    <Users size={11} /> 家人共用卡・主卡：{holder.name || maskPhone(holder.id)}
+                  </span>
+                )}
+                {familyMembers.length > 0 && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#9aa486]/25 border border-[#9aa486]/50 text-[#d7e2c5] text-[11px] font-bold">
+                    <Users size={11} /> 家人共用主卡・已連動 {familyMembers.length} 位家人
+                  </span>
+                )}
+              </div>
+            )}
           </div>
           <div className="flex flex-col items-end gap-2">
             <div className="bg-white/10 border border-[#e3b5a1]/30 rounded-xl px-4 py-2 text-right">
@@ -279,14 +388,16 @@ export default function ClientPassportSection({
                 {ownTotal > 0 || ownRemaining > 0
                   ? '可用套票堂數'
                   : holder
-                    ? `共用主卡 (${holder.name || holder.id})`
+                    ? `家人共用主卡 (${holder.name || maskPhone(holder.id)})`
                     : '套票狀態'}
               </span>
               <span className="text-lg font-black text-white tabular-nums">
                 {ownTotal > 0 || ownRemaining > 0
                   ? `${ownRemaining} / ${ownTotal} 堂`
                   : holder
-                    ? `剩 ${holderRemaining} 堂`
+                    ? holderTotal > 0
+                      ? `剩 ${holderRemaining} / ${holderTotal} 堂`
+                      : `剩 ${holderRemaining} 堂`
                     : '單次體驗'}
               </span>
             </div>
@@ -521,24 +632,92 @@ export default function ClientPassportSection({
             <div>
               <h4 className="font-black text-[#192039] text-base">套票堂數核銷與儲值紀錄</h4>
               <p className="text-xs text-slate-500 mt-0.5">
-                公開透明呈現每一次儲值與服務堂數紀錄
+                公開透明呈現每一次儲值與家人共用核銷明細
               </p>
             </div>
-            {holder && ownTotal === 0 && (
-              <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#e3b5a1]/30 text-[#192039]">
-                👨‍👩‍👧 已連動親友主卡：{holder.name}（剩 {holderRemaining}/{holderTotal} 堂）
-              </span>
+            {holder && (
+              <div className="inline-flex bg-stone-200/75 p-1 rounded-xl border border-stone-200/80">
+                <button
+                  type="button"
+                  onClick={() => setLogScope('shared')}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                    effectiveLogScope === 'shared'
+                      ? 'bg-[#192039] text-[#e3b5a1] shadow-xs'
+                      : 'text-slate-600 hover:text-[#192039]'
+                  }`}
+                >
+                  共用主卡明細 ({holderPackageLogs.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLogScope('self')}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                    effectiveLogScope === 'self'
+                      ? 'bg-[#192039] text-[#e3b5a1] shadow-xs'
+                      : 'text-slate-600 hover:text-[#192039]'
+                  }`}
+                >
+                  個人紀錄 ({ownPackageLogs.length})
+                </button>
+              </div>
             )}
           </div>
 
-          {packageLogs.length === 0 ? (
+          {/* 家人共用套票總覽卡（主卡／副卡皆可見） */}
+          {(holder || familyMembers.length > 0) && (
+            <div className="bg-gradient-to-br from-[#faf6f1] via-white to-[#f4f7f0] border border-[#e3b5a1]/70 rounded-xl p-4 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-black text-[#192039]">
+                  <Users size={14} className="text-[#9aa486]" />
+                  {holder ? '家人共用套票（副卡視角）' : '家人共用套票（主卡視角）'}
+                </span>
+                {holder && (
+                  <span className="text-xs font-black px-2.5 py-0.5 rounded-full bg-[#192039] text-[#e3b5a1] tabular-nums">
+                    主卡剩餘 {holderRemaining} / {holderTotal} 堂
+                  </span>
+                )}
+              </div>
+
+              {holder && (
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  您目前與主卡 <strong className="text-[#192039]">{holder.name || maskPhone(holder.id)}</strong>（{maskPhone(holder.id)}）共用套票堂數；下方可即時查閱主卡儲值與全家人共同核銷紀錄。
+                </p>
+              )}
+
+              {familyMembers.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-xs text-slate-600">
+                    以下 <strong className="text-[#192039]">{familyMembers.length} 位家人</strong> 已綁定共用您的套票堂數：
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {familyMembers.map((fm) => (
+                      <span
+                        key={fm.id}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-stone-200/90 text-xs font-bold text-[#192039] tabular-nums"
+                      >
+                        👤 {fm.name}（{maskPhone(fm.id)}）
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {displayedPackageLogs.length === 0 ? (
             <p className="text-center text-slate-400 py-8 text-sm font-bold">
               目前尚無套票儲值或扣堂明細
             </p>
           ) : (
             <div className="space-y-2.5">
-              {packageLogs.map((log, i) => {
+              {displayedPackageLogs.map((log, i) => {
                 const badge = getLogTypeLabel(log.type);
+                const showUserBadge = Boolean(
+                  log.targetName &&
+                    (log.type === 'family_deduct' ||
+                      holder ||
+                      familyMembers.length > 0)
+                );
                 return (
                   <div
                     key={`${log.date}-${log.time}-${i}`}
@@ -549,6 +728,11 @@ export default function ClientPassportSection({
                         <span className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${badge.cls}`}>
                           {badge.text}
                         </span>
+                        {showUserBadge && (
+                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#f4f7f0] text-[#4a5738] border border-[#9aa486]/40">
+                            使用人：{log.targetName}
+                          </span>
+                        )}
                         <span className="text-xs font-bold text-[#192039] tabular-nums">
                           {log.date} {log.time || ''}
                         </span>
