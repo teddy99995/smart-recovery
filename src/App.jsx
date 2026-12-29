@@ -2,7 +2,7 @@ import { showToast } from './utils/uiFeedback';
 import { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import {
   Calendar, User, Clock, MessageCircle, Clipboard, LogOut, Key, Settings,
-  BarChart, Download, UserPlus, ShieldAlert, Package, Radar, Award, QrCode, ShieldCheck, Search, UserCheck
+  BarChart, Download, UserPlus, ShieldAlert, Package, Radar, Award, QrCode, ShieldCheck, Search, UserCheck, Wallet
 } from 'lucide-react';
 
 import {
@@ -1338,93 +1338,185 @@ export default function App() {
         }}
       />
 
-      {/* 頂部統一導覽工具列與即時跨系統通知中心（sticky 排版，絕不遮擋 Logo） */}
-      <div
-        className={`sticky top-0 z-50 -mx-3 sm:-mx-4 md:-mx-8 px-3 sm:px-4 md:px-8 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 mb-2 flex items-center justify-between gap-2 transition-colors ${
-          currentUser
-            ? 'bg-[#151c33]/88 backdrop-blur-xl border-b border-white/[0.08] shadow-[0_6px_24px_-12px_rgba(0,0,0,0.45)]'
-            : 'bg-transparent'
-        }`}
-      >
-        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap min-w-0">
+      {/* 頂部統一導覽工具列與即時跨系統通知中心（sticky 排版，絕不遮擋內容或通知彈窗） */}
+      {!currentUser ? (
+        <div className="sticky top-0 z-50 -mx-3 sm:-mx-4 md:-mx-8 px-3 sm:px-4 md:px-8 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2 mb-1 flex items-center justify-between bg-transparent">
           <button
             type="button"
-            onClick={() => (!currentUser ? setShowLoginModal(true) : handleLogout())}
+            onClick={() => setShowLoginModal(true)}
             className="p-2.5 bg-[#151b2b]/90 backdrop-blur-md rounded-full text-white/60 hover:text-[#e3b5a1] hover:bg-[#202942] border border-white/15 transition-all duration-200 shadow-[0_4px_16px_-4px_rgba(0,0,0,0.35)] shrink-0"
-            title={currentUser ? '登出' : '管理員入口'}
+            title="管理員入口"
           >
             <Settings size={18} />
           </button>
+        </div>
+      ) : (
+        <div className="sticky top-0 z-50 -mx-3 sm:-mx-4 md:-mx-8 px-3 sm:px-4 md:px-8 pt-[max(0.6rem,env(safe-area-inset-top))] pb-2.5 mb-4 bg-[#11172b]/92 backdrop-blur-xl border-b border-white/[0.08] shadow-[0_10px_30px_-14px_rgba(0,0,0,0.65)]">
+          <div className="max-w-7xl mx-auto">
+            {/* Row 1: Brand + Desktop Action Capsule + Right Utilities */}
+            <div className="flex items-center justify-between gap-2">
+              {/* Left — Compact Brand Identity */}
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-full p-[1.5px] bg-gradient-to-b from-[#e3b5a1]/75 to-[#9aa486]/60 shadow-sm shrink-0">
+                  <div className="w-full h-full rounded-full overflow-hidden bg-[#121b3a] flex items-center justify-center">
+                    <img
+                      src="/logo.png"
+                      alt="智理運動恢復"
+                      width={36}
+                      height={36}
+                      className="w-full h-full object-contain"
+                      onError={(e) => {
+                        e.target.style.display = 'none';
+                      }}
+                    />
+                  </div>
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[13px] sm:text-sm font-black tracking-[0.14em] text-white leading-tight truncate">
+                    智理運動恢復
+                  </div>
+                  <div className="text-[9px] sm:text-[10px] font-bold tracking-[0.2em] text-[#e3b5a1]/80 uppercase leading-tight truncate mt-0.5">
+                    Smart Recovery
+                  </div>
+                </div>
+              </div>
 
-          {currentUser && (
-            <>
-              <button
-                type="button"
-                onClick={() => setShowPOS(true)}
-                className="bg-emerald-600/95 hover:bg-emerald-500 text-white border border-emerald-400/30 font-bold py-2 sm:py-2.5 px-3 sm:px-4 rounded-full shadow-[0_4px_16px_-4px_rgba(0,0,0,0.35)] backdrop-blur-md flex items-center gap-1.5 transition-all duration-200 active:scale-[0.98] text-xs sm:text-sm whitespace-nowrap"
-              >
-                💰 收銀機
-              </button>
+              {/* Center — Desktop Unified Pill Capsule */}
+              <div className="hidden lg:flex items-center gap-1 bg-white/[0.04] border border-white/[0.08] rounded-full px-1.5 py-1">
+                <button
+                  type="button"
+                  onClick={() => setShowPOS(true)}
+                  className="h-8 px-3 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/35 text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                >
+                  <Wallet size={14} /> 收銀機
+                </button>
 
+                <button
+                  type="button"
+                  onClick={() => setShowQrModal(true)}
+                  className="h-8 px-3 rounded-full text-[#e3b5a1] hover:bg-white/[0.08] text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                  title="開啟店內報到立牌 QR 與官方 LINE 綁定引導"
+                >
+                  <QrCode size={14} /> 報到 QR
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowQuickSearch(true)}
+                  className="h-8 px-3 rounded-full text-white/85 hover:text-[#e3b5a1] hover:bg-white/[0.08] text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                  title="快速搜尋客戶與指令（⌘K / Ctrl+K）"
+                >
+                  <Search size={14} className="text-[#e3b5a1]" />
+                  <span>搜尋</span>
+                  <kbd className="px-1.5 py-0.5 rounded bg-white/10 border border-white/15 text-[10px] font-bold text-white/60 leading-none">
+                    ⌘K
+                  </kbd>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowDailyClosingModal(true)}
+                  className="h-8 px-3 rounded-full text-white/85 hover:text-[#9aa486] hover:bg-white/[0.08] text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                  title="打烊一鍵日結與收銀／扣堂／紀錄防漏核對"
+                >
+                  <ShieldCheck size={14} className="text-[#9aa486]" /> 日結核對
+                </button>
+
+                <span className="w-px h-4 bg-white/15 mx-1 shrink-0" />
+
+                <SuiteNav
+                  currentUser={currentUser}
+                  currentApp="recovery"
+                  targetPhone={showHistoryModal || editingAppt?.phone || ''}
+                  selectedMonth={selectedMonth}
+                  variant="ribbon"
+                />
+              </div>
+
+              {/* Right — Mobile Primary Actions + Settings + NotificationBell */}
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setShowPOS(true)}
+                  className="lg:hidden h-9 px-3 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/35 text-xs font-bold inline-flex items-center gap-1.5 transition-colors active:scale-95 whitespace-nowrap"
+                >
+                  <Wallet size={14} /> 收銀
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowQuickSearch(true)}
+                  className="lg:hidden w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/12 text-white/85 hover:text-[#e3b5a1] flex items-center justify-center transition-colors active:scale-95"
+                  title="快速搜尋"
+                >
+                  <Search size={16} />
+                </button>
+
+                {isBossOrAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setAdminTab('settings')}
+                    className={`w-9 h-9 rounded-full border flex items-center justify-center transition-all active:scale-95 ${
+                      adminTab === 'settings'
+                        ? 'bg-[#e3b5a1] text-[#192039] border-[#e3b5a1]'
+                        : 'bg-white/[0.06] hover:bg-white/[0.12] text-white/75 hover:text-[#e3b5a1] border-white/12'
+                    }`}
+                    title="系統設定中心"
+                  >
+                    <Settings size={16} />
+                  </button>
+                )}
+
+                <div className="pointer-events-auto shrink-0">
+                  <NotificationBell
+                    currentUser={currentUser}
+                    isBossOrAdmin={isBossOrAdmin}
+                    appointments={appointments}
+                    customers={customers}
+                    realtimeEvents={realtimeEvents}
+                    onMarkAllRead={handleMarkAllRead}
+                    onClearEvents={handleClearEvents}
+                    pushEnabled={pushEnabled}
+                    onTogglePush={handleTogglePush}
+                    onToggleReminded={handleToggleReminded}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Row 2: Mobile/Tablet Single-Line Scrollable Utility Ribbon */}
+            <div className="flex lg:hidden items-center gap-1.5 overflow-x-auto no-scrollbar mt-2.5 pt-2 border-t border-white/[0.06]">
               <button
                 type="button"
                 onClick={() => setShowQrModal(true)}
-                className="bg-[#1b233d]/95 hover:bg-[#253052] text-[#e3b5a1] border border-[#e3b5a1]/35 font-bold py-2 sm:py-2.5 px-3 sm:px-3.5 rounded-full shadow-[0_4px_16px_-4px_rgba(0,0,0,0.35)] backdrop-blur-md flex items-center gap-1.5 transition-all duration-200 active:scale-[0.98] text-xs sm:text-sm whitespace-nowrap"
+                className="h-8 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-[#e3b5a1]/30 text-[#e3b5a1] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
                 title="開啟店內報到立牌 QR 與官方 LINE 綁定引導"
               >
-                <QrCode size={15} /> 報到 QR
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowQuickSearch(true)}
-                className="bg-[#1b233d]/95 hover:bg-[#253052] text-white/90 hover:text-[#e3b5a1] border border-white/15 font-bold py-2 sm:py-2.5 px-3 sm:px-3.5 rounded-full shadow-[0_4px_16px_-4px_rgba(0,0,0,0.35)] backdrop-blur-md flex items-center gap-1.5 transition-all duration-200 active:scale-[0.98] text-xs sm:text-sm whitespace-nowrap"
-                title="快速搜尋客戶與指令（⌘K / Ctrl+K）"
-              >
-                <Search size={15} className="text-[#e3b5a1]" />
-                <span>快速搜尋</span>
-                <kbd className="hidden md:inline-block ml-0.5 px-1.5 py-0.5 rounded bg-white/10 border border-white/15 text-[10px] font-bold text-white/60 leading-none">
-                  ⌘K
-                </kbd>
+                <QrCode size={13} /> 報到 QR
               </button>
 
               <button
                 type="button"
                 onClick={() => setShowDailyClosingModal(true)}
-                className="bg-[#1b233d]/95 hover:bg-[#253052] text-white/90 hover:text-[#e3b5a1] border border-white/15 font-bold py-2 sm:py-2.5 px-3 sm:px-3.5 rounded-full shadow-[0_4px_16px_-4px_rgba(0,0,0,0.35)] backdrop-blur-md flex items-center gap-1.5 transition-all duration-200 active:scale-[0.98] text-xs sm:text-sm whitespace-nowrap"
+                className="h-8 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-white/85 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
                 title="打烊一鍵日結與收銀／扣堂／紀錄防漏核對"
               >
-                <ShieldCheck size={15} className="text-[#9aa486]" /> 日結核對
+                <ShieldCheck size={13} className="text-[#9aa486]" /> 日結核對
               </button>
+
+              <span className="w-px h-4 bg-white/15 mx-0.5 shrink-0" />
 
               <SuiteNav
                 currentUser={currentUser}
                 currentApp="recovery"
                 targetPhone={showHistoryModal || editingAppt?.phone || ''}
                 selectedMonth={selectedMonth}
-                variant="floating"
+                variant="ribbon"
               />
-            </>
-          )}
-        </div>
-
-        {currentUser && (
-          <div className="pointer-events-auto shrink-0">
-            <NotificationBell
-              currentUser={currentUser}
-              isBossOrAdmin={isBossOrAdmin}
-              appointments={appointments}
-              customers={customers}
-              realtimeEvents={realtimeEvents}
-              onMarkAllRead={handleMarkAllRead}
-              onClearEvents={handleClearEvents}
-              pushEnabled={pushEnabled}
-              onTogglePush={handleTogglePush}
-              onToggleReminded={handleToggleReminded}
-            />
+            </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {!currentUser && (
         <a
@@ -1463,55 +1555,32 @@ export default function App() {
 
       {/* 主要頁面架構 */}
       <div className={`max-w-7xl mx-auto w-full flex-1 ${!currentUser ? 'space-y-4' : 'space-y-6'}`}>
-        <header
-          className={`flex flex-col items-center justify-center text-center ${
-            !currentUser ? 'gap-2.5 pt-0 sm:pt-2' : 'gap-4 pt-2 sm:pt-4'
-          }`}
-        >
-          <div
-            className={`relative aspect-square shrink-0 rounded-full p-[2.5px] bg-gradient-to-b from-[#e3b5a1]/65 to-[#9aa486]/55 shadow-[0_14px_36px_-12px_rgba(0,0,0,0.5)] flex items-center justify-center ${
-              !currentUser ? 'w-20 h-20 sm:w-28 sm:h-28' : 'w-32 h-32 sm:w-40 sm:h-40'
-            }`}
-          >
-            <div className="w-full h-full aspect-square shrink-0 rounded-full overflow-hidden bg-[#121b3a] flex items-center justify-center">
-              <img
-                src="/logo.png"
-                alt="智理運動恢復"
-                width={160}
-                height={160}
-                className="w-full h-full object-contain"
-                onError={(e) => {
-                  e.target.style.display = 'none';
-                }}
-              />
+        {!currentUser && (
+          <header className="flex flex-col items-center justify-center text-center gap-2.5 pt-0 sm:pt-2">
+            <div className="relative aspect-square shrink-0 rounded-full p-[2.5px] bg-gradient-to-b from-[#e3b5a1]/65 to-[#9aa486]/55 shadow-[0_14px_36px_-12px_rgba(0,0,0,0.5)] flex items-center justify-center w-20 h-20 sm:w-28 sm:h-28">
+              <div className="w-full h-full aspect-square shrink-0 rounded-full overflow-hidden bg-[#121b3a] flex items-center justify-center">
+                <img
+                  src="/logo.png"
+                  alt="智理運動恢復"
+                  width={160}
+                  height={160}
+                  className="w-full h-full object-contain"
+                  onError={(e) => {
+                    e.target.style.display = 'none';
+                  }}
+                />
+              </div>
             </div>
-          </div>
-          <div className="space-y-0.5">
-            <h1
-              className={`font-extrabold tracking-[0.22em] text-white ${
-                !currentUser ? 'text-2xl sm:text-3xl' : 'text-3xl md:text-4xl'
-              }`}
-            >
-              智理運動恢復
-            </h1>
-            <p
-              className={`tracking-[0.22em] font-extrabold text-[#e3b5a1] uppercase ${
-                !currentUser ? 'text-sm sm:text-base' : 'text-lg sm:text-xl'
-              }`}
-            >
-              Smart Recovery
-            </p>
-          </div>
-          {currentUser && (
-            <div className="flex items-center justify-center gap-3 pt-0.5">
-              <span className="h-px w-6 bg-white/15" />
-              <p className="text-xs sm:text-sm tracking-[0.24em] font-semibold text-[#9aa486] uppercase">
-                Movement &amp; Recovery
+            <div className="space-y-0.5">
+              <h1 className="font-extrabold tracking-[0.22em] text-white text-2xl sm:text-3xl">
+                智理運動恢復
+              </h1>
+              <p className="tracking-[0.22em] font-extrabold text-[#e3b5a1] uppercase text-sm sm:text-base">
+                Smart Recovery
               </p>
-              <span className="h-px w-6 bg-white/15" />
             </div>
-          )}
-        </header>
+          </header>
+        )}
 
         {!currentUser ? (
           <PublicBookingView

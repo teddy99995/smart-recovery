@@ -67,6 +67,43 @@ export default function SuiteNav({
     );
   }
 
+  if (variant === 'ribbon') {
+    return (
+      <div className="inline-flex items-center gap-1.5 shrink-0">
+        {currentApp !== 'recovery' && (
+          <button
+            type="button"
+            onClick={openRecovery}
+            className="h-8 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-white/90 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+          >
+            <Calendar size={13} className="shrink-0" />
+            預約戰情室
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={openMedical}
+          className="h-8 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-[#e3b5a1]/30 text-[#e3b5a1] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+        >
+          <Activity size={13} className="shrink-0" />
+          調理紀錄
+        </button>
+
+        {isBossOrAdmin && (
+          <button
+            type="button"
+            onClick={openLedger}
+            className="h-8 px-3 rounded-full bg-gradient-to-r from-[#e3b5a1] to-[#d9a690] hover:brightness-105 text-[#192039] text-xs font-black inline-flex items-center gap-1 whitespace-nowrap shrink-0 shadow-xs transition-all"
+          >
+            <DollarSign size={13} className="shrink-0" />
+            財務大腦
+          </button>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
       {currentApp !== 'recovery' && (
