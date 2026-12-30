@@ -3,7 +3,7 @@ import { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import {
   Calendar, User, Clock, MessageCircle, Clipboard, LogOut, Key, Settings,
   BarChart, Download, UserPlus, ShieldAlert, Package, Radar, Award, QrCode, ShieldCheck, Search, UserCheck, Wallet,
-  LayoutDashboard, MoreHorizontal, X
+  LayoutDashboard, MoreHorizontal, X, FlaskConical
 } from 'lucide-react';
 
 import {
@@ -26,6 +26,7 @@ import {
   registerStaffDevice,
   isSessionRevoked
 } from './utils/deviceRegistry';
+import { isTestClientRecord } from './utils/testClients';
 
 import SuiteNav from './components/SuiteNav';
 import PublicBookingView from './components/PublicBookingView';
@@ -118,15 +119,15 @@ const ADMIN_ONLY_TABS = new Set(['cockpit', 'analytics', 'team', 'prices', 'sett
 const STAFF_HIDDEN_TABS = new Set(['cockpit', 'schedule', 'my-performance', 'analytics', 'team', 'prices', 'settings', 'blacklist']);
 
 export default function App() {
-  // Core Firestore state
-  const [appointments, setAppointments] = useState([]);
+  // Core Firestore state (raw — filtered below by enableTestClients)
+  const [rawAppointments, setRawAppointments] = useState([]);
   const [schedules, setSchedules] = useState([]);
-  const [customerMemos, setCustomerMemos] = useState({});
+  const [rawCustomerMemos, setRawCustomerMemos] = useState({});
   const [teamMembers, setTeamMembers] = useState([]);
   const [teamLoaded, setTeamLoaded] = useState(false);
-  const [customers, setCustomers] = useState([]);
+  const [rawCustomers, setRawCustomers] = useState([]);
   const [depositPlans, setDepositPlans] = useState([]);
-  const [revenueRecords, setRevenueRecords] = useState([]);
+  const [rawRevenueRecords, setRawRevenueRecords] = useState([]);
   const [priceList, setPriceList] = useState({ services: [], addons: [] });
   const [studioConfig, setStudioConfig] = useState({
     lineOaBasicId: '',
@@ -147,6 +148,7 @@ export default function App() {
     publicBookingMaxDays: 30,
     enableBodyMapCompareExport: false,
     enablePassportStatementExport: false,
+    enableTestClients: false,
     boundKioskDevices: [],
     kioskRevokedBefore: 0,
     revokedKioskDevices: {},
@@ -173,18 +175,20 @@ export default function App() {
     publicBookingMaxDays: 30,
     enableBodyMapCompareExport: false,
     enablePassportStatementExport: false,
+    enableTestClients: false,
     telegramBotToken: '',
     telegramChatId: '',
     discordWebhookUrl: '',
     internalLinePushEnabled: true
   });
   const [isSavingStudioConfig, setIsSavingStudioConfig] = useState(false);
+  const [isManagingTestClients, setIsManagingTestClients] = useState(false);
   const [studioConfigSaved, setStudioConfigSaved] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
   const [showDailyClosingModal, setShowDailyClosingModal] = useState(false);
   const [showQuickSearch, setShowQuickSearch] = useState(false);
-  const [waitlist, setWaitlist] = useState([]);
-  const [clientFeedbacks, setClientFeedbacks] = useState([]);
+  const [rawWaitlist, setRawWaitlist] = useState([]);
+  const [rawClientFeedbacks, setRawClientFeedbacks] = useState([]);
   const [isRotatingStoreKey, setIsRotatingStoreKey] = useState(false);
   const [payrollSnapshots, setPayrollSnapshots] = useState({});
   const [activeAdvisors, setActiveAdvisors] = useState([]);
@@ -565,6 +569,7 @@ export default function App() {
                 : 30;
             const nextEnableBodyMapCompareExport = Boolean(data.enableBodyMapCompareExport);
             const nextEnablePassportStatementExport = Boolean(data.enablePassportStatementExport);
+            const nextEnableTestClients = Boolean(data.enableTestClients);
             const nextBoundKioskDevices = Array.isArray(data.boundKioskDevices)
               ? data.boundKioskDevices
               : [];
@@ -593,6 +598,7 @@ export default function App() {
               publicBookingMaxDays: nextPublicBookingMaxDays,
               enableBodyMapCompareExport: nextEnableBodyMapCompareExport,
               enablePassportStatementExport: nextEnablePassportStatementExport,
+              enableTestClients: nextEnableTestClients,
               boundKioskDevices: nextBoundKioskDevices,
               kioskRevokedBefore: nextKioskRevokedBefore,
               revokedKioskDevices: nextRevokedKioskDevices
@@ -615,7 +621,8 @@ export default function App() {
               maskClientPhoneForStaff: nextMaskClientPhoneForStaff,
               publicBookingMaxDays: nextPublicBookingMaxDays,
               enableBodyMapCompareExport: nextEnableBodyMapCompareExport,
-              enablePassportStatementExport: nextEnablePassportStatementExport
+              enablePassportStatementExport: nextEnablePassportStatementExport,
+              enableTestClients: nextEnableTestClients
             }));
           }
         },
@@ -893,6 +900,7 @@ export default function App() {
             const detected = [];
             const nowIso = new Date().toISOString();
             appts.forEach((a) => {
+              if (isTestClientRecord(a)) return;
               if (!prevApptsMapRef.current.has(a.id)) {
                 detected.push({
                   id: `new_appt_${a.id}_${Date.now()}`,
@@ -925,7 +933,7 @@ export default function App() {
           }
         }
 
-        setAppointments(appts);
+        setRawAppointments(appts);
       },
       (err) => console.error('appointments 監聽失敗：', err)
     );
@@ -945,7 +953,7 @@ export default function App() {
       (snapshot) => {
         const records = [];
         snapshot.forEach((docSnap) => records.push({ id: docSnap.id, ...docSnap.data() }));
-        setRevenueRecords(records);
+        setRawRevenueRecords(records);
       },
       (err) => console.error('revenueRecords 監聽失敗：', err)
     );
@@ -969,7 +977,7 @@ export default function App() {
         snapshot.forEach((docSnap) => {
           memos[docSnap.id] = docSnap.data();
         });
-        setCustomerMemos(memos);
+        setRawCustomerMemos(memos);
       },
       (err) => console.error('customerMemos 監聽失敗：', err)
     );
@@ -989,6 +997,7 @@ export default function App() {
           const detected = [];
           const nowIso = new Date().toISOString();
           custList.forEach((c) => {
+            if (isTestClientRecord(c)) return;
             const wasNew = prevCustIntakeMapRef.current.get(c.id) === true;
             if (!wasNew && c.hasNewIntake === true) {
               detected.push({
@@ -1006,7 +1015,7 @@ export default function App() {
           emitRealtimeEvents(detected);
         }
 
-        setCustomers(custList);
+        setRawCustomers(custList);
       },
       (err) => console.error('customers 監聽失敗：', err)
     );
@@ -1028,7 +1037,7 @@ export default function App() {
       (snapshot) => {
         const list = [];
         snapshot.forEach((docSnap) => list.push({ id: docSnap.id, ...docSnap.data() }));
-        setWaitlist(list);
+        setRawWaitlist(list);
       },
       (err) => console.error('waitlist 監聽失敗：', err)
     );
@@ -1039,7 +1048,7 @@ export default function App() {
         const list = [];
         snapshot.forEach((docSnap) => list.push({ id: docSnap.id, ...docSnap.data() }));
         list.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
-        setClientFeedbacks(list);
+        setRawClientFeedbacks(list);
       },
       (err) => console.error('client_feedbacks 監聽失敗：', err)
     );
@@ -1122,6 +1131,46 @@ export default function App() {
       unsubNotifConfig();
     };
   }, [currentUser, isBossOrAdmin]);
+
+  // Derived clean slices isolating test clients (and permanently keeping test revenue out of financials)
+  const enableTestClients = Boolean(studioConfig.enableTestClients);
+  const realAppointments = useMemo(
+    () => rawAppointments.filter((a) => !isTestClientRecord(a)),
+    [rawAppointments]
+  );
+  const realRevenueRecords = useMemo(
+    () => rawRevenueRecords.filter((r) => !isTestClientRecord(r)),
+    [rawRevenueRecords]
+  );
+  const realCustomers = useMemo(
+    () => rawCustomers.filter((c) => !isTestClientRecord(c)),
+    [rawCustomers]
+  );
+  const realWaitlist = useMemo(
+    () => rawWaitlist.filter((w) => !isTestClientRecord(w)),
+    [rawWaitlist]
+  );
+  const realClientFeedbacks = useMemo(
+    () => rawClientFeedbacks.filter((f) => !isTestClientRecord(f)),
+    [rawClientFeedbacks]
+  );
+
+  const appointments = enableTestClients ? rawAppointments : realAppointments;
+  const customers = enableTestClients ? rawCustomers : realCustomers;
+  // 正式營收／帳務／報表永遠排除測試個案收銀紀錄
+  const revenueRecords = realRevenueRecords;
+  const customerMemos = useMemo(() => {
+    if (enableTestClients) return rawCustomerMemos;
+    const filtered = {};
+    Object.entries(rawCustomerMemos).forEach(([key, val]) => {
+      if (!isTestClientRecord({ id: key, ...val })) {
+        filtered[key] = val;
+      }
+    });
+    return filtered;
+  }, [rawCustomerMemos, enableTestClients]);
+  const waitlist = enableTestClients ? rawWaitlist : realWaitlist;
+  const clientFeedbacks = enableTestClients ? rawClientFeedbacks : realClientFeedbacks;
 
   // Normalized lookup maps for customers & memos
   const customerByNormPhone = useMemo(() => {
@@ -1267,16 +1316,16 @@ export default function App() {
   const analyticsData = useMemo(() => {
     if (!currentUser || !isBossOrAdmin) return null;
     return calculateTeamPayroll({
-      appointments,
-      revenueRecords,
+      appointments: realAppointments,
+      revenueRecords: realRevenueRecords,
       teamMembers,
       payrollSnapshots,
       month: selectedMonth,
       selectedAdvisorIds: selectedAnalyticsAdvisors
     });
   }, [
-    appointments,
-    revenueRecords,
+    realAppointments,
+    realRevenueRecords,
     teamMembers,
     payrollSnapshots,
     selectedMonth,
@@ -1373,7 +1422,7 @@ export default function App() {
   );
 
   // 操作邏輯（拆至 src/hooks/）
-  const { handleLogin, handleLogout, handleUpdatePassword, handleUpdateCommission, getAdvisorCalendarId, handleUpdateCalendarId, handleUpdateAdvisorProfile, handleUpdateFeedbackStatus, handleTogglePaid, handleUpdateRevenue, handleDeleteRevenue, exportToGoogleSheets, handleSaveStudioConfig, handleMarkCareDone, handleResolveWaitlist, handleDeleteWaitlist, handleRotateStoreKey, handleUnbindCustomerLine, handleRevokeKioskDevice, handleRevokeAllKioskDevices, handleRevokeStaffDevice, handleForceLogoutMember, handleForceLogoutAllOtherDevices, handleAddProduct, handleDeleteProduct, handleAddPlan, handleDeletePlan, handleStartEditPlan, handleSaveEditPlan } = useAdminActions({ currentUser, customerByNormPhone, displayTeam, editPlanForm, editingRevenue, establishStaffSession, isBossOrAdmin, isRotatingStoreKey, loginForm, newPlan, newProduct, payrollSnapshots, priceList, revenueRecords, setAdditionalDates, setAdminTab, setClientFeedbacks, setCurrentUser, setEditPlanForm, setEditingAppt, setEditingPlanId, setEditingRevenue, setIsRotatingStoreKey, setIsSavingStudioConfig, setLoginForm, setNewPlan, setNewProduct, setRangeEndDate, setRangeStartDate, setRealtimeEvents, setReceiptCopied, setReceiptCopyBanner, setShowDailyClosingModal, setShowHistoryModal, setShowLoginModal, setShowPOS, setShowPwdModal, setShowQrModal, setShowRebookModal, setStudioConfig, setStudioConfigDraft, setStudioConfigSaved, setUserNewPwd, studioConfigDraft, teamMembers });
+  const { handleLogin, handleLogout, handleUpdatePassword, handleUpdateCommission, getAdvisorCalendarId, handleUpdateCalendarId, handleUpdateAdvisorProfile, handleUpdateFeedbackStatus, handleTogglePaid, handleUpdateRevenue, handleDeleteRevenue, exportToGoogleSheets, handleSaveStudioConfig, handleToggleTestClients, handleResetTestClients, handlePurgeTestClients, handleMarkCareDone, handleResolveWaitlist, handleDeleteWaitlist, handleRotateStoreKey, handleUnbindCustomerLine, handleRevokeKioskDevice, handleRevokeAllKioskDevices, handleRevokeStaffDevice, handleForceLogoutMember, handleForceLogoutAllOtherDevices, handleAddProduct, handleDeleteProduct, handleAddPlan, handleDeletePlan, handleStartEditPlan, handleSaveEditPlan } = useAdminActions({ currentUser, customerByNormPhone, displayTeam, editPlanForm, editingRevenue, establishStaffSession, isBossOrAdmin, isManagingTestClients, isRotatingStoreKey, loginForm, newPlan, newProduct, payrollSnapshots, priceList, revenueRecords, setAdditionalDates, setAdminTab, setClientFeedbacks: setRawClientFeedbacks, setCurrentUser, setEditPlanForm, setEditingAppt, setEditingPlanId, setEditingRevenue, setIsManagingTestClients, setIsRotatingStoreKey, setIsSavingStudioConfig, setLoginForm, setNewPlan, setNewProduct, setRangeEndDate, setRangeStartDate, setRealtimeEvents, setReceiptCopied, setReceiptCopyBanner, setShowDailyClosingModal, setShowHistoryModal, setShowLoginModal, setShowPOS, setShowPwdModal, setShowQrModal, setShowRebookModal, setStudioConfig, setStudioConfigDraft, setStudioConfigSaved, setUserNewPwd, studioConfigDraft, teamMembers });
   const { handleAddCartItem, handleAddCustomItem, handleClosePos, handleSelectTodayAppt, handleConfirmPayment, handleQuickCheckout, handleOpenPosForCustomer, handleDeductPackage, handleDeductFamilyPackage, handleUpdateApptStatus } = usePosActions({ appointments, calcAdvisor, calcDiscount, calcFinalAmount, cart, cartTotal, currentUser, customItem, customerByNormPhone, customers, getAdvisorCalendarId, isDesignated, isProcessingPkg, isSubmittingPos, isUpdatingStatus, paymentMethod, posApptId, posCustomer, priceList, setCalcAdvisor, setCalcDiscount, setCart, setCustomItem, setIsDesignated, setIsProcessingPkg, setIsSubmittingPos, setIsUpdatingStatus, setPaymentMethod, setPosApptId, setPosCustomer, setReceiptCopied, setReceiptCopyBanner, setShowPOS, teamMembers, todayAppointments });
   const { handleEmptySlotClick, handleOpenNewBooking, handleOpenRebookModal, handleSubmitRebook, handleOpenHistoryModal, handleSaveMemo, handleRemoveBlacklist, handleSubmit, handleSearchAppt, handleInputChange, toggleBodyPart, handleDelete, handleOpenEditModal, handleToggleEditSlot, handleSaveEditAppt, handleClearDeviceMemory } = useBookingActions({ activeAdvisors, calTargetAdvisor, clientSearchPhone, editFormData, editingAppt, formData, getAdvisorCalendarId, isRebooking, isSavingEditAppt, isSubmitting, memoByNormPhone, memoInput, rebookCustomer, rebookFormData, rememberDevice, schedules, setClientAppts, setClientSearchPhone, setClientVerifyName, setConflictError, setEditFormData, setEditingAppt, setFormData, setHasSavedDeviceInfo, setHasSearched, setIsRebooking, setIsSavingEditAppt, setIsSearchingAppt, setIsSubmitting, setMemoInput, setRebookCustomer, setRebookFormData, setRebookSuccessInfo, setShowHistoryModal, setShowRebookModal, setStatusInput, setSuccessData, showHistoryModal, statusInput, studioConfig, teamMembers });
   const { handleMoveAdvisorOrder, handleAddAdvisor, handleDeleteAdvisor, handleToggleAdminVisibility, handleSectionSelect, toggleAdminSlot, toggleExtraDate, handleBatchAddRange, handleSaveSchedule, handleCopyLastWeekSingleDay, handleCopyLastWeekFullWeek, handleDeleteFullDay, handleToggleAdvisor, generatePostSessionAdvice, copyAdvice } = useTeamScheduleActions({ activeAdvisors, additionalDates, adviceMap, currentUser, isAdminHidden, isBossOrAdmin, isReorderingTeam, newAdvisor, rangeEndDate, rangeStartDate, scheduleAdvisorId, scheduleDate, schedules, selectedSlots, setActiveAdvisors, setAdditionalDates, setAdviceMap, setIsReorderingTeam, setIsSavingSchedule, setNewAdvisor, setRangeEndDate, setRangeStartDate, setSelectedSlots, teamMembers });
@@ -1698,6 +1747,28 @@ export default function App() {
         </Suspense>
       )}
 
+      {/* 測試個案演練模式提示條（僅啟用時顯示） */}
+      {currentUser && enableTestClients && (
+        <div className="max-w-7xl mx-auto w-full px-3.5 py-2 rounded-2xl bg-amber-50 border border-amber-300/80 text-amber-950 flex flex-wrap items-center justify-between gap-2 text-xs font-bold shadow-xs">
+          <span className="inline-flex items-center gap-2 min-w-0">
+            <FlaskConical size={15} className="text-amber-700 shrink-0" />
+            <span className="truncate">
+              測試個案模式已開啟・測試操作不會發送外部日曆／LINE 通知，亦不計入正式營收與帳務
+            </span>
+          </span>
+          {isBossOrAdmin && (
+            <button
+              type="button"
+              disabled={isManagingTestClients}
+              onClick={() => handleToggleTestClients(false)}
+              className="shrink-0 px-3 py-1 rounded-lg bg-[#0b1628] hover:bg-[#192039] text-[#e3b5a1] text-[11px] font-black transition-colors disabled:opacity-60"
+            >
+              {isManagingTestClients ? '處理中...' : '立即關閉'}
+            </button>
+          )}
+        </div>
+      )}
+
       {/* 主要頁面架構 */}
       <div className={`max-w-7xl mx-auto w-full flex-1 ${!currentUser ? 'space-y-4' : 'space-y-6'}`}>
         {!currentUser && (
@@ -1750,7 +1821,7 @@ export default function App() {
             teamLoaded={teamLoaded}
             activeAdvisors={activeAdvisors}
             schedules={schedules}
-            appointments={appointments}
+            appointments={realAppointments}
             next28Days={next28Days}
             clientSearchPhone={clientSearchPhone}
             setClientSearchPhone={setClientSearchPhone}
@@ -2071,12 +2142,12 @@ export default function App() {
                     currentUser={currentUser}
                     teamMembers={teamMembers}
                     activeAdvisors={activeAdvisors}
-                    appointments={appointments}
+                    appointments={realAppointments}
                     schedules={schedules}
-                    revenueRecords={revenueRecords}
-                    customers={customers}
-                    waitlist={waitlist}
-                    clientFeedbacks={clientFeedbacks}
+                    revenueRecords={realRevenueRecords}
+                    customers={realCustomers}
+                    waitlist={realWaitlist}
+                    clientFeedbacks={realClientFeedbacks}
                     studioConfig={studioConfig}
                     selectedMonth={selectedMonth}
                     onNavigateTab={(tab) => setAdminTab(tab)}
@@ -2131,6 +2202,10 @@ export default function App() {
                     handleRevokeStaffDevice={handleRevokeStaffDevice}
                     handleForceLogoutMember={handleForceLogoutMember}
                     handleForceLogoutAllOtherDevices={handleForceLogoutAllOtherDevices}
+                    isManagingTestClients={isManagingTestClients}
+                    handleToggleTestClients={handleToggleTestClients}
+                    handleResetTestClients={handleResetTestClients}
+                    handlePurgeTestClients={handlePurgeTestClients}
                     onNavigateTab={(tab) => setAdminTab(tab)}
                   />
                 </Suspense>
@@ -2172,8 +2247,8 @@ export default function App() {
                     selectedMonth={selectedMonth}
                     setSelectedMonth={setSelectedMonth}
                     availableMonths={availableMonths}
-                    appointments={appointments}
-                    revenueRecords={revenueRecords}
+                    appointments={realAppointments}
+                    revenueRecords={realRevenueRecords}
                     teamMembers={teamMembers}
                     payrollSnapshots={payrollSnapshots}
                     loadAllHistory={loadAllHistory}
@@ -2456,8 +2531,8 @@ export default function App() {
       {showDailyClosingModal && currentUser && (
         <Suspense fallback={LAZY_FALLBACK}>
           <DailyClosingModal
-            appointments={appointments}
-            revenueRecords={revenueRecords}
+            appointments={realAppointments}
+            revenueRecords={realRevenueRecords}
             schedules={schedules}
             currentUser={currentUser}
             onClose={() => setShowDailyClosingModal(false)}

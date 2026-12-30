@@ -13,6 +13,11 @@ import {
   writeStaffSession,
   unregisterStaffDevice
 } from '../utils/deviceRegistry';
+import {
+  ensureTestClientsSeeded,
+  seedTestClientsData,
+  purgeTestClientsData
+} from '../utils/testClients';
 
 /**
  * useAdminActions — App.jsx 拆出的操作邏輯（純事件處理器，無 React state）。
@@ -27,6 +32,7 @@ export function useAdminActions(ctx) {
     editingRevenue,
     establishStaffSession,
     isBossOrAdmin,
+    isManagingTestClients,
     isRotatingStoreKey,
     loginForm,
     newPlan,
@@ -42,6 +48,7 @@ export function useAdminActions(ctx) {
     setEditingAppt,
     setEditingPlanId,
     setEditingRevenue,
+    setIsManagingTestClients,
     setIsRotatingStoreKey,
     setIsSavingStudioConfig,
     setLoginForm,
@@ -402,6 +409,16 @@ export function useAdminActions(ctx) {
       const nextEnablePassportStatementExport = Boolean(
         studioConfigDraft.enablePassportStatementExport
       );
+      const nextEnableTestClients = Boolean(studioConfigDraft.enableTestClients);
+      const defaultAdvisor =
+        currentUser && currentUser.role !== 'staff'
+          ? { id: currentUser.id, name: currentUser.name || currentUser.id }
+          : (() => {
+              const firstBookable = (teamMembers || []).find((m) => m.role !== 'staff');
+              return firstBookable
+                ? { id: firstBookable.id, name: firstBookable.name || firstBookable.id }
+                : { id: 'ted', name: 'Ted' };
+            })();
 
       setIsSavingStudioConfig(true);
       try {
@@ -425,6 +442,7 @@ export function useAdminActions(ctx) {
             publicBookingMaxDays: nextPublicBookingMaxDays,
             enableBodyMapCompareExport: nextEnableBodyMapCompareExport,
             enablePassportStatementExport: nextEnablePassportStatementExport,
+            enableTestClients: nextEnableTestClients,
             telegramBotToken: deleteField(),
             telegramChatId: deleteField(),
             discordWebhookUrl: deleteField(),
@@ -442,6 +460,12 @@ export function useAdminActions(ctx) {
           },
           { merge: true }
         );
+        if (nextEnableTestClients) {
+          await ensureTestClientsSeeded(db, {
+            advisorId: defaultAdvisor.id,
+            advisorName: defaultAdvisor.name
+          });
+        }
         setStudioConfigDraft((prev) => ({
           ...prev,
           lineOaBasicId: formattedId,
@@ -461,6 +485,7 @@ export function useAdminActions(ctx) {
           publicBookingMaxDays: nextPublicBookingMaxDays,
           enableBodyMapCompareExport: nextEnableBodyMapCompareExport,
           enablePassportStatementExport: nextEnablePassportStatementExport,
+          enableTestClients: nextEnableTestClients,
           telegramBotToken: cleanTgToken,
           telegramChatId: cleanTgChat,
           discordWebhookUrl: cleanDiscord,
@@ -911,7 +936,111 @@ export function useAdminActions(ctx) {
       }
     };
 
+    const resolveDefaultTestAdvisor = () => {
+      if (currentUser && currentUser.role !== 'staff') {
+        return { id: currentUser.id, name: currentUser.name || currentUser.id };
+      }
+      const firstBookable = (teamMembers || []).find((m) => m.role !== 'staff');
+      return firstBookable
+        ? { id: firstBookable.id, name: firstBookable.name || firstBookable.id }
+        : { id: 'ted', name: 'Ted' };
+    };
+
+    const handleToggleTestClients = async (nextEnabled) => {
+      if (!isBossOrAdmin || isManagingTestClients) return;
+      const enabled = Boolean(nextEnabled);
+      setIsManagingTestClients(true);
+      try {
+        await setDoc(
+          doc(db, 'settings', 'studioConfig'),
+          { enableTestClients: enabled },
+          { merge: true }
+        );
+        setStudioConfigDraft((prev) => ({ ...prev, enableTestClients: enabled }));
+        if (enabled) {
+          await ensureTestClientsSeeded(db, resolveDefaultTestAdvisor());
+        }
+        logAuditEvent(db, {
+          actorId: currentUser?.id,
+          actorName: currentUser?.name,
+          action: 'toggle_test_clients',
+          target: 'studioConfig.enableTestClients',
+          detail: enabled ? '開啟測試個案演練模式並確認示範資料存在' : '關閉測試個案演練模式（三系統隱藏測試個案）'
+        });
+        showToast(
+          enabled
+            ? '已開啟測試個案模式並載入 2 位示範測試個案！'
+            : '已關閉測試個案模式，全系統已隱藏測試個案。',
+          'success'
+        );
+      } catch (err) {
+        showToast('切換測試個案模式失敗：' + err.message, 'error');
+      } finally {
+        setIsManagingTestClients(false);
+      }
+    };
+
+    const handleResetTestClients = async () => {
+      if (!isBossOrAdmin || isManagingTestClients) return;
+      const ok = await confirmDialog(
+        '確定要重置 2 位測試個案資料嗎？\n將恢復為初始套票餘額（8/10 堂）、今日與明日預約，並清除先前練習產生的測試收銀與測試紀錄。'
+      );
+      if (!ok) return;
+      setIsManagingTestClients(true);
+      try {
+        await seedTestClientsData(db, resolveDefaultTestAdvisor());
+        await setDoc(
+          doc(db, 'settings', 'studioConfig'),
+          { enableTestClients: true },
+          { merge: true }
+        );
+        setStudioConfigDraft((prev) => ({ ...prev, enableTestClients: true }));
+        logAuditEvent(db, {
+          actorId: currentUser?.id,
+          actorName: currentUser?.name,
+          action: 'reset_test_clients',
+          target: 'test_clients',
+          detail: '重置 2 位測試個案（0900000001 / 0900000002）初始資料與今日明日預約'
+        });
+        showToast('已重置 2 位測試個案資料並刷新今日／明日預約！', 'success');
+      } catch (err) {
+        showToast('重置測試個案失敗：' + err.message, 'error');
+      } finally {
+        setIsManagingTestClients(false);
+      }
+    };
+
+    const handlePurgeTestClients = async () => {
+      if (!isBossOrAdmin || isManagingTestClients) return;
+      const ok = await confirmDialog(
+        '確定要徹底刪除資料庫中所有測試個案與相關演練紀錄嗎？\n（正式顧客資料完全不受影響，日後可隨時重新開啟建立）'
+      );
+      if (!ok) return;
+      setIsManagingTestClients(true);
+      try {
+        await setDoc(
+          doc(db, 'settings', 'studioConfig'),
+          { enableTestClients: false },
+          { merge: true }
+        );
+        setStudioConfigDraft((prev) => ({ ...prev, enableTestClients: false }));
+        const removed = await purgeTestClientsData(db);
+        logAuditEvent(db, {
+          actorId: currentUser?.id,
+          actorName: currentUser?.name,
+          action: 'purge_test_clients',
+          target: 'test_clients',
+          detail: `徹底清除資料庫所有測試個案與演練紀錄（共清理 ${removed} 筆文件）`
+        });
+        showToast('已徹底清除全部測試資料並關閉測試個案模式！', 'success');
+      } catch (err) {
+        showToast('清除測試資料失敗：' + err.message, 'error');
+      } finally {
+        setIsManagingTestClients(false);
+      }
+    };
+
     // POS handlers
 
-  return { handleLogin, handleLogout, handleUpdatePassword, handleUpdateCommission, getAdvisorCalendarId, handleUpdateCalendarId, handleUpdateAdvisorProfile, handleUpdateFeedbackStatus, handleTogglePaid, handleUpdateRevenue, handleDeleteRevenue, exportToGoogleSheets, handleSaveStudioConfig, handleMarkCareDone, handleResolveWaitlist, handleDeleteWaitlist, handleRotateStoreKey, handleUnbindCustomerLine, handleRevokeKioskDevice, handleRevokeAllKioskDevices, handleRevokeStaffDevice, handleForceLogoutMember, handleForceLogoutAllOtherDevices, handleAddProduct, handleDeleteProduct, handleAddPlan, handleDeletePlan, handleStartEditPlan, handleSaveEditPlan };
+  return { handleLogin, handleLogout, handleUpdatePassword, handleUpdateCommission, getAdvisorCalendarId, handleUpdateCalendarId, handleUpdateAdvisorProfile, handleUpdateFeedbackStatus, handleTogglePaid, handleUpdateRevenue, handleDeleteRevenue, exportToGoogleSheets, handleSaveStudioConfig, handleToggleTestClients, handleResetTestClients, handlePurgeTestClients, handleMarkCareDone, handleResolveWaitlist, handleDeleteWaitlist, handleRotateStoreKey, handleUnbindCustomerLine, handleRevokeKioskDevice, handleRevokeAllKioskDevices, handleRevokeStaffDevice, handleForceLogoutMember, handleForceLogoutAllOtherDevices, handleAddProduct, handleDeleteProduct, handleAddPlan, handleDeletePlan, handleStartEditPlan, handleSaveEditPlan };
 }

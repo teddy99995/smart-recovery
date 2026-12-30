@@ -36,6 +36,7 @@ import {
   buildIntakeUrl
 } from '../utils/bookingSlots';
 import { maskClientPhone } from '../utils/deviceRegistry';
+import { isTestClientRecord } from '../utils/testClients';
 
 const getOffsetDateStr = (baseMs, offsetDays) => {
   const d = new Date(baseMs);
@@ -496,6 +497,11 @@ export default function FrontDeskCheckinView({
                         <span className="text-base font-black text-[#192039]">
                           {appt.name || '未命名客戶'}
                         </span>
+                        {isTestClientRecord(appt) && (
+                          <span className="bg-amber-100 text-amber-900 border border-amber-300/80 text-[10px] font-black px-1.5 py-0.5 rounded">
+                            測試
+                          </span>
+                        )}
                         <span
                           className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${statusBadge.cls}`}
                         >

@@ -7,6 +7,7 @@ import { getDayLabel, sortTimeSlots, getBusinessSlotDateTime } from '../utils/sh
 import { formatBookingTimeRange } from '../utils/bookingSlots';
 import { sendWebhook } from '../utils/webhook';
 import { showToast } from '../utils/uiFeedback';
+import { isTestClientRecord } from '../utils/testClients';
 
 function findContiguousBlocks(availableSlots, count, durationMinutes) {
   const sorted = sortTimeSlots([...new Set(availableSlots)]);
@@ -110,6 +111,7 @@ export default function ClientRescheduleModal({
         await signInAnonymously(auth);
       }
 
+      const isCurrentTest = isTestClientRecord(appt);
       const conflictSnap = await getDocs(
         query(
           collection(db, 'appointments'),
@@ -121,6 +123,7 @@ export default function ClientRescheduleModal({
       conflictSnap.forEach((docSnap) => {
         if (docSnap.id === appt.id) return;
         const d = docSnap.data() || {};
+        if (!isCurrentTest && isTestClientRecord({ id: docSnap.id, ...d })) return;
         if (d.status !== '已取消') {
           (d.timeSlots || []).forEach((sl) => serverBooked.add(sl));
         }
@@ -151,23 +154,25 @@ export default function ClientRescheduleModal({
         rescheduledAt: nowIso
       });
 
-      sendWebhook({
-        action: 'reschedule',
-        appointmentId: appt.id,
-        name: appt.name,
-        phone: appt.phone || '',
-        oldDate: appt.date,
-        oldTime: appt.gasTime || appt.exactDisplayTime || '',
-        oldAdvisorId: advisorId,
-        oldCalendarId: '',
-        date: selectedDate,
-        time: gasTime,
-        advisorId,
-        advisorName: appt.advisorName || '',
-        calendarId: '',
-        service: `[${appt.customerType || '預約'}] ${appt.serviceType || '運動恢復'} (指定：${appt.advisorName || '顧問'})`,
-        needs: updatedNeeds
-      });
+      if (!isCurrentTest) {
+        sendWebhook({
+          action: 'reschedule',
+          appointmentId: appt.id,
+          name: appt.name,
+          phone: appt.phone || '',
+          oldDate: appt.date,
+          oldTime: appt.gasTime || appt.exactDisplayTime || '',
+          oldAdvisorId: advisorId,
+          oldCalendarId: '',
+          date: selectedDate,
+          time: gasTime,
+          advisorId,
+          advisorName: appt.advisorName || '',
+          calendarId: '',
+          service: `[${appt.customerType || '預約'}] ${appt.serviceType || '運動恢復'} (指定：${appt.advisorName || '顧問'})`,
+          needs: updatedNeeds
+        });
+      }
 
       showToast(`✅ 改期成功！已更新為 ${newLabel}`, 'success');
       onRescheduled?.(appt.id, {

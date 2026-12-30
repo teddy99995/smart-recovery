@@ -16,8 +16,17 @@ import {
   Smartphone,
   LogOut,
   Trash2,
-  Lock
+  Lock,
+  FlaskConical,
+  RotateCcw,
+  Copy,
+  ExternalLink
 } from 'lucide-react';
+import { db } from '../config/firebase';
+import { SUITE_URLS, copyToClipboard } from '../utils/shared';
+import { openWithSso } from '../utils/sso';
+import { showToast } from '../utils/uiFeedback';
+import { TEST_CLIENT_PROFILES } from '../utils/testClients';
 
 const formatDeviceTime = (ts) => {
   if (!ts) return '未知時間';
@@ -131,6 +140,10 @@ export default function SystemSettingsView({
   handleRevokeStaffDevice,
   handleForceLogoutMember,
   handleForceLogoutAllOtherDevices,
+  isManagingTestClients = false,
+  handleToggleTestClients,
+  handleResetTestClients,
+  handlePurgeTestClients,
   onNavigateTab
 }) {
   const [openSections, setOpenSections] = useState({
@@ -138,6 +151,7 @@ export default function SystemSettingsView({
     bookingRules: false,
     permissions: false,
     lineNotify: false,
+    testMode: false,
     security: false
   });
 
@@ -153,6 +167,7 @@ export default function SystemSettingsView({
       bookingRules: next,
       permissions: next,
       lineNotify: next,
+      testMode: next,
       security: next
     });
   };
@@ -886,7 +901,113 @@ export default function SystemSettingsView({
           </div>
         </SettingsAccordion>
 
-        {/* 4. 管理快捷入口 */}
+        {/* 4. 測試個案與演練模式（預設收合） */}
+        <SettingsAccordion
+          isOpen={openSections.testMode}
+          onToggle={() => toggleSection('testMode')}
+          icon={<FlaskConical size={18} className="text-amber-700" />}
+          title="測試個案與演練模式（新進訓練／功能測試）"
+          summary={
+            studioConfig?.enableTestClients
+              ? '目前：已開啟（2 位示範測試個案顯示中）'
+              : '目前：已關閉（全系統隱藏測試個案）'
+          }
+          accentClass="bg-gradient-to-br from-[#fdf8f0] via-[#faf9f6] to-[#f6f5f0] border-amber-300/60"
+        >
+          <div className="space-y-4 pt-2">
+            <ToggleRow
+              checked={Boolean(studioConfig?.enableTestClients)}
+              onChange={(val) => handleToggleTestClients?.(val)}
+              title="開啟測試個案模式（三系統同步顯示測試個案）"
+              description="開啟後立即自動建立／顯示 2 位完整示範測試個案（含套票、家人共用、前後身體圖與護照曲線）；關閉後三系統與顧客護照立即全數隱藏。"
+            />
+
+            <div className="rounded-xl bg-amber-50/90 border border-amber-200/90 px-3.5 py-2.5 text-[11px] sm:text-xs font-bold text-amber-950 leading-relaxed">
+              安全隔離保護：測試個案（0900-000-001 / 0900-000-002）不會寫入 Google 日曆、不會發送 LINE／Telegram 推播、不會佔用正式預約名額，亦絕不計入正式營收、薪資分潤、日結關帳與財務大腦。
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {TEST_CLIENT_PROFILES.map((profile) => (
+                <div
+                  key={profile.phone}
+                  className="bg-white border border-stone-200/90 rounded-2xl p-4 space-y-2.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-sm font-black text-[#192039] truncate">
+                        {profile.name}
+                      </div>
+                      <div className="text-[11px] font-bold text-[#8e5b46] mt-0.5">
+                        {profile.roleLabel}
+                      </div>
+                    </div>
+                    <span className="shrink-0 bg-amber-100 text-amber-900 border border-amber-300/80 text-[10px] font-black px-2 py-0.5 rounded-full tabular-nums">
+                      {profile.displayPhone}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-600 leading-relaxed">
+                    {profile.summary}
+                  </p>
+                  <p className="text-[11px] font-bold text-slate-500">
+                    護照姓名核對可輸入：<span className="text-[#192039]">{profile.verifyHint}</span>
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ok = await copyToClipboard(profile.phone);
+                        if (ok) {
+                          showToast(`已複製測試門號：${profile.phone}`, 'success');
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#f6f5f0] hover:bg-stone-200/80 border border-stone-200 text-[11px] font-bold text-[#192039] transition-colors"
+                    >
+                      <Copy size={12} /> 複製門號
+                    </button>
+                    {Boolean(studioConfig?.enableTestClients) && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openWithSso(db, {
+                            targetBaseUrl: SUITE_URLS.medical,
+                            user: currentUser,
+                            params: { phone: profile.phone }
+                          })
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0b1628] hover:bg-[#192039] text-[#e3b5a1] text-[11px] font-bold transition-colors"
+                      >
+                        <ExternalLink size={12} /> 服務紀錄庫檢視
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-stone-200/80">
+              <button
+                type="button"
+                disabled={isManagingTestClients}
+                onClick={() => handleResetTestClients?.()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-[#f6f5f0] border border-stone-300/90 text-xs font-black text-[#192039] transition-colors disabled:opacity-60"
+              >
+                <RotateCcw size={13} />
+                <span>{isManagingTestClients ? '處理中...' : '重置測試個案資料（刷新今日／明日預約）'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={isManagingTestClients}
+                onClick={() => handlePurgeTestClients?.()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200/90 text-xs font-bold text-rose-700 transition-colors disabled:opacity-60"
+              >
+                <Trash2 size={13} />
+                <span>徹底清除全部測試資料</span>
+              </button>
+            </div>
+          </div>
+        </SettingsAccordion>
+
+        {/* 5. 管理快捷入口 */}
         <SettingsAccordion
           isOpen={openSections.security}
           onToggle={() => toggleSection('security')}

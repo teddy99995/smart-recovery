@@ -12,6 +12,7 @@ import {
   getRequiredSlotsForBooking
 } from '../utils/bookingSlots';
 import { sendWebhook } from '../utils/webhook';
+import { isTestClientPhone, isTestClientRecord } from '../utils/testClients';
 
 /**
  * useBookingActions — App.jsx 拆出的操作邏輯（純事件處理器，無 React state）。
@@ -149,6 +150,7 @@ export function useBookingActions(ctx) {
         customNeeds || (isFirstTime === 'yes' ? '內部代約首次來店' : '現場預約下次');
 
       try {
+        const isRebookTest = isTestClientPhone(cleanRebookPhone);
         // Server-side double-booking check
         const q = query(
           collection(db, 'appointments'),
@@ -159,6 +161,7 @@ export function useBookingActions(ctx) {
         const serverBooked = [];
         snap.forEach((docSnap) => {
           const d = docSnap.data();
+          if (!isRebookTest && isTestClientRecord({ id: docSnap.id, ...d })) return;
           if (d.status !== '已取消') {
             serverBooked.push(...(d.timeSlots || []));
           }
@@ -195,23 +198,26 @@ export function useBookingActions(ctx) {
           gasTime,
           needs: finalNeeds,
           status: 'confirmed',
-          createdAt: new Date().toISOString()
+          createdAt: new Date().toISOString(),
+          ...(isRebookTest ? { isTestClient: true } : {})
         });
 
-        sendWebhook({
-          action: 'new',
-          appointmentId: rebookDocRef.id,
-          advisorId: rebookFormData.consultant,
-          advisorName: finalAdvisorName,
-          calendarId: getAdvisorCalendarId(rebookFormData.consultant),
-          name: cleanRebookName,
-          date: rebookFormData.date,
-          time: gasTime,
-          service: `[${customerTypeStr}] ${rebookFormData.service} (指定：${finalAdvisorName})`,
-          phone: cleanRebookPhone || rebookCustomer.phone,
-          needs: customNeeds || (isFirstTime === 'yes' ? '內部代約首次來店' : '現場直接預約下次'),
-          ...(intakeUrl ? { intakeUrl } : {})
-        });
+        if (!isRebookTest) {
+          sendWebhook({
+            action: 'new',
+            appointmentId: rebookDocRef.id,
+            advisorId: rebookFormData.consultant,
+            advisorName: finalAdvisorName,
+            calendarId: getAdvisorCalendarId(rebookFormData.consultant),
+            name: cleanRebookName,
+            date: rebookFormData.date,
+            time: gasTime,
+            service: `[${customerTypeStr}] ${rebookFormData.service} (指定：${finalAdvisorName})`,
+            phone: cleanRebookPhone || rebookCustomer.phone,
+            needs: customNeeds || (isFirstTime === 'yes' ? '內部代約首次來店' : '現場直接預約下次'),
+            ...(intakeUrl ? { intakeUrl } : {})
+          });
+        }
 
         if (setRebookSuccessInfo) {
           setRebookSuccessInfo({
@@ -384,6 +390,8 @@ export function useBookingActions(ctx) {
         let finalAdvisorName = '顧問團隊';
         let wasAutoAssigned = false;
 
+        const isSubmitTest = isTestClientPhone(cleanPhone);
+
         if (formData.advisorId === 'any') {
           // Fetch all appointments for that date to check real availability across active advisors
           const dateQuery = query(collection(db, 'appointments'), where('date', '==', formData.date));
@@ -391,6 +399,7 @@ export function useBookingActions(ctx) {
           const bookedByAdvisor = {};
           dateSnap.forEach((docSnap) => {
             const d = docSnap.data();
+            if (!isSubmitTest && isTestClientRecord({ id: docSnap.id, ...d })) return;
             if (d.status !== '已取消' && d.advisorId) {
               if (!bookedByAdvisor[d.advisorId]) bookedByAdvisor[d.advisorId] = new Set();
               (d.timeSlots || []).forEach((s) => bookedByAdvisor[d.advisorId].add(s));
@@ -438,6 +447,7 @@ export function useBookingActions(ctx) {
           const serverAppointments = [];
           querySnapshot.forEach((docSnap) => {
             const data = docSnap.data();
+            if (!isSubmitTest && isTestClientRecord({ id: docSnap.id, ...data })) return;
             if (data.status !== '已取消') {
               serverAppointments.push(...(data.timeSlots || []));
             }
@@ -482,7 +492,8 @@ export function useBookingActions(ctx) {
           exactDisplayTime,
           gasTime,
           status: 'confirmed',
-          createdAt: new Date().toISOString()
+          createdAt: new Date().toISOString(),
+          ...(isSubmitTest ? { isTestClient: true } : {})
         });
 
         const webhookNeeds =
@@ -496,20 +507,22 @@ export function useBookingActions(ctx) {
             .filter(Boolean)
             .join('｜') || '無';
 
-        sendWebhook({
-          action: 'new',
-          appointmentId: apptDocRef.id,
-          advisorId: finalAdvisorId,
-          advisorName: finalAdvisorName,
-          calendarId: getAdvisorCalendarId(finalAdvisorId),
-          name: formData.name,
-          date: formData.date,
-          time: gasTime,
-          service: `[${customerTypeStr}] ${formData.serviceType} (${wasAutoAssigned ? '系統指派' : '指定'}：${finalAdvisorName})`,
-          phone: cleanPhone || '未提供',
-          needs: webhookNeeds,
-          ...(intakeUrl ? { intakeUrl } : {})
-        });
+        if (!isSubmitTest) {
+          sendWebhook({
+            action: 'new',
+            appointmentId: apptDocRef.id,
+            advisorId: finalAdvisorId,
+            advisorName: finalAdvisorName,
+            calendarId: getAdvisorCalendarId(finalAdvisorId),
+            name: formData.name,
+            date: formData.date,
+            time: gasTime,
+            service: `[${customerTypeStr}] ${formData.serviceType} (${wasAutoAssigned ? '系統指派' : '指定'}：${finalAdvisorName})`,
+            phone: cleanPhone || '未提供',
+            needs: webhookNeeds,
+            ...(intakeUrl ? { intakeUrl } : {})
+          });
+        }
 
         try {
           if (rememberDevice !== false) {
@@ -564,6 +577,12 @@ export function useBookingActions(ctx) {
       const rawInput = clientSearchPhone.trim();
       const normPhone = normalizeContact(rawInput);
       if (!normPhone) return;
+
+      if (isTestClientPhone(normPhone) && !studioConfig?.enableTestClients) {
+        setClientAppts([]);
+        setHasSearched(true);
+        return;
+      }
 
       setIsSearchingAppt(true);
       try {
@@ -638,16 +657,18 @@ export function useBookingActions(ctx) {
       if (await confirmDialog(confirmMsg)) {
         try {
           await deleteDoc(doc(db, 'appointments', appt.id));
-          sendWebhook({
-            action: 'delete',
-            appointmentId: appt.id,
-            advisorId: appt.advisorId || '',
-            advisorName: appt.advisorName || '',
-            calendarId: getAdvisorCalendarId(appt.advisorId),
-            name: appt.name,
-            date: appt.date,
-            time: appt.gasTime || appt.exactDisplayTime || ''
-          });
+          if (!isTestClientRecord(appt)) {
+            sendWebhook({
+              action: 'delete',
+              appointmentId: appt.id,
+              advisorId: appt.advisorId || '',
+              advisorName: appt.advisorName || '',
+              calendarId: getAdvisorCalendarId(appt.advisorId),
+              name: appt.name,
+              date: appt.date,
+              time: appt.gasTime || appt.exactDisplayTime || ''
+            });
+          }
         } catch (error) {
           showToast('刪除失敗：' + error.message);
         }
@@ -711,6 +732,7 @@ export function useBookingActions(ctx) {
 
       setIsSavingEditAppt(true);
       try {
+        const isEditingTest = isTestClientRecord(editingAppt);
         // Server-side double-booking verification (excluding the appointment being edited)
         const conflictQuery = query(
           collection(db, 'appointments'),
@@ -722,6 +744,7 @@ export function useBookingActions(ctx) {
         conflictSnap.forEach((docSnap) => {
           if (docSnap.id === editingAppt.id) return;
           const d = docSnap.data();
+          if (!isEditingTest && isTestClientRecord({ id: docSnap.id, ...d })) return;
           if (d.status !== '已取消') {
             serverBooked.push(...(d.timeSlots || []));
           }
@@ -746,23 +769,25 @@ export function useBookingActions(ctx) {
           },
           { merge: true }
         );
-        sendWebhook({
-          action: 'reschedule',
-          appointmentId: editingAppt.id,
-          name: editingAppt.name,
-          phone: editingAppt.phone || '',
-          oldDate: editingAppt.date,
-          oldTime: editingAppt.gasTime || editingAppt.exactDisplayTime || '',
-          oldAdvisorId: editingAppt.advisorId || '',
-          oldCalendarId: getAdvisorCalendarId(editingAppt.advisorId),
-          date: editFormData.date,
-          time: gasTime,
-          advisorId: editFormData.advisorId,
-          advisorName: finalAdvisorName,
-          calendarId: getAdvisorCalendarId(editFormData.advisorId),
-          service: `[${editingAppt.customerType || '預約'}] ${editingAppt.serviceType || '一般服務'} (指定：${finalAdvisorName})`,
-          needs: updatedNeeds.trim()
-        });
+        if (!isEditingTest) {
+          sendWebhook({
+            action: 'reschedule',
+            appointmentId: editingAppt.id,
+            name: editingAppt.name,
+            phone: editingAppt.phone || '',
+            oldDate: editingAppt.date,
+            oldTime: editingAppt.gasTime || editingAppt.exactDisplayTime || '',
+            oldAdvisorId: editingAppt.advisorId || '',
+            oldCalendarId: getAdvisorCalendarId(editingAppt.advisorId),
+            date: editFormData.date,
+            time: gasTime,
+            advisorId: editFormData.advisorId,
+            advisorName: finalAdvisorName,
+            calendarId: getAdvisorCalendarId(editFormData.advisorId),
+            service: `[${editingAppt.customerType || '預約'}] ${editingAppt.serviceType || '一般服務'} (指定：${finalAdvisorName})`,
+            needs: updatedNeeds.trim()
+          });
+        }
         showToast(`✅ 改期成功！\n已更新為：${newDateStr}`);
         setEditingAppt(null);
       } catch (error) {

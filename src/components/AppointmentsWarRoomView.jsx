@@ -29,6 +29,7 @@ import {
   isAppointmentExtraTime,
 } from '../utils/bookingSlots';
 import { maskClientPhone } from '../utils/deviceRegistry';
+import { isTestClientRecord } from '../utils/testClients';
 import TomorrowRemindersCard from './TomorrowRemindersCard';
 import WaitlistRadarCard from './WaitlistRadarCard';
 import FollowUpCareCard from './FollowUpCareCard';
@@ -245,6 +246,11 @@ export default function AppointmentsWarRoomView({
             <div className="pl-2">
               <div className="flex items-center gap-2 mb-2 flex-wrap">
                 <span className="font-bold text-lg text-[#192039] tracking-tight">{appt.name}</span>
+                {isTestClientRecord(appt) && (
+                  <span className="bg-amber-100 text-amber-900 border border-amber-300/80 text-[10px] font-black px-1.5 py-0.5 rounded">
+                    測試
+                  </span>
+                )}
                 <span className="text-[11px] bg-[#f6f5f0] border border-stone-200/80 px-2 py-0.5 rounded-md font-bold text-slate-600">
                   {appt.customerType}
                 </span>

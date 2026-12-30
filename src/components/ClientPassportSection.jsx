@@ -49,6 +49,7 @@ import {
 import LineBindCard from './LineBindCard';
 import ClientRescheduleModal from './ClientRescheduleModal';
 import PwaInstallPrompt from './PwaInstallPrompt';
+import { isTestClientPhone } from '../utils/testClients';
 
 const maskPhone = maskClientPhone;
 
@@ -101,12 +102,29 @@ export default function ClientPassportSection({
 
   const normPhone = normalizeContact(searchPhone || clientAppts?.[0]?.phone || '');
   const todayStr = getLocalDateStr();
+  const isTestModeEnabled = Boolean(studioConfig?.enableTestClients);
+  const isViewingTestClient = isTestClientPhone(normPhone);
 
   useEffect(() => {
     if (!normPhone) return undefined;
     let cancelled = false;
 
     const loadPassport = async () => {
+      if (isTestClientPhone(normPhone) && !isTestModeEnabled) {
+        if (!cancelled) {
+          setPassportData({
+            phone: normPhone,
+            customer: null,
+            sharedHolder: null,
+            familyMembers: [],
+            homeworks: [],
+            recordsCount: 0,
+            careStatus: 'active',
+            loading: false
+          });
+        }
+        return;
+      }
       setPassportData((prev) => ({ ...prev, loading: true }));
       try {
         if (!auth.currentUser) {
@@ -195,7 +213,7 @@ export default function ClientPassportSection({
     return () => {
       cancelled = true;
     };
-  }, [normPhone]);
+  }, [normPhone, isTestModeEnabled]);
 
   const handleConfirmAttendanceWeb = async (appt) => {
     if (!appt?.id || confirmingId) return;
@@ -240,18 +258,20 @@ export default function ClientPassportSection({
         cancelledBy: 'client_self',
         cancelledAt: nowIso
       });
-      sendWebhook({
-        action: 'cancel',
-        cancelledBy: 'client_self',
-        appointmentId: appt.id,
-        advisorId: appt.advisorId || '',
-        advisorName: appt.advisorName || '',
-        calendarId: '',
-        name: appt.name,
-        date: appt.date,
-        time: appt.gasTime || appt.exactDisplayTime || '',
-        service: appt.serviceType || ''
-      });
+      if (!isTestClientPhone(normPhone)) {
+        sendWebhook({
+          action: 'cancel',
+          cancelledBy: 'client_self',
+          appointmentId: appt.id,
+          advisorId: appt.advisorId || '',
+          advisorName: appt.advisorName || '',
+          calendarId: '',
+          name: appt.name,
+          date: appt.date,
+          time: appt.gasTime || appt.exactDisplayTime || '',
+          service: appt.serviceType || ''
+        });
+      }
       onClientApptsChange?.((prev) =>
         prev.map((a) => (a.id === appt.id ? { ...a, status: '已取消' } : a))
       );
@@ -719,6 +739,11 @@ export default function ClientPassportSection({
           )}
           {/* 專業恢復階段與里程碑 */}
           <div className="flex flex-wrap items-center gap-1.5 pt-2">
+            {isViewingTestClient && isTestModeEnabled && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-300/20 border border-amber-300/50 text-amber-200 text-[11px] font-black">
+                測試示範護照
+              </span>
+            )}
             <span
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
                 careStatus === 'maintenance'

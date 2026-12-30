@@ -5,6 +5,7 @@ import { normalizeContact, getLocalDateStr } from '../utils/shared';
 import { resolveQuickCheckoutPrice } from '../utils/bookingSlots';
 import { sendWebhook } from '../utils/webhook';
 import { logAuditEvent } from '../utils/audit';
+import { isTestClientPhone, isTestClientRecord } from '../utils/testClients';
 
 
 const buildLineReceiptMessage = ({
@@ -218,6 +219,9 @@ export function usePosActions(ctx) {
       const shouldCreateWalkInAppt =
         !linkedAppt && Boolean(cleanPhone) && (hasNonDepositItem || totalAddedSessions === 0);
 
+      const isTestPosClient =
+        isTestClientPhone(cleanPhone) || isTestClientRecord(matchedCust) || isTestClientRecord(linkedAppt);
+
       setIsSubmittingPos(true);
       try {
         let updatedRemaining = null;
@@ -245,7 +249,8 @@ export function usePosActions(ctx) {
             isDeposit: totalAddedSessions > 0,
             items: cart,
             isDesignated,
-            isPackageDeduction: false
+            isPackageDeduction: false,
+            ...(isTestPosClient ? { isTestClient: true } : {})
           };
 
           if (cleanPhone) {
@@ -294,7 +299,8 @@ export function usePosActions(ctx) {
             const custUpdate = {
               name: finalCustName,
               phone: cleanPhone,
-              packageLogs: nextLogs.slice(-30)
+              packageLogs: nextLogs.slice(-30),
+              ...(isTestPosClient ? { isTestClient: true } : {})
             };
             if (totalAddedSessions > 0) {
               custUpdate.totalSessions = currentTotal + totalAddedSessions;
@@ -328,7 +334,8 @@ export function usePosActions(ctx) {
               customerType: matchedCust ? '舊客保養' : '首次評估',
               status: '已完成',
               isRecordWritten: false,
-              createdAt: nowIso
+              createdAt: nowIso,
+              ...(isTestPosClient ? { isTestClient: true } : {})
             });
           }
         });
@@ -504,6 +511,7 @@ export function usePosActions(ctx) {
           );
 
           const nowIso = new Date().toISOString();
+          const isTestSelfPkg = isTestClientRecord(appt) || isTestClientRecord(cust);
           transaction.set(revRef, {
             date: nowIso,
             dateStr: getLocalDateStr(),
@@ -516,7 +524,8 @@ export function usePosActions(ctx) {
             apptId: appt.id,
             items: [{ name: `[套票核銷] ${appt.serviceType}`, price: 0, qty: 1, isBase: true }],
             isDesignated: false,
-            isPackageDeduction: true
+            isPackageDeduction: true,
+            ...(isTestSelfPkg ? { isTestClient: true } : {})
           });
         });
 
@@ -665,6 +674,7 @@ export function usePosActions(ctx) {
           );
 
           const nowIso = new Date().toISOString();
+          const isTestFamilyPkg = isTestClientRecord(appt) || isTestClientRecord(mainCust);
           transaction.set(revRef, {
             date: nowIso,
             dateStr: getLocalDateStr(),
@@ -684,7 +694,8 @@ export function usePosActions(ctx) {
               }
             ],
             isDesignated: false,
-            isPackageDeduction: true
+            isPackageDeduction: true,
+            ...(isTestFamilyPkg ? { isTestClient: true } : {})
           });
         });
 
@@ -809,7 +820,7 @@ export function usePosActions(ctx) {
           });
         }
 
-        if (newStatus === '已取消') {
+        if (newStatus === '已取消' && !isTestClientRecord(appt)) {
           sendWebhook({
             action: 'cancel',
             appointmentId: appt.id,
