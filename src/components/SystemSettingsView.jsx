@@ -661,6 +661,36 @@ export default function SystemSettingsView({
                 description="當日額滿時允許客戶登記候補，釋出時段可即時通知。"
               />
             </div>
+
+            <div className="pt-2 space-y-2.5 border-t border-stone-200/80">
+              <div className="text-[11px] sm:text-xs font-black text-[#192039] tracking-wide">
+                專業評估圖卡與護照電子明細匯出（預設關閉，需要時可隨時開啟）
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <ToggleRow
+                  checked={Boolean(studioConfigDraft.enableBodyMapCompareExport)}
+                  onChange={(val) =>
+                    setStudioConfigDraft((prev) => ({
+                      ...prev,
+                      enableBodyMapCompareExport: val
+                    }))
+                  }
+                  title="開放服務紀錄庫「身體評估前後對比圖」匯出"
+                  description="預設關閉。開啟後，顧問可於服務紀錄庫對比視窗匯出品牌評估圖卡（預設啟用姓名去識別化遮罩）。"
+                />
+                <ToggleRow
+                  checked={Boolean(studioConfigDraft.enablePassportStatementExport)}
+                  onChange={(val) =>
+                    setStudioConfigDraft((prev) => ({
+                      ...prev,
+                      enablePassportStatementExport: val
+                    }))
+                  }
+                  title="開放顧客護照「電子核銷明細單」下載"
+                  description="預設關閉。開啟後，顧客可於專屬護照「堂數存摺」按需下載深黑金電子核銷明細單。"
+                />
+              </div>
+            </div>
           </div>
         </SettingsAccordion>
 

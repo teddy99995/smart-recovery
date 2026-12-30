@@ -145,6 +145,8 @@ export default function App() {
     staffIdleLogoutMinutes: 120,
     maskClientPhoneForStaff: false,
     publicBookingMaxDays: 30,
+    enableBodyMapCompareExport: false,
+    enablePassportStatementExport: false,
     boundKioskDevices: [],
     kioskRevokedBefore: 0,
     revokedKioskDevices: {},
@@ -169,6 +171,8 @@ export default function App() {
     staffIdleLogoutMinutes: 120,
     maskClientPhoneForStaff: false,
     publicBookingMaxDays: 30,
+    enableBodyMapCompareExport: false,
+    enablePassportStatementExport: false,
     telegramBotToken: '',
     telegramChatId: '',
     discordWebhookUrl: '',
@@ -559,6 +563,8 @@ export default function App() {
               data.publicBookingMaxDays !== undefined
                 ? Math.max(7, Math.min(365, Math.round(Number(data.publicBookingMaxDays) || 30)))
                 : 30;
+            const nextEnableBodyMapCompareExport = Boolean(data.enableBodyMapCompareExport);
+            const nextEnablePassportStatementExport = Boolean(data.enablePassportStatementExport);
             const nextBoundKioskDevices = Array.isArray(data.boundKioskDevices)
               ? data.boundKioskDevices
               : [];
@@ -585,6 +591,8 @@ export default function App() {
               staffIdleLogoutMinutes: nextStaffIdleLogoutMinutes,
               maskClientPhoneForStaff: nextMaskClientPhoneForStaff,
               publicBookingMaxDays: nextPublicBookingMaxDays,
+              enableBodyMapCompareExport: nextEnableBodyMapCompareExport,
+              enablePassportStatementExport: nextEnablePassportStatementExport,
               boundKioskDevices: nextBoundKioskDevices,
               kioskRevokedBefore: nextKioskRevokedBefore,
               revokedKioskDevices: nextRevokedKioskDevices
@@ -605,7 +613,9 @@ export default function App() {
               requirePassportNameVerify: nextRequirePassportNameVerify,
               staffIdleLogoutMinutes: nextStaffIdleLogoutMinutes,
               maskClientPhoneForStaff: nextMaskClientPhoneForStaff,
-              publicBookingMaxDays: nextPublicBookingMaxDays
+              publicBookingMaxDays: nextPublicBookingMaxDays,
+              enableBodyMapCompareExport: nextEnableBodyMapCompareExport,
+              enablePassportStatementExport: nextEnablePassportStatementExport
             }));
           }
         },
@@ -2448,6 +2458,7 @@ export default function App() {
           <DailyClosingModal
             appointments={appointments}
             revenueRecords={revenueRecords}
+            schedules={schedules}
             currentUser={currentUser}
             onClose={() => setShowDailyClosingModal(false)}
           />

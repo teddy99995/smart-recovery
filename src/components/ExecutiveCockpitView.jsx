@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -16,6 +16,7 @@ import {
   QrCode,
   Radar,
   Settings,
+  Share2,
   ShieldAlert,
   ShieldCheck,
   TrendingDown,
@@ -35,6 +36,8 @@ import {
   normalizeContact
 } from '../utils/shared';
 import { openWithSso } from '../utils/sso';
+
+const ExecutiveBriefingCardModal = lazy(() => import('./ExecutiveBriefingCardModal'));
 
 const WEEKDAYS_ZH = ['日', '一', '二', '三', '四', '五', '六'];
 
@@ -125,6 +128,7 @@ export default function ExecutiveCockpitView({
   const [isTeamOpen, setIsTeamOpen] = useState(false);
   const [isTimelineOpen, setIsTimelineOpen] = useState(false);
   const [isModulesOpen, setIsModulesOpen] = useState(false);
+  const [showBriefingCard, setShowBriefingCard] = useState(false);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -249,6 +253,23 @@ export default function ExecutiveCockpitView({
     const scheduledAdvisorIds = new Set(todaySchedules.map((s) => s.advisorId));
     const isStudioOpenNow = (taipeiHour >= 9 || taipeiHour < 2) && scheduledAdvisorIds.size > 0;
 
+    // 明日預約與排班產能預告
+    const tomorrowActiveAppts = (appointments || []).filter(
+      (a) => a.date === tomorrowStr && a.status !== '已取消'
+    );
+    const tomorrowSchedules = (schedules || []).filter(
+      (s) => s.date === tomorrowStr && Array.isArray(s.slots) && s.slots.length > 0
+    );
+    const tomorrowBookedSlots = tomorrowActiveAppts.reduce(
+      (sum, a) => sum + (Array.isArray(a.timeSlots) ? a.timeSlots.length : 0),
+      0
+    );
+    const tomorrowTotalSlots = tomorrowSchedules.reduce((sum, s) => sum + s.slots.length, 0);
+    const tomorrowUtilizationPct =
+      tomorrowTotalSlots > 0
+        ? Math.min(100, Math.round((tomorrowBookedSlots / tomorrowTotalSlots) * 100))
+        : 0;
+
     // 3. 異常與待辦雷達
     const lowFeedbackCount = (clientFeedbacks || []).filter(
       (f) => Number(f.rating) <= 3 && f.followUpStatus !== 'resolved'
@@ -333,6 +354,9 @@ export default function ExecutiveCockpitView({
       utilizationPct,
       scheduledAdvisorCount: scheduledAdvisorIds.size,
       isStudioOpenNow,
+      tomorrowApptsCount: tomorrowActiveAppts.length,
+      tomorrowTotalSlots,
+      tomorrowUtilizationPct,
       lowFeedbackCount,
       tomorrowUnremindedCount,
       activeWaitlistCount,
@@ -511,6 +535,13 @@ export default function ExecutiveCockpitView({
                 className="h-8 px-3 rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/15 text-white/90 text-xs font-bold inline-flex items-center gap-1 transition-colors"
               >
                 <ShieldCheck size={13} className="text-[#9aa486]" /> 日結核對
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowBriefingCard(true)}
+                className="h-8 px-3 rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-[#e3b5a1]/35 text-[#e3b5a1] text-xs font-bold inline-flex items-center gap-1 transition-colors"
+              >
+                <Share2 size={13} /> 戰報圖卡
               </button>
               <button
                 type="button"
@@ -960,6 +991,19 @@ export default function ExecutiveCockpitView({
           )}
         </div>
       </section>
+
+      {showBriefingCard && (
+        <Suspense fallback={null}>
+          <ExecutiveBriefingCardModal
+            open={showBriefingCard}
+            onClose={() => setShowBriefingCard(false)}
+            clock={clock}
+            metrics={metrics}
+            closingData={closingData}
+            currentUser={currentUser}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

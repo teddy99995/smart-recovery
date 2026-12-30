@@ -7,8 +7,27 @@ import { sendWebhook } from '../utils/webhook';
 import { logAuditEvent } from '../utils/audit';
 
 
-const buildLineReceiptMessage = ({ name, date, time, service, paymentSummary, remaining }) =>
-  `【智理運動恢復｜服務與堂數確認】\nHi ${name}，感謝您今日來訪！\n📅 日期：${date} ${time}\n💆 項目：${service}\n💰 紀錄：${paymentSummary}\n🎫 套票剩餘：${remaining} 堂\n若有任何問題隨時 LINE 告訴我們，祝您身體輕鬆舒暢！`;
+const buildLineReceiptMessage = ({
+  name,
+  date,
+  time,
+  advisorName,
+  service,
+  paymentSummary,
+  remaining
+}) =>
+  [
+    '智理運動恢復 Smart Recovery｜服務與堂數核銷明細',
+    '────────────────────',
+    `貴賓姓名：${name}`,
+    `服務時段：${`${date || ''} ${time || ''}`.trim()}`,
+    ...(advisorName && advisorName !== '未知' ? [`負責顧問：${advisorName}`] : []),
+    `服務項目：${service}`,
+    `本次紀錄：${paymentSummary}`,
+    `方案餘額：剩餘 ${remaining} 堂`,
+    '────────────────────',
+    '線上護照與明細查詢：https://smart-recovery-studio.vercel.app'
+  ].join('\n');
 
 /**
  * usePosActions — App.jsx 拆出的操作邏輯（純事件處理器，無 React state）。
@@ -330,6 +349,7 @@ export function usePosActions(ctx) {
             name: finalCustName,
             date: receiptDate,
             time: receiptTime,
+            advisorName,
             service: summaryItemsStr,
             paymentSummary: receiptPaymentSummary,
             remaining: receiptRemaining
@@ -509,6 +529,7 @@ export function usePosActions(ctx) {
             name: receiptName,
             date: receiptDate,
             time: receiptTimeStr,
+            advisorName: appt.advisorName || currentUser?.name || '',
             service: receiptService,
             paymentSummary: '套票核銷 1 堂',
             remaining: finalRemaining
@@ -677,6 +698,7 @@ export function usePosActions(ctx) {
             name: receiptName,
             date: receiptDate,
             time: receiptTimeStr,
+            advisorName: appt.advisorName || currentUser?.name || '',
             service: receiptService,
             paymentSummary: receiptPaymentSummary,
             remaining: finalRemaining

@@ -446,7 +446,7 @@ export default function AdminInlineModals({
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="text-[11px] font-bold text-[#e3b5a1] tracking-wide">
-                ✅ 結帳／核銷完成・可傳送 LINE 確認
+                服務與堂數核銷明細已建立
               </p>
               <p className="text-xs text-slate-200 mt-1 break-words">{receiptCopyBanner.summary}</p>
             </div>
@@ -481,10 +481,10 @@ export default function AdminInlineModals({
             >
               {receiptCopied ? (
                 <>
-                  <Check size={14} /> 已複製！可直接貼上 LINE 傳送
+                  <Check size={14} /> 已複製核銷明細，可直接貼上 LINE 傳送
                 </>
               ) : (
-                '📋 一鍵複製 LINE 消費／餘額確認'
+                '一鍵複製專業核銷明細（LINE 傳送）'
               )}
             </button>
           </div>

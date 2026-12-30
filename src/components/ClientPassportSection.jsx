@@ -1,8 +1,10 @@
 import { showToast, confirmDialog } from '../utils/uiFeedback';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
+  Activity,
   Calendar,
   CalendarPlus,
+  ChevronDown,
   Ticket,
   Sparkles,
   CheckCircle2,
@@ -10,6 +12,7 @@ import {
   Clock,
   MapPin,
   Download,
+  FileText,
   RefreshCw,
   XCircle,
   SearchX,
@@ -79,6 +82,8 @@ export default function ClientPassportSection({
   const [activeTab, setActiveTab] = useState('appts');
   const [logScope, setLogScope] = useState('shared'); // 'shared' | 'self'
   const [isUnbindingLine, setIsUnbindingLine] = useState(false);
+  const [isTensionTrendOpen, setIsTensionTrendOpen] = useState(false);
+  const [isExportingStatement, setIsExportingStatement] = useState(false);
   const [passportData, setPassportData] = useState({
     phone: '',
     customer: null,
@@ -86,6 +91,7 @@ export default function ClientPassportSection({
     familyMembers: [],
     homeworks: [],
     recordsCount: 0,
+    careStatus: 'active',
     loading: false
   });
   const [confirmingId, setConfirmingId] = useState('');
@@ -107,16 +113,20 @@ export default function ClientPassportSection({
           await signInAnonymously(auth);
         }
 
-        const [custSnap, recSnap, familySnap] = await Promise.all([
+        const [custSnap, recSnap, familySnap, memoSnap] = await Promise.all([
           getDoc(doc(db, 'customers', normPhone)),
           getDocs(query(collection(db, 'medical_records'), where('phone', '==', normPhone))),
           getDocs(
             query(collection(db, 'customers'), where('sharedPackageHolderPhone', '==', normPhone))
-          )
+          ),
+          getDoc(doc(db, 'customerMemos', normPhone))
         ]);
 
         if (cancelled) return;
 
+        // 僅讀取專業恢復階段狀態欄位，絕不向客端暴露內部備註文字
+        const careStatus =
+          memoSnap.exists() && memoSnap.data()?.status === 'maintenance' ? 'maintenance' : 'active';
         const cust = custSnap.exists() ? { id: custSnap.id, ...custSnap.data() } : null;
         const familyList = familySnap.docs
           .filter((d) => d.id !== normPhone)
@@ -160,6 +170,7 @@ export default function ClientPassportSection({
             familyMembers: familyList,
             homeworks: hwList,
             recordsCount: recSnap.size,
+            careStatus,
             loading: false
           });
         }
@@ -173,6 +184,7 @@ export default function ClientPassportSection({
             familyMembers: [],
             homeworks: [],
             recordsCount: 0,
+            careStatus: 'active',
             loading: false
           }));
         }
@@ -325,6 +337,238 @@ export default function ClientPassportSection({
     return { text: '服務核銷', cls: 'bg-[#f6f5f0] text-[#192039] border-stone-200' };
   };
 
+  const tensionPoints = useMemo(() => {
+    const byDate = new Map();
+    const sortedAppts = [...clientAppts]
+      .filter((a) => a && a.status !== '已取消' && a.date && a.painLevel !== undefined && a.painLevel !== null && a.painLevel !== '')
+      .sort((a, b) => {
+        const dCmp = String(a.date || '').localeCompare(String(b.date || ''));
+        if (dCmp !== 0) return dCmp;
+        return String(a.exactDisplayTime || a.gasTime || '').localeCompare(
+          String(b.exactDisplayTime || b.gasTime || '')
+        );
+      });
+
+    sortedAppts.forEach((a) => {
+      const rawScore = Number(a.painLevel);
+      if (!Number.isFinite(rawScore)) return;
+      const clamped = Math.max(1, Math.min(10, Math.round(rawScore * 10) / 10));
+      byDate.set(String(a.date).slice(0, 10), {
+        date: String(a.date).slice(0, 10),
+        score: clamped
+      });
+    });
+
+    if (cust?.lastPainLevel !== undefined && cust?.lastPainLevel !== null && cust?.lastPainLevel !== '') {
+      const rawLast = Number(cust.lastPainLevel);
+      if (Number.isFinite(rawLast)) {
+        const clampedLast = Math.max(1, Math.min(10, Math.round(rawLast * 10) / 10));
+        const intakeDate =
+          typeof cust.intakeCompletedAt === 'string' && cust.intakeCompletedAt.length >= 10
+            ? cust.intakeCompletedAt.slice(0, 10)
+            : byDate.size === 0
+              ? todayStr
+              : '';
+        if (intakeDate && !byDate.has(intakeDate)) {
+          byDate.set(intakeDate, { date: intakeDate, score: clampedLast });
+        }
+      }
+    }
+
+    return [...byDate.values()]
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .slice(-8);
+  }, [clientAppts, cust, todayStr]);
+
+  const handleExportPassportStatement = async () => {
+    if (isExportingStatement || displayedPackageLogs.length === 0) return;
+    setIsExportingStatement(true);
+    try {
+      const rows = displayedPackageLogs.slice(0, 15);
+      const W = 1080;
+      const rowH = 68;
+      const headerH = 310;
+      const tableHeaderH = 54;
+      const footerH = 110;
+      const H = headerH + tableHeaderH + rows.length * rowH + footerH + 40;
+
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      const fontSans =
+        '"Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif';
+
+      // Page background
+      ctx.fillStyle = '#faf9f6';
+      ctx.fillRect(0, 0, W, H);
+
+      // Deep #0b1628 Business-Card header
+      const headerGrad = ctx.createLinearGradient(0, 0, W, headerH);
+      headerGrad.addColorStop(0, '#132038');
+      headerGrad.addColorStop(0.55, '#0b1628');
+      headerGrad.addColorStop(1, '#070e1a');
+      ctx.fillStyle = headerGrad;
+      ctx.fillRect(0, 0, W, headerH);
+
+      // Champagne accent bar at top
+      const topBar = ctx.createLinearGradient(0, 0, W, 0);
+      topBar.addColorStop(0, '#e3b5a1');
+      topBar.addColorStop(1, '#9aa486');
+      ctx.fillStyle = topBar;
+      ctx.fillRect(0, 0, W, 8);
+
+      // Load logo safely
+      const logoImg = await new Promise((resolve) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = '/logo.png';
+      });
+
+      const padX = 56;
+      const cx = padX + 38;
+      const cy = 92;
+      const r = 38;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fillStyle = '#0b1628';
+      ctx.fill();
+      ctx.clip();
+      if (logoImg) {
+        ctx.drawImage(logoImg, cx - r, cy - r, r * 2, r * 2);
+      }
+      ctx.restore();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 1.5, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(227,181,161,0.55)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `800 30px ${fontSans}`;
+      ctx.fillText('智理運動恢復  SMART RECOVERY', padX + 96, 78);
+
+      ctx.fillStyle = '#e3b5a1';
+      ctx.font = `700 17px ${fontSans}`;
+      ctx.fillText('電子堂數與服務核銷明細單  SERVICE STATEMENT', padX + 96, 112);
+
+      // Hairline divider
+      ctx.fillStyle = 'rgba(227,181,161,0.32)';
+      ctx.fillRect(padX, 156, W - padX * 2, 1.5);
+
+      const displayOwner = validOwnerName ? maskClientName(validOwnerName) : '智理會員';
+      const displayRemain =
+        holder && effectiveLogScope === 'shared'
+          ? holderTotal > 0
+            ? `${holderRemaining} / ${holderTotal} 堂（家人共用主卡）`
+            : `${holderRemaining} 堂（家人共用主卡）`
+          : ownTotal > 0
+            ? `${ownRemaining} / ${ownTotal} 堂`
+            : `${ownRemaining} 堂`;
+
+      ctx.fillStyle = 'rgba(255,255,255,0.72)';
+      ctx.font = `600 18px ${fontSans}`;
+      ctx.fillText(`貴賓帳號：${displayOwner}（${maskPhone(normPhone)}）`, padX, 204);
+      ctx.fillText(`目前結餘：${displayRemain}`, padX, 240);
+      ctx.fillText(`匯出日期：${todayStr}（近 ${rows.length} 筆紀錄）`, padX, 276);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#e3b5a1';
+      ctx.font = `700 16px ${fontSans}`;
+      ctx.fillText(
+        holder && effectiveLogScope === 'shared' ? '明細範圍：共用主卡明細' : '明細範圍：個人紀錄',
+        W - padX,
+        204
+      );
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.fillText('本單為線上護照電子核銷紀錄憑證', W - padX, 276);
+
+      // Table Header
+      const tTop = headerH + 20;
+      ctx.fillStyle = '#ece9e0';
+      ctx.fillRect(padX, tTop, W - padX * 2, tableHeaderH);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#192039';
+      ctx.font = `800 17px ${fontSans}`;
+      ctx.fillText('日期時段', padX + 18, tTop + tableHeaderH / 2);
+      ctx.fillText('項目類別', padX + 240, tTop + tableHeaderH / 2);
+      ctx.fillText('服務內容 / 負責顧問', padX + 410, tTop + tableHeaderH / 2);
+      ctx.textAlign = 'right';
+      ctx.fillText('結餘堂數', W - padX - 18, tTop + tableHeaderH / 2);
+
+      // Table Rows
+      rows.forEach((log, idx) => {
+        const y = tTop + tableHeaderH + idx * rowH;
+        ctx.fillStyle = idx % 2 === 0 ? '#ffffff' : '#f6f5f0';
+        ctx.fillRect(padX, y, W - padX * 2, rowH);
+
+        ctx.strokeStyle = '#e7e5e4';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(padX, y + rowH);
+        ctx.lineTo(W - padX, y + rowH);
+        ctx.stroke();
+
+        const badge = getLogTypeLabel(log.type);
+        const dateTimeStr = `${log.date || ''} ${log.time || ''}`.trim() || '-';
+        const detailStr = `${log.serviceType || '運動恢復服務'}${log.advisorName ? ` · ${log.advisorName}` : ''}`;
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#192039';
+        ctx.font = `700 16px ${fontSans}`;
+        ctx.fillText(dateTimeStr.slice(0, 18), padX + 18, y + rowH / 2);
+
+        ctx.fillStyle = '#475569';
+        ctx.font = `700 16px ${fontSans}`;
+        ctx.fillText(badge.text, padX + 240, y + rowH / 2);
+
+        ctx.fillStyle = '#334155';
+        ctx.font = `600 16px ${fontSans}`;
+        ctx.fillText(detailStr.slice(0, 26), padX + 410, y + rowH / 2);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#0b1628';
+        ctx.font = `800 17px ${fontSans}`;
+        ctx.fillText(`${log.remainingAfter ?? '-'} 堂`, W - padX - 18, y + rowH / 2);
+      });
+
+      // Footer
+      const fY = H - footerH + 34;
+      ctx.fillStyle = 'rgba(25,32,57,0.12)';
+      ctx.fillRect(padX, fY - 22, W - padX * 2, 1.5);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#64748b';
+      ctx.font = `600 15px ${fontSans}`;
+      ctx.fillText('依《個人資料保護法》已遮罩敏感姓名與門號。如需完整核對請洽官方 LINE。', padX, fY + 12);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#192039';
+      ctx.font = `800 15px ${fontSans}`;
+      ctx.fillText('MOVEMENT & RECOVERY · IG @_SMART.RECOVERY · 0976-647-376', W - padX, fY + 46);
+
+      const link = document.createElement('a');
+      link.download = `智理核銷明細_${todayStr}.png`;
+      link.href = canvas.toDataURL('image/png');
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      showToast('已匯出電子核銷明細單！', 'success');
+    } catch (err) {
+      showToast('匯出失敗，請稍後再試：' + (err?.message || '未知錯誤'), 'error');
+    } finally {
+      setIsExportingStatement(false);
+    }
+  };
+
   if (!isCurrentPhoneLoaded) {
     return (
       <div className="bg-[#faf9f6] border border-stone-200/80 rounded-2xl p-8 text-center space-y-2 animate-pulse">
@@ -436,6 +680,12 @@ export default function ClientPassportSection({
     );
   }
 
+  const careStatus = passportData.phone === normPhone ? passportData.careStatus : 'active';
+  const completedApptVisits = clientAppts.filter((a) => a.status === '已完成').length;
+  const milestoneVisitCount = Math.max(passportData.recordsCount || 0, completedApptVisits);
+  const showStatementExport =
+    Boolean(studioConfig?.enablePassportStatementExport) && displayedPackageLogs.length > 0;
+
   return (
     <div className="space-y-4 sm:space-y-5">
       {/* 數位護照精品標頭卡（名片黑金波紋＋Logo 浮水印） */}
@@ -467,6 +717,27 @@ export default function ClientPassportSection({
               🔒 完成首次預約建立姓名後，查詢護照將同步啟用姓名核對保護。
             </p>
           )}
+          {/* 專業恢復階段與里程碑 */}
+          <div className="flex flex-wrap items-center gap-1.5 pt-2">
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                careStatus === 'maintenance'
+                  ? 'bg-[#9aa486]/22 border-[#9aa486]/50 text-[#dce7c9]'
+                  : 'bg-[#e3b5a1]/16 border-[#e3b5a1]/45 text-[#e3b5a1]'
+              }`}
+            >
+              <Activity size={11} className="shrink-0" />
+              {careStatus === 'maintenance'
+                ? '常態保養期 · Maintenance'
+                : '密集調整期 · Active Recovery'}
+            </span>
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.08] border border-white/15 text-white/90 text-[11px] font-bold tabular-nums">
+              <CheckCircle2 size={11} className="shrink-0 text-[#e3b5a1]" />
+              {milestoneVisitCount > 0
+                ? `累積恢復里程 · 第 ${milestoneVisitCount} 次紀錄`
+                : '恢復起點 · 首次評估建立中'}
+            </span>
+          </div>
           {(holder || familyMembers.length > 0) && (
             <div className="flex flex-wrap items-center gap-1.5 pt-1.5">
               {holder && (
@@ -605,6 +876,151 @@ export default function ClientPassportSection({
         onUnbind={handleClientUnbindLine}
         isUnbinding={isUnbindingLine}
       />
+
+      {/* 身體緊繃指數變化紀錄（預設收合） */}
+      {tensionPoints.length > 0 && (() => {
+        const latestScore = tensionPoints[tensionPoints.length - 1].score;
+        const firstScore = tensionPoints[0].score;
+        const delta = Math.round((latestScore - firstScore) * 10) / 10;
+        const chartCoords = tensionPoints.map((pt, idx) => {
+          const x =
+            tensionPoints.length === 1
+              ? 160
+              : 34 + (idx / (tensionPoints.length - 1)) * 252;
+          const y = 96 - ((pt.score - 1) / 9) * 70;
+          return { ...pt, x, y, shortDate: pt.date.slice(5).replace('-', '/') };
+        });
+        const polylineStr = chartCoords.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+        return (
+          <div className="bg-white border border-stone-200/85 rounded-2xl overflow-hidden shadow-[0_2px_12px_-4px_rgba(11,22,40,0.07)]">
+            <button
+              type="button"
+              onClick={() => setIsTensionTrendOpen((prev) => !prev)}
+              aria-expanded={isTensionTrendOpen}
+              className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-[#faf9f6] transition-colors"
+            >
+              <div className="flex items-center gap-2 flex-wrap min-w-0">
+                <Activity size={15} className="text-[#8e5b46] shrink-0" />
+                <span className="text-xs sm:text-sm font-black text-[#192039]">
+                  身體緊繃指數變化紀錄
+                </span>
+                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#f6f5f0] border border-stone-200 text-[#192039] tabular-nums">
+                  最新 {latestScore} / 10
+                </span>
+                {tensionPoints.length >= 2 && delta !== 0 && (
+                  <span
+                    className={`text-[11px] font-bold px-2 py-0.5 rounded-full tabular-nums ${
+                      delta < 0
+                        ? 'bg-[#eef5ec] text-[#3d6b47] border border-[#9aa486]/45'
+                        : 'bg-[#faf2ed] text-[#8e5b46] border border-[#e3b5a1]/50'
+                    }`}
+                  >
+                    較初期 {delta > 0 ? `+${delta}` : delta} 分
+                  </span>
+                )}
+              </div>
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-500 shrink-0">
+                <span>{isTensionTrendOpen ? '收合' : '展開曲線'}</span>
+                <ChevronDown
+                  size={15}
+                  className={`transition-transform duration-200 ${
+                    isTensionTrendOpen ? 'rotate-180 text-[#0b1628]' : ''
+                  }`}
+                />
+              </span>
+            </button>
+
+            {isTensionTrendOpen && (
+              <div className="px-4 pb-4 pt-2 border-t border-stone-100 bg-[#faf9f6] space-y-2.5">
+                <svg
+                  viewBox="0 0 320 124"
+                  role="img"
+                  aria-label="身體緊繃指數變化趨勢圖"
+                  className="w-full h-32"
+                >
+                  <defs>
+                    <linearGradient id="srTensionLine" x1="0" y1="0" x2="1" y2="0">
+                      <stop offset="0%" stopColor="#e3b5a1" />
+                      <stop offset="100%" stopColor="#9aa486" />
+                    </linearGradient>
+                  </defs>
+                  {[2, 5, 8].map((refVal) => {
+                    const refY = 96 - ((refVal - 1) / 9) * 70;
+                    return (
+                      <g key={refVal}>
+                        <line
+                          x1="24"
+                          y1={refY}
+                          x2="296"
+                          y2={refY}
+                          stroke="#e5e2d9"
+                          strokeDasharray="3 3"
+                          strokeWidth="1"
+                        />
+                        <text
+                          x="18"
+                          y={refY + 3}
+                          textAnchor="end"
+                          fontSize="9"
+                          fill="#94a3b8"
+                          fontWeight="700"
+                        >
+                          {refVal}
+                        </text>
+                      </g>
+                    );
+                  })}
+                  {chartCoords.length >= 2 && (
+                    <polyline
+                      fill="none"
+                      stroke="url(#srTensionLine)"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      points={polylineStr}
+                    />
+                  )}
+                  {chartCoords.map((pt, idx) => (
+                    <g key={`${pt.date}-${idx}`}>
+                      <circle
+                        cx={pt.x}
+                        cy={pt.y}
+                        r="4.5"
+                        fill="#0b1628"
+                        stroke={idx === chartCoords.length - 1 ? '#9aa486' : '#e3b5a1'}
+                        strokeWidth="2"
+                      />
+                      <text
+                        x={pt.x}
+                        y={Math.max(12, pt.y - 9)}
+                        textAnchor="middle"
+                        fontSize="9.5"
+                        fill="#192039"
+                        fontWeight="800"
+                      >
+                        {pt.score}
+                      </text>
+                      <text
+                        x={pt.x}
+                        y="116"
+                        textAnchor="middle"
+                        fontSize="8.5"
+                        fill="#64748b"
+                        fontWeight="600"
+                      >
+                        {pt.shortDate}
+                      </text>
+                    </g>
+                  ))}
+                </svg>
+                <p className="text-[11px] text-slate-500 font-medium text-center">
+                  依據您每次預約與行前評估自評之身體緊繃感受彙整（1 輕鬆舒暢 — 10 明顯緊繃）
+                </p>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Tab 1: 預約行程 */}
       {activeTab === 'appts' && (
@@ -758,32 +1174,45 @@ export default function ClientPassportSection({
                 公開透明呈現每一次儲值與家人共用核銷明細
               </p>
             </div>
-            {holder && (
-              <div className="inline-flex bg-stone-200/75 p-1 rounded-xl border border-stone-200/80">
+            <div className="flex flex-wrap items-center gap-2">
+              {showStatementExport && (
                 <button
                   type="button"
-                  onClick={() => setLogScope('shared')}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                    effectiveLogScope === 'shared'
-                      ? 'bg-[#192039] text-[#e3b5a1] shadow-xs'
-                      : 'text-slate-600 hover:text-[#192039]'
-                  }`}
+                  disabled={isExportingStatement}
+                  onClick={handleExportPassportStatement}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0b1628] hover:bg-[#192039] text-[#e3b5a1] border border-[#e3b5a1]/30 text-xs font-black transition-colors shadow-xs disabled:opacity-60"
                 >
-                  共用主卡明細 ({holderPackageLogs.length})
+                  <FileText size={13} />
+                  <span>{isExportingStatement ? '匯出中...' : '匯出核銷明細'}</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setLogScope('self')}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                    effectiveLogScope === 'self'
-                      ? 'bg-[#192039] text-[#e3b5a1] shadow-xs'
-                      : 'text-slate-600 hover:text-[#192039]'
-                  }`}
-                >
-                  個人紀錄 ({ownPackageLogs.length})
-                </button>
-              </div>
-            )}
+              )}
+              {holder && (
+                <div className="inline-flex bg-stone-200/75 p-1 rounded-xl border border-stone-200/80">
+                  <button
+                    type="button"
+                    onClick={() => setLogScope('shared')}
+                    className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                      effectiveLogScope === 'shared'
+                        ? 'bg-[#192039] text-[#e3b5a1] shadow-xs'
+                        : 'text-slate-600 hover:text-[#192039]'
+                    }`}
+                  >
+                    共用主卡明細 ({holderPackageLogs.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLogScope('self')}
+                    className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                      effectiveLogScope === 'self'
+                        ? 'bg-[#192039] text-[#e3b5a1] shadow-xs'
+                        : 'text-slate-600 hover:text-[#192039]'
+                    }`}
+                  >
+                    個人紀錄 ({ownPackageLogs.length})
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* 家人共用套票總覽卡（主卡／副卡皆可見） */}

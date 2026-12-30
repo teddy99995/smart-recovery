@@ -21,9 +21,37 @@ import {
 import { sendWebhook } from '../utils/webhook';
 import { logAuditEvent } from '../utils/audit';
 
+const getNextDateStr = (dateStr) => {
+  const parts = String(dateStr || '').split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return '';
+  const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + 1));
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+};
+
+const formatTaipeiNowStamp = () => {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Taipei',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    }).formatToParts(new Date());
+    const pick = (type) => parts.find((p) => p.type === type)?.value || '00';
+    let h = Number(pick('hour'));
+    if (h === 24) h = 0;
+    return `${pick('year')}-${pick('month')}-${pick('day')} ${String(h).padStart(2, '0')}:${pick('minute')}`;
+  } catch {
+    return getLocalDateStr();
+  }
+};
+
 export default function DailyClosingModal({
   appointments = [],
   revenueRecords = [],
+  schedules = [],
   currentUser,
   onClose
 }) {
@@ -68,6 +96,10 @@ export default function DailyClosingModal({
       }
     });
 
+    const cashPct = totalRevenue > 0 ? Math.round((cashTotal / totalRevenue) * 100) : 0;
+    const transferPct = totalRevenue > 0 ? Math.round((transferTotal / totalRevenue) * 100) : 0;
+    const otherPct = totalRevenue > 0 ? Math.max(0, 100 - cashPct - transferPct) : 0;
+
     let pkgDeductedCount = 0;
     const missingBilling = [];
     const missingRecord = [];
@@ -92,6 +124,26 @@ export default function DailyClosingModal({
       };
     });
 
+    const tomorrowDate = getNextDateStr(targetDate);
+    const tomorrowAppts = tomorrowDate
+      ? (appointments || []).filter((a) => a.date === tomorrowDate && a.status !== '已取消')
+      : [];
+    const tomorrowSchedules = tomorrowDate
+      ? (schedules || []).filter(
+          (s) => s.date === tomorrowDate && Array.isArray(s.slots) && s.slots.length > 0
+        )
+      : [];
+    const tomorrowAdvisorCount = new Set(tomorrowSchedules.map((s) => s.advisorId)).size;
+    const tomorrowBookedSlots = tomorrowAppts.reduce(
+      (sum, a) => sum + (Array.isArray(a.timeSlots) ? a.timeSlots.length : 0),
+      0
+    );
+    const tomorrowTotalSlots = tomorrowSchedules.reduce((sum, s) => sum + s.slots.length, 0);
+    const tomorrowUtilizationPct =
+      tomorrowTotalSlots > 0
+        ? Math.min(100, Math.round((tomorrowBookedSlots / tomorrowTotalSlots) * 100))
+        : 0;
+
     return {
       dayAppts: checkedRows,
       dayRevs,
@@ -99,37 +151,48 @@ export default function DailyClosingModal({
       cashTotal,
       transferTotal,
       otherPayTotal,
+      cashPct,
+      transferPct,
+      otherPct,
       pkgDeductedCount,
       missingBilling,
       missingRecord,
+      tomorrowDate,
+      tomorrowApptsCount: tomorrowAppts.length,
+      tomorrowAdvisorCount,
+      tomorrowTotalSlots,
+      tomorrowUtilizationPct,
       isAllClean: missingBilling.length === 0 && missingRecord.length === 0
     };
-  }, [appointments, revenueRecords, targetDate]);
+  }, [appointments, revenueRecords, schedules, targetDate]);
 
   const buildSummaryText = () => {
+    const taipeiNow = formatTaipeiNowStamp();
     const lines = [
-      `🛡️【智理運動恢復・日結關帳核對報表】${targetDate}`,
-      `👤 關帳人員：${currentUser?.name || '管理員'}`,
-      '',
-      `📅 當日有效預約：${report.dayAppts.length} 筆（套票核銷 ${report.pkgDeductedCount} 堂）`,
-      `💰 當日實收總額：$${report.totalRevenue.toLocaleString()}`,
-      `  • 現金收款：$${report.cashTotal.toLocaleString()}`,
-      `  • 轉帳收款：$${report.transferTotal.toLocaleString()}`,
+      `【智理運動恢復｜執行長日結營運戰報】${targetDate}`,
+      `台北關帳時間：${taipeiNow}｜關帳人員：${currentUser?.name || '管理員'}`,
+      '────────────────────',
+      `當日實收總額：NT$ ${report.totalRevenue.toLocaleString()}`,
+      `  ・現金：NT$ ${report.cashTotal.toLocaleString()} (${report.cashPct}%)`,
+      `  ・轉帳：NT$ ${report.transferTotal.toLocaleString()} (${report.transferPct}%)`,
       ...(report.otherPayTotal > 0
-        ? [`  • 其他收款：$${report.otherPayTotal.toLocaleString()}`]
+        ? [`  ・其他：NT$ ${report.otherPayTotal.toLocaleString()} (${report.otherPct}%)`]
         : []),
-      '',
+      `當日有效預約：${report.dayAppts.length} 筆｜套票核銷：${report.pkgDeductedCount} 堂`,
+      '────────────────────',
       report.missingBilling.length === 0
-        ? '✅ 收銀與扣堂防漏：全數核對無漏單'
-        : `🔴 疑似未收銀／未扣堂 (${report.missingBilling.length} 筆)：` +
+        ? '收銀與扣堂防漏：全數核對無漏單'
+        : `待確認收銀／扣堂 (${report.missingBilling.length} 筆)：` +
           report.missingBilling.map((a) => `${a.name}(${a.exactDisplayTime || ''})`).join('、'),
       report.missingRecord.length === 0
-        ? '✅ 服務紀錄完整度：全數已撰寫'
-        : `🟡 待補寫服務紀錄 (${report.missingRecord.length} 筆)：` +
-          report.missingRecord.map((a) => `${a.name}(${a.advisorName || ''})`).join('、')
+        ? '服務紀錄完整度：全數已撰寫'
+        : `待補寫服務紀錄 (${report.missingRecord.length} 筆)：` +
+          report.missingRecord.map((a) => `${a.name}(${a.advisorName || ''})`).join('、'),
+      '────────────────────',
+      `明日營運預告（${report.tomorrowDate || '明日'}）：有效預約 ${report.tomorrowApptsCount} 筆｜當班顧問 ${report.tomorrowAdvisorCount} 位｜排班滿載率 ${report.tomorrowTotalSlots > 0 ? `${report.tomorrowUtilizationPct}%` : '尚未排班'}`
     ];
     if (closingNote.trim()) {
-      lines.push('', `📝 交接備註：${closingNote.trim()}`);
+      lines.push('', `交接備註：${closingNote.trim()}`);
     }
     return lines.join('\n');
   };
@@ -258,6 +321,22 @@ export default function DailyClosingModal({
               <span className="text-[11px] font-bold text-slate-400 block">套票核銷堂數</span>
               <span className="text-lg font-black text-[#6c7858] tabular-nums">
                 {report.pkgDeductedCount} 堂
+              </span>
+            </div>
+          </div>
+
+          {/* 明日營運預告 */}
+          <div className="bg-gradient-to-r from-[#0b1628] to-[#192039] text-white rounded-2xl px-4 py-3 border border-[#e3b5a1]/25 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-[#e3b5a1] tracking-wide">
+              明日營運預告（{report.tomorrowDate || '明日'}）
+            </span>
+            <div className="flex flex-wrap items-center gap-3 tabular-nums font-bold">
+              <span>預約 {report.tomorrowApptsCount} 筆</span>
+              <span className="text-white/40">|</span>
+              <span>當班顧問 {report.tomorrowAdvisorCount} 位</span>
+              <span className="text-white/40">|</span>
+              <span className="text-[#dce7c9]">
+                滿載率 {report.tomorrowTotalSlots > 0 ? `${report.tomorrowUtilizationPct}%` : '尚未排班'}
               </span>
             </div>
           </div>

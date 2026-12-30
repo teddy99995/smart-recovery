@@ -398,6 +398,10 @@ export function useAdminActions(ctx) {
         studioConfigDraft.publicBookingMaxDays !== undefined
           ? Math.max(7, Math.min(365, Math.round(Number(studioConfigDraft.publicBookingMaxDays) || 30)))
           : 30;
+      const nextEnableBodyMapCompareExport = Boolean(studioConfigDraft.enableBodyMapCompareExport);
+      const nextEnablePassportStatementExport = Boolean(
+        studioConfigDraft.enablePassportStatementExport
+      );
 
       setIsSavingStudioConfig(true);
       try {
@@ -419,6 +423,8 @@ export function useAdminActions(ctx) {
             staffIdleLogoutMinutes: nextStaffIdleLogoutMinutes,
             maskClientPhoneForStaff: nextMaskClientPhoneForStaff,
             publicBookingMaxDays: nextPublicBookingMaxDays,
+            enableBodyMapCompareExport: nextEnableBodyMapCompareExport,
+            enablePassportStatementExport: nextEnablePassportStatementExport,
             telegramBotToken: deleteField(),
             telegramChatId: deleteField(),
             discordWebhookUrl: deleteField(),
@@ -453,6 +459,8 @@ export function useAdminActions(ctx) {
           staffIdleLogoutMinutes: nextStaffIdleLogoutMinutes,
           maskClientPhoneForStaff: nextMaskClientPhoneForStaff,
           publicBookingMaxDays: nextPublicBookingMaxDays,
+          enableBodyMapCompareExport: nextEnableBodyMapCompareExport,
+          enablePassportStatementExport: nextEnablePassportStatementExport,
           telegramBotToken: cleanTgToken,
           telegramChatId: cleanTgChat,
           discordWebhookUrl: cleanDiscord,
