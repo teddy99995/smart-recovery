@@ -7,7 +7,8 @@ import {
   X,
   Check,
   FileWarning,
-  DollarSign
+  DollarSign,
+  ChevronDown
 } from 'lucide-react';
 import { doc, setDoc } from 'firebase/firestore';
 import { db } from '../config/firebase';
@@ -30,6 +31,7 @@ export default function DailyClosingModal({
   const [closingNote, setClosingNote] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [savedDone, setSavedDone] = useState(false);
+  const [isDetailOpen, setIsDetailOpen] = useState(false);
 
   const report = useMemo(() => {
     const dayAppts = (appointments || [])
@@ -186,33 +188,38 @@ export default function DailyClosingModal({
 
   return (
     <div
-      className="fixed inset-0 bg-[#0f1421]/75 backdrop-blur-sm flex items-center justify-center z-[230] p-4 overflow-y-auto"
+      className="fixed inset-0 bg-[#070d18]/75 backdrop-blur-sm flex items-end sm:items-center justify-center z-[230] p-0 sm:p-4 overflow-y-auto"
       onClick={onClose}
     >
       <div
-        className="bg-[#faf9f6] border border-stone-200/80 rounded-3xl w-full max-w-2xl shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col animate-fade-up"
+        className="bg-[#faf9f6] border-t sm:border border-[#e3b5a1]/35 rounded-t-[28px] sm:rounded-3xl w-full sm:max-w-2xl shadow-[0_-20px_50px_rgba(0,0,0,0.6)] sm:shadow-2xl overflow-hidden sm:my-auto max-h-[92dvh] flex flex-col animate-sheet-up sm:animate-fade-up"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="bg-[#192039] text-white px-6 py-4 flex items-center justify-between border-b border-[#e3b5a1]/20 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#e3b5a1]/15 text-[#e3b5a1] flex items-center justify-center">
-              <ShieldCheck size={20} />
+        <div className="brand-card-surface text-white px-5 sm:px-6 pt-3 pb-4 border-b border-[#e3b5a1]/20 shrink-0">
+          <div className="w-10 h-1 rounded-full bg-white/25 mx-auto mb-3 sm:hidden" />
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-[#e3b5a1]/15 border border-[#e3b5a1]/30 text-[#e3b5a1] flex items-center justify-center shrink-0">
+                <ShieldCheck size={20} />
+              </div>
+              <div>
+                <h3 className="text-base sm:text-lg font-black tracking-tight">打烊一鍵日結與防漏核對</h3>
+                <p className="text-[11px] text-[#e3b5a1]/85 font-semibold">
+                  自動交叉比對預約、POS 收銀、套票扣堂與服務紀錄
+                </p>
+              </div>
             </div>
-            <div>
-              <h3 className="text-lg font-black tracking-tight">打烊一鍵日結與防漏核對</h3>
-              <p className="text-[11px] text-[#e3b5a1]/85 font-semibold">
-                自動交叉比對預約、POS 收銀、套票扣堂與服務紀錄
-              </p>
-            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white/80 transition-colors"
+              aria-label="關閉"
+            >
+              <X size={18} />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white/80 transition-colors"
-          >
-            <X size={18} />
-          </button>
+          <div className="brand-hairline w-full mt-3 opacity-80" />
         </div>
 
         {/* Body */}
@@ -298,51 +305,69 @@ export default function DailyClosingModal({
             </div>
           )}
 
-          {/* 逐筆明細 */}
+          {/* 逐筆明細（預設收合） */}
           <div className="bg-white rounded-2xl border border-stone-200/80 overflow-hidden">
-            <div className="px-4 py-2.5 bg-[#f6f5f0] border-b border-stone-200/80 text-xs font-black text-[#192039]">
-              當日預約逐筆核對 ({report.dayAppts.length} 筆)
-            </div>
-            {report.dayAppts.length === 0 ? (
-              <p className="p-6 text-center text-xs font-bold text-slate-400">
-                此日期無有效預約紀錄
-              </p>
-            ) : (
-              <div className="divide-y divide-stone-100 max-h-56 overflow-y-auto">
-                {report.dayAppts.map((a) => (
-                  <div
-                    key={a.id}
-                    className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
-                  >
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-black text-[#192039] tabular-nums">
-                        {a.exactDisplayTime || '--:--'}
-                      </span>
-                      <span className="font-bold text-[#192039]">{a.name}</span>
-                      <span className="text-slate-400 font-semibold">· {a.advisorName}</span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        className={`px-2 py-0.5 rounded-full font-bold ${
-                          a.billingOk
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            : 'bg-rose-100 text-rose-700 font-black'
-                        }`}
+            <button
+              type="button"
+              onClick={() => setIsDetailOpen((prev) => !prev)}
+              aria-expanded={isDetailOpen}
+              className="w-full px-4 py-3 bg-[#f6f5f0] hover:bg-[#efece4] transition-colors flex items-center justify-between gap-2 text-left"
+            >
+              <span className="text-xs font-black text-[#192039] tabular-nums">
+                當日預約逐筆核對明細 ({report.dayAppts.length} 筆)
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-500 shrink-0">
+                <span>{isDetailOpen ? '收合' : '展開明細'}</span>
+                <ChevronDown
+                  size={15}
+                  className={`transition-transform duration-200 ${isDetailOpen ? 'rotate-180 text-[#0b1628]' : ''}`}
+                />
+              </span>
+            </button>
+            {isDetailOpen && (
+              <div className="border-t border-stone-200/80">
+                {report.dayAppts.length === 0 ? (
+                  <p className="p-6 text-center text-xs font-bold text-slate-400">
+                    此日期無有效預約紀錄
+                  </p>
+                ) : (
+                  <div className="divide-y divide-stone-100 max-h-56 overflow-y-auto">
+                    {report.dayAppts.map((a) => (
+                      <div
+                        key={a.id}
+                        className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
                       >
-                        {a.hasPkg ? '🎫 已扣堂' : a.hasPos ? '💰 已收銀' : '🔴 未結帳'}
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 rounded-full font-bold ${
-                          a.recordOk
-                            ? 'bg-stone-100 text-slate-600'
-                            : 'bg-amber-100 text-amber-800'
-                        }`}
-                      >
-                        {a.recordOk ? '📋 已寫紀錄' : '🟡 待寫紀錄'}
-                      </span>
-                    </div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-black text-[#192039] tabular-nums">
+                            {a.exactDisplayTime || '--:--'}
+                          </span>
+                          <span className="font-bold text-[#192039]">{a.name}</span>
+                          <span className="text-slate-400 font-semibold">· {a.advisorName}</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`px-2 py-0.5 rounded-full font-bold ${
+                              a.billingOk
+                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                : 'bg-rose-100 text-rose-700 font-black'
+                            }`}
+                          >
+                            {a.hasPkg ? '🎫 已扣堂' : a.hasPos ? '💰 已收銀' : '🔴 未結帳'}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full font-bold ${
+                              a.recordOk
+                                ? 'bg-stone-100 text-slate-600'
+                                : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            {a.recordOk ? '📋 已寫紀錄' : '🟡 待寫紀錄'}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                ))}
+                )}
               </div>
             )}
           </div>
@@ -363,7 +388,7 @@ export default function DailyClosingModal({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 bg-white border-t border-stone-200/80 flex flex-col sm:flex-row gap-2.5 shrink-0">
+        <div className="px-5 sm:px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-4 bg-white border-t border-stone-200/80 flex flex-col sm:flex-row gap-2.5 shrink-0">
           <button
             type="button"
             disabled={isSaving}
@@ -371,7 +396,7 @@ export default function DailyClosingModal({
             className={`flex-1 py-3.5 px-4 rounded-xl font-black text-sm flex items-center justify-center gap-2 shadow-sm transition-all ${
               savedDone
                 ? 'bg-emerald-600 text-white'
-                : 'bg-[#192039] hover:bg-[#242e52] text-[#e3b5a1]'
+                : 'bg-[#0b1628] hover:bg-[#192039] text-[#e3b5a1] border border-[#e3b5a1]/30'
             }`}
           >
             {savedDone ? <Check size={17} /> : <DollarSign size={17} />}

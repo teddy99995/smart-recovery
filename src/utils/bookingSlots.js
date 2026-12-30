@@ -368,6 +368,7 @@ function getRelativeDayTag(dateStr, anchorDateStr, todayStr, delta) {
 export function getNearbyRecommendations({
   anchorDateStr,
   todayStr,
+  maxDateStr = '',
   advisors = [],
   schedules = [],
   appointments = [],
@@ -387,7 +388,7 @@ export function getNearbyRecommendations({
 
   candidateDeltas.forEach((delta) => {
     const dateStr = addDaysToDateStr(baseDate, delta);
-    if (!dateStr || dateStr < todayStr || checkedDates.has(dateStr)) return;
+    if (!dateStr || dateStr < todayStr || (maxDateStr && dateStr > maxDateStr) || checkedDates.has(dateStr)) return;
     checkedDates.add(dateStr);
 
     const blocks = getAggregatedDayAvailability({
@@ -420,7 +421,7 @@ export function getNearbyRecommendations({
   if (nearbyDays.length === 0) {
     for (let offset = 3; offset <= 14; offset++) {
       const dateStr = addDaysToDateStr(baseDate, offset);
-      if (!dateStr || dateStr < todayStr || checkedDates.has(dateStr)) continue;
+      if (!dateStr || dateStr < todayStr || (maxDateStr && dateStr > maxDateStr) || checkedDates.has(dateStr)) continue;
       checkedDates.add(dateStr);
 
       const blocks = getAggregatedDayAvailability({

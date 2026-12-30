@@ -14,15 +14,21 @@ import {
   Phone,
   Ticket,
   Link2,
-  X
+  X,
+  Sparkles
 } from 'lucide-react';
+import { doc, setDoc } from 'firebase/firestore';
+import { db } from '../config/firebase';
 import { confirmDialog, showToast } from '../utils/uiFeedback';
 import {
   getLocalDateStr,
   getDayLabel,
   normalizeContact,
   copyToClipboard,
-  compareSlots
+  compareSlots,
+  CONCIERGE_TAG_OPTIONS,
+  toggleConciergeTagList,
+  resolveConciergeTagLabels
 } from '../utils/shared';
 import {
   getAppointmentDurationMinutes,
@@ -61,6 +67,46 @@ export default function FrontDeskCheckinView({
   const [customDate, setCustomDate] = useState(todayStr);
   const [selectedAdvisor, setSelectedAdvisor] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'pending' | 'checked_in' | 'done'
+  const [expandedConciergeApptId, setExpandedConciergeApptId] = useState(null);
+  const [conciergeDraft, setConciergeDraft] = useState({ tags: [], note: '' });
+  const [isSavingConcierge, setIsSavingConcierge] = useState(false);
+
+  const handleToggleConciergeEditor = (appt, cust) => {
+    if (expandedConciergeApptId === appt.id) {
+      setExpandedConciergeApptId(null);
+      return;
+    }
+    setConciergeDraft({
+      tags: Array.isArray(cust?.conciergeTags) ? [...cust.conciergeTags] : [],
+      note: cust?.conciergeNote || ''
+    });
+    setExpandedConciergeApptId(appt.id);
+  };
+
+  const handleSaveConcierge = async (appt, cust, normPhone) => {
+    if (!normPhone || isSavingConcierge) return;
+    setIsSavingConcierge(true);
+    try {
+      const targetId = cust?.id || normPhone;
+      await setDoc(
+        doc(db, 'customers', targetId),
+        {
+          name: cust?.name || appt.name || '',
+          phone: normPhone,
+          conciergeTags: Array.isArray(conciergeDraft.tags) ? conciergeDraft.tags : [],
+          conciergeNote: (conciergeDraft.note || '').trim(),
+          updatedAt: new Date().toISOString()
+        },
+        { merge: true }
+      );
+      setExpandedConciergeApptId(null);
+      showToast('✨ 已同步儲存貴賓禮賓偏好', 'success');
+    } catch (err) {
+      showToast('儲存禮賓偏好失敗：' + err.message, 'error');
+    } finally {
+      setIsSavingConcierge(false);
+    }
+  };
 
   const bookableAdvisors = useMemo(
     () => teamMembers.filter((m) => m.role !== 'staff'),
@@ -161,8 +207,14 @@ export default function FrontDeskCheckinView({
   return (
     <div className="space-y-5 p-4 sm:p-6 animate-fade-up">
       {/* Header & Quick Stats */}
-      <div className="bg-gradient-to-br from-[#192039] via-[#1c2541] to-[#141a30] text-white rounded-2xl p-5 border border-[#e3b5a1]/20 shadow-[0_12px_32px_-12px_rgba(25,32,57,0.4)]">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-white/10">
+      <div className="brand-card-surface text-white rounded-2xl p-5 border border-[#e3b5a1]/25 shadow-[0_14px_36px_-12px_rgba(11,22,40,0.55)] relative overflow-hidden">
+        <img
+          src="/logo.png"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none select-none absolute -right-8 -bottom-10 w-44 h-44 object-contain opacity-[0.06]"
+        />
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4">
           <div>
             <p className="text-[11px] font-bold tracking-[0.2em] text-[#e3b5a1]/85 uppercase">
               {canOperateAllStore ? 'Front Desk · 全店櫃檯協作' : 'My Clients · 個人個案接待'}
@@ -182,7 +234,7 @@ export default function FrontDeskCheckinView({
               <button
                 type="button"
                 onClick={onOpenNewBooking}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#e3b5a1] hover:bg-[#d9a690] text-[#192039] text-xs font-black shadow-sm transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#e3b5a1] hover:bg-[#d9a690] text-[#0b1628] text-xs font-black shadow-sm transition-colors"
               >
                 <CalendarPlus size={15} />
                 + 內部代客預約
@@ -200,8 +252,9 @@ export default function FrontDeskCheckinView({
             )}
           </div>
         </div>
+        <div className="brand-hairline w-full relative z-10 opacity-85" />
 
-        <div className="grid grid-cols-3 gap-2.5 sm:gap-3 pt-4">
+        <div className="relative z-10 grid grid-cols-3 gap-2.5 sm:gap-3 pt-4">
           <button
             type="button"
             onClick={() => {
@@ -388,6 +441,9 @@ export default function FrontDeskCheckinView({
             const cust = customerByNormPhone[normPhone];
             const remainingSessions = Number(cust?.remainingSessions) || 0;
             const isLineBound = Boolean(cust?.lineUserId);
+            const conciergeItems = resolveConciergeTagLabels(cust?.conciergeTags);
+            const conciergeNote = (cust?.conciergeNote || '').trim();
+            const isConciergeExpanded = expandedConciergeApptId === appt.id;
             const dur = getAppointmentDurationMinutes(appt);
             const hasExtra = isAppointmentExtraTime(appt);
             const isCheckedIn = appt.status === '已報到';
@@ -485,6 +541,28 @@ export default function FrontDeskCheckinView({
                         )}
                       </div>
 
+                      {(conciergeItems.length > 0 || conciergeNote) && (
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-black text-[#8e5b46]">
+                            <Sparkles size={11} className="text-[#c58e75]" />
+                            禮賓款待：
+                          </span>
+                          {conciergeItems.map((item) => (
+                            <span
+                              key={item.id}
+                              className="px-2 py-0.5 rounded-full bg-[#0b1628] text-[#e3b5a1] text-[10px] font-bold"
+                            >
+                              {item.shortLabel || item.label}
+                            </span>
+                          ))}
+                          {conciergeNote && (
+                            <span className="text-[11px] text-stone-600 font-semibold">
+                              {conciergeNote}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
                       {appt.needs && (
                         <p className="text-xs text-slate-500 line-clamp-2 whitespace-pre-line">
                           備註：{appt.needs}
@@ -500,9 +578,24 @@ export default function FrontDeskCheckinView({
                         type="button"
                         disabled={isUpdatingStatus}
                         onClick={() => handleUpdateApptStatus(appt, '已報到')}
-                        className="px-4 py-2 rounded-xl bg-[#192039] hover:bg-[#232d48] text-[#e3b5a1] disabled:opacity-50 text-xs font-black inline-flex items-center gap-1.5 shadow-sm transition-all active:scale-[0.98]"
+                        className="px-4 py-2 rounded-xl bg-[#0b1628] hover:bg-[#192039] text-[#e3b5a1] disabled:opacity-50 text-xs font-black inline-flex items-center gap-1.5 shadow-sm transition-all active:scale-[0.98]"
                       >
                         📍 代客報到
+                      </button>
+                    )}
+
+                    {normPhone && (
+                      <button
+                        type="button"
+                        onClick={() => handleToggleConciergeEditor(appt, cust)}
+                        className={`px-3 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1 transition-all ${
+                          isConciergeExpanded
+                            ? 'bg-[#0b1628] text-[#e3b5a1] border-[#0b1628]'
+                            : 'bg-[#faf8f4] hover:bg-[#f3ece4] text-[#8e5b46] border-[#e3b5a1]/55'
+                        }`}
+                        title="快速設定此貴賓的力道、加毯、飲水等接待偏好"
+                      >
+                        <Sparkles size={12} /> 禮賓偏好
                       </button>
                     )}
 
@@ -592,6 +685,66 @@ export default function FrontDeskCheckinView({
                     )}
                   </div>
                 </div>
+
+                {isConciergeExpanded && normPhone && (
+                  <div className="mt-3 pt-3 border-t border-[#e3b5a1]/35 bg-[#faf8f4]/80 -mx-4 -mb-4 px-4 pb-4 rounded-b-2xl space-y-2.5">
+                    <div className="flex flex-wrap gap-1.5">
+                      {CONCIERGE_TAG_OPTIONS.map((opt) => {
+                        const active = conciergeDraft.tags.includes(opt.id);
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            disabled={isSavingConcierge}
+                            onClick={() =>
+                              setConciergeDraft((prev) => ({
+                                ...prev,
+                                tags: toggleConciergeTagList(prev.tags, opt.id)
+                              }))
+                            }
+                            className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all ${
+                              active
+                                ? 'bg-[#0b1628] text-[#e3b5a1] border-[#0b1628]'
+                                : 'bg-white text-stone-600 border-stone-200/90 hover:border-[#e3b5a1]'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        maxLength={120}
+                        disabled={isSavingConcierge}
+                        value={conciergeDraft.note}
+                        onChange={(e) =>
+                          setConciergeDraft((prev) => ({ ...prev, note: e.target.value }))
+                        }
+                        placeholder="選填席位與款待細節（例如：偏好靠內側、結束後溫水）"
+                        className="flex-1 px-3 py-2 bg-white border border-stone-200/90 rounded-xl text-xs font-medium text-[#192039] outline-none focus:ring-2 focus:ring-[#e3b5a1]"
+                      />
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setExpandedConciergeApptId(null)}
+                          className="px-3 py-2 rounded-xl bg-white border border-stone-200 text-xs font-bold text-slate-600 hover:bg-stone-100"
+                        >
+                          取消
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isSavingConcierge}
+                          onClick={() => handleSaveConcierge(appt, cust, normPhone)}
+                          className="px-4 py-2 rounded-xl bg-[#0b1628] hover:bg-[#192039] text-[#e3b5a1] text-xs font-black disabled:opacity-50 transition-colors"
+                        >
+                          {isSavingConcierge ? '儲存中...' : '儲存偏好'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })}

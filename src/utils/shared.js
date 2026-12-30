@@ -537,3 +537,42 @@ export const getHoursUntilAppt = (appt) => {
   return (dt.getTime() - Date.now()) / 3600000;
 };
 
+export const CONCIERGE_TAG_OPTIONS = [
+  { id: 'pressure_deep', label: '💆 力道：深層有感', shortLabel: '力道：深層', group: 'pressure' },
+  { id: 'pressure_medium', label: '💆 力道：適中均衡', shortLabel: '力道：適中', group: 'pressure' },
+  { id: 'pressure_gentle', label: '💆 力道：輕柔舒緩', shortLabel: '力道：輕柔', group: 'pressure' },
+  { id: 'need_blanket', label: '🧣 怕冷需加毯', shortLabel: '怕冷加毯', group: 'comfort' },
+  { id: 'prefer_quiet', label: '🤫 偏好安靜休息', shortLabel: '偏好安靜', group: 'comfort' },
+  { id: 'warm_water', label: '🍵 習慣飲用溫水', shortLabel: '飲用溫水', group: 'comfort' },
+  { id: 'warn_before_deep', label: '💬 加強前先提醒', shortLabel: '加強先提醒', group: 'comfort' },
+  { id: 'ticklish_sensitive', label: '🪶 局部敏感怕癢', shortLabel: '敏感怕癢', group: 'comfort' }
+];
+
+export const toggleConciergeTagList = (currentList = [], tagId) => {
+  const target = CONCIERGE_TAG_OPTIONS.find((t) => t.id === tagId);
+  if (!target) return Array.isArray(currentList) ? currentList : [];
+  const base = Array.isArray(currentList) ? currentList : [];
+  if (base.includes(tagId)) {
+    return base.filter((id) => id !== tagId);
+  }
+  if (target.group === 'pressure') {
+    const pressureIds = new Set(
+      CONCIERGE_TAG_OPTIONS.filter((t) => t.group === 'pressure').map((t) => t.id)
+    );
+    return [...base.filter((id) => !pressureIds.has(id)), tagId];
+  }
+  return [...base, tagId];
+};
+
+export const resolveConciergeTagLabels = (tagIds = []) => {
+  if (!Array.isArray(tagIds) || tagIds.length === 0) return [];
+  const idSet = new Set(tagIds.filter((id) => typeof id === 'string' && id.trim()));
+  const known = CONCIERGE_TAG_OPTIONS.filter((opt) => idSet.has(opt.id));
+  const knownIds = new Set(known.map((opt) => opt.id));
+  const unknown = [...idSet]
+    .filter((id) => !knownIds.has(id))
+    .map((id) => ({ id, label: id, shortLabel: id, group: 'custom' }));
+  return [...known, ...unknown];
+};
+
+

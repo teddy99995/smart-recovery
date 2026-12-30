@@ -4,6 +4,7 @@ import { db } from '../config/firebase';
 import { normalizeContact, formatTimeSlots, getLocalDateStr, sortTimeSlots } from '../utils/shared';
 import {
   BOOKING_PLANS,
+  addDaysToDateStr,
   areSlotsContiguous,
   buildIntakeUrl,
   formatBookingTimeRange,
@@ -57,6 +58,7 @@ export function useBookingActions(ctx) {
     setSuccessData,
     showHistoryModal,
     statusInput,
+    studioConfig,
     teamMembers,
   } = ctx;
 
@@ -303,6 +305,18 @@ export function useBookingActions(ctx) {
         !formData.date
       ) {
         setConflictError('請完整填寫所有必填欄位，並選擇至少一個時段');
+        return;
+      }
+
+      const maxPublicDays = Math.max(
+        7,
+        Math.min(365, Math.round(Number(studioConfig?.publicBookingMaxDays) || 30))
+      );
+      const maxPublicDateStr = addDaysToDateStr(getLocalDateStr(), maxPublicDays);
+      if (maxPublicDateStr && formData.date > maxPublicDateStr) {
+        setConflictError(
+          `目前線上開放未來 ${maxPublicDays} 天內（至 ${maxPublicDateStr}）預約，更遠期需求歡迎透過官方 LINE 聯繫專人安排！`
+        );
         return;
       }
 

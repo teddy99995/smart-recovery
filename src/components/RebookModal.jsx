@@ -80,23 +80,33 @@ export default function RebookModal({
     const lineConfirmMessage = messageLines.join('\n');
 
     return (
-      <div className="fixed inset-0 bg-[#151b2b]/75 backdrop-blur-sm flex justify-center items-center z-[240] p-4">
-        <div className="bg-[#f6f5f0] text-[#192039] rounded-2xl w-full max-w-md shadow-2xl border border-stone-200/80 relative max-h-[92vh] flex flex-col overflow-hidden">
-          <div className="bg-[#192039] text-white px-6 py-4 flex items-center justify-between border-b border-[#e3b5a1]/20 shrink-0">
-            <h2 className="text-lg font-bold flex items-center gap-2 tracking-tight">
-              <Check size={18} className="text-emerald-400" /> 代客預約成功
-            </h2>
-            <button
-              type="button"
-              onClick={onClose}
-              className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-white/80 hover:text-[#e3b5a1] flex items-center justify-center transition-colors"
-              aria-label="關閉"
-            >
-              ✕
-            </button>
+      <div
+        className="fixed inset-0 bg-[#070d18]/75 backdrop-blur-sm flex justify-center items-end sm:items-center z-[240] p-0 sm:p-4"
+        onClick={onClose}
+      >
+        <div
+          className="bg-[#faf9f6] text-[#192039] rounded-t-[28px] sm:rounded-3xl w-full sm:max-w-md shadow-[0_-20px_50px_rgba(0,0,0,0.6)] sm:shadow-2xl border-t sm:border border-[#e3b5a1]/35 relative max-h-[92dvh] flex flex-col overflow-hidden animate-sheet-up sm:animate-fade-up"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="brand-card-surface text-white px-5 sm:px-6 pt-3 pb-4 border-b border-[#e3b5a1]/20 shrink-0">
+            <div className="w-10 h-1 rounded-full bg-white/25 mx-auto mb-3 sm:hidden" />
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base sm:text-lg font-black flex items-center gap-2 tracking-tight">
+                <Check size={18} className="text-emerald-400" /> 代客預約成功
+              </h2>
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white/80 hover:text-[#e3b5a1] flex items-center justify-center transition-colors"
+                aria-label="關閉"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="brand-hairline w-full mt-3 opacity-80" />
           </div>
 
-          <div className="p-6 overflow-y-auto custom-scrollbar space-y-4">
+          <div className="p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 overflow-y-auto custom-scrollbar space-y-4">
             <div className="bg-emerald-50 border border-emerald-200/90 rounded-2xl p-3.5 space-y-1">
               <p className="text-sm font-black text-emerald-900">
                 ✅ 已寫入戰情室與日曆提醒
@@ -249,23 +259,33 @@ export default function RebookModal({
       : '';
 
   return (
-    <div className="fixed inset-0 bg-[#151b2b]/75 backdrop-blur-sm flex justify-center items-center z-[240] p-4">
-      <div className="bg-[#f6f5f0] text-[#192039] rounded-2xl w-full max-w-md shadow-2xl border border-stone-200/80 relative max-h-[92vh] flex flex-col overflow-hidden">
-        <div className="bg-[#192039] text-white px-6 py-4 flex items-center justify-between border-b border-[#e3b5a1]/20 shrink-0">
-          <h2 className="text-lg font-bold flex items-center gap-2 tracking-tight">
-            <CalendarPlus size={18} className="text-[#e3b5a1]" /> 內部代客預約
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-white/80 hover:text-[#e3b5a1] flex items-center justify-center transition-colors"
-            aria-label="關閉"
-          >
-            ✕
-          </button>
+    <div
+      className="fixed inset-0 bg-[#070d18]/75 backdrop-blur-sm flex justify-center items-end sm:items-center z-[240] p-0 sm:p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-[#faf9f6] text-[#192039] rounded-t-[28px] sm:rounded-3xl w-full sm:max-w-md shadow-[0_-20px_50px_rgba(0,0,0,0.6)] sm:shadow-2xl border-t sm:border border-[#e3b5a1]/35 relative max-h-[92dvh] flex flex-col overflow-hidden animate-sheet-up sm:animate-fade-up"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="brand-card-surface text-white px-5 sm:px-6 pt-3 pb-4 border-b border-[#e3b5a1]/20 shrink-0">
+          <div className="w-10 h-1 rounded-full bg-white/25 mx-auto mb-3 sm:hidden" />
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base sm:text-lg font-black flex items-center gap-2 tracking-tight">
+              <CalendarPlus size={18} className="text-[#e3b5a1]" /> 內部代客預約
+            </h2>
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white/80 hover:text-[#e3b5a1] flex items-center justify-center transition-colors"
+              aria-label="關閉"
+            >
+              ✕
+            </button>
+          </div>
+          <div className="brand-hairline w-full mt-3 opacity-80" />
         </div>
 
-        <div className="p-6 overflow-y-auto custom-scrollbar space-y-4">
+        <div className="p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 overflow-y-auto custom-scrollbar space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-bold mb-1.5 text-[#192039]">客人姓名 *</label>

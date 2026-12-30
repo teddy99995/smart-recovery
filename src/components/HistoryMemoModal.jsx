@@ -22,27 +22,37 @@ export default function HistoryMemoModal({
     .sort((a, b) => new Date(b.date) - new Date(a.date));
 
   return (
-    <div className="fixed inset-0 bg-[#151b2b]/75 backdrop-blur-sm flex justify-center items-center z-[220] p-4">
-      <div className="bg-[#faf9f6] rounded-2xl w-full max-w-md shadow-2xl border border-stone-200/80 relative max-h-[90vh] flex flex-col overflow-hidden">
-        <div className="bg-[#192039] text-white px-6 py-4 flex items-center justify-between border-b border-[#e3b5a1]/20 shrink-0">
-          <h2 className="text-lg font-bold flex items-center gap-2 tracking-tight">
-            <Clipboard size={18} className="text-[#e3b5a1] shrink-0" />
-            <span className="truncate">專屬備忘錄與歷史紀錄</span>
-            <span className="text-xs font-semibold text-[#e3b5a1] tabular-nums shrink-0">
-              ({normPhone || phone})
-            </span>
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-white/80 hover:text-[#e3b5a1] flex items-center justify-center transition-colors shrink-0 ml-2"
-            aria-label="關閉"
-          >
-            ✕
-          </button>
+    <div
+      className="fixed inset-0 bg-[#070d18]/75 backdrop-blur-sm flex justify-center items-end sm:items-center z-[220] p-0 sm:p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-[#faf9f6] rounded-t-[28px] sm:rounded-3xl w-full sm:max-w-md shadow-[0_-20px_50px_rgba(0,0,0,0.6)] sm:shadow-2xl border-t sm:border border-[#e3b5a1]/35 relative max-h-[92dvh] flex flex-col overflow-hidden animate-sheet-up sm:animate-fade-up"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="brand-card-surface text-white px-5 sm:px-6 pt-3 pb-4 border-b border-[#e3b5a1]/20 shrink-0">
+          <div className="w-10 h-1 rounded-full bg-white/25 mx-auto mb-3 sm:hidden" />
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base sm:text-lg font-black flex items-center gap-2 tracking-tight min-w-0">
+              <Clipboard size={18} className="text-[#e3b5a1] shrink-0" />
+              <span className="truncate">專屬備忘錄與歷史紀錄</span>
+              <span className="text-xs font-semibold text-[#e3b5a1] tabular-nums shrink-0">
+                ({normPhone || phone})
+              </span>
+            </h2>
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white/80 hover:text-[#e3b5a1] flex items-center justify-center transition-colors shrink-0 ml-2"
+              aria-label="關閉"
+            >
+              ✕
+            </button>
+          </div>
+          <div className="brand-hairline w-full mt-3 opacity-80" />
         </div>
 
-        <div className="p-6 flex flex-col flex-1 overflow-hidden">
+        <div className="p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col flex-1 overflow-hidden">
           {customer?.lineUserId && (
             <div className="flex items-center justify-between gap-2 mb-4 px-3.5 py-2.5 rounded-xl bg-emerald-50/80 border border-[#06C755]/30 shrink-0">
               <span className="text-xs font-bold text-[#057a35]">

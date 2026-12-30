@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Trash, Minus, Plus } from 'lucide-react';
+import { Trash, Minus, Plus, ChevronDown } from 'lucide-react';
 import { normalizeContact } from '../utils/shared';
 
 export default function PosModal({
@@ -35,6 +35,7 @@ export default function PosModal({
 }) {
   const [selectedPlanIdx, setSelectedPlanIdx] = useState('');
   const [cashReceived, setCashReceived] = useState('');
+  const [isCustomItemOpen, setIsCustomItemOpen] = useState(false);
 
   if (!isOpen) return null;
 
@@ -60,26 +61,36 @@ export default function PosModal({
   const cashChange = hasCashInput ? parsedCash - calcFinalAmount : 0;
 
   return (
-    <div className="fixed inset-0 bg-[#151b2b]/80 backdrop-blur-md z-[200] flex justify-center items-center p-4">
-      <div className="bg-[#faf9f6] rounded-2xl w-full max-w-4xl shadow-2xl border border-stone-200/80 relative max-h-[95vh] flex flex-col overflow-hidden">
-        <div className="bg-[#192039] text-white px-6 md:px-8 py-5 flex items-center justify-between border-b border-[#e3b5a1]/20 shrink-0">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#e3b5a1]/80 mb-0.5">
-              Smart Recovery POS
-            </p>
-            <h4 className="text-xl font-bold tracking-tight text-white">結帳明細計算機</h4>
+    <div
+      className="fixed inset-0 bg-[#070d18]/80 backdrop-blur-md z-[200] flex justify-center items-end md:items-center p-0 md:p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-[#faf9f6] rounded-t-[28px] md:rounded-3xl w-full max-w-4xl shadow-[0_-20px_50px_rgba(0,0,0,0.6)] md:shadow-2xl border-t md:border border-[#e3b5a1]/35 relative max-h-[94dvh] flex flex-col overflow-hidden animate-sheet-up md:animate-fade-up"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="brand-card-surface text-white px-5 md:px-8 pt-3 pb-4 md:py-5 border-b border-[#e3b5a1]/20 shrink-0">
+          <div className="w-10 h-1 rounded-full bg-white/25 mx-auto mb-3 md:hidden" />
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#e3b5a1]/85 mb-0.5">
+                Smart Recovery POS
+              </p>
+              <h4 className="text-lg md:text-xl font-black tracking-tight text-white">結帳明細計算機</h4>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white/80 hover:text-[#e3b5a1] flex items-center justify-center transition-colors"
+              aria-label="關閉"
+            >
+              ✕
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white/80 hover:text-[#e3b5a1] flex items-center justify-center transition-colors"
-            aria-label="關閉"
-          >
-            ✕
-          </button>
+          <div className="brand-hairline w-full mt-3 opacity-80" />
         </div>
 
-        <div className="p-6 md:p-8 overflow-y-auto custom-scrollbar">
+        <div className="p-5 md:p-8 pb-[max(1.25rem,env(safe-area-inset-bottom))] md:pb-6 overflow-y-auto custom-scrollbar">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
             <div className="space-y-6">
               <div className="bg-white p-4 rounded-xl border border-stone-200/80 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] space-y-2.5">
@@ -234,47 +245,66 @@ export default function PosModal({
                   ))}
                 </div>
 
-                <label className="block text-sm font-bold text-[#192039] mb-2">自訂商品 / 自訂儲值新增</label>
-                <div className="flex flex-wrap gap-2 mb-4">
-                  <input
-                    type="text"
-                    placeholder="項目名稱"
-                    value={customItem.name}
-                    onChange={(e) => setCustomItem({ ...customItem, name: e.target.value })}
-                    className="flex-1 min-w-[120px] p-2.5 bg-white border border-stone-200/80 rounded-xl text-sm text-[#192039] outline-none focus:ring-2 focus:ring-[#e3b5a1]/60 focus:border-[#192039]"
-                  />
-                  <input
-                    type="number"
-                    placeholder="單價$"
-                    value={customItem.price}
-                    onChange={(e) => setCustomItem({ ...customItem, price: e.target.value })}
-                    className="w-20 p-2.5 bg-white border border-stone-200/80 rounded-xl text-sm text-[#192039] outline-none focus:ring-2 focus:ring-[#e3b5a1]/60 focus:border-[#192039] tabular-nums"
-                  />
-                  <input
-                    type="number"
-                    min="0"
-                    placeholder="+堂數"
-                    value={customItem.sessions}
-                    onChange={(e) => setCustomItem({ ...customItem, sessions: e.target.value })}
-                    className="w-20 p-2.5 bg-white border border-stone-200/80 rounded-xl text-sm text-[#192039] outline-none focus:ring-2 focus:ring-[#e3b5a1]/60 focus:border-[#192039] tabular-nums"
-                    title="若為儲值可填增加堂數"
-                  />
-                  <span className="self-center font-bold text-stone-400 text-sm">x</span>
-                  <input
-                    type="number"
-                    min="1"
-                    placeholder="數量"
-                    value={customItem.qty}
-                    onChange={(e) => setCustomItem({ ...customItem, qty: e.target.value })}
-                    className="w-16 p-2.5 bg-white border border-stone-200/80 rounded-xl text-sm text-[#192039] outline-none focus:ring-2 focus:ring-[#e3b5a1]/60 focus:border-[#192039] tabular-nums"
-                  />
+                <div className="mb-4 rounded-xl border border-stone-200/80 bg-white overflow-hidden">
                   <button
                     type="button"
-                    onClick={handleAddCustomItem}
-                    className="bg-[#192039] hover:bg-[#151b2b] transition-colors text-[#e3b5a1] px-4 py-2.5 rounded-xl font-bold text-sm shadow-sm"
+                    onClick={() => setIsCustomItemOpen((prev) => !prev)}
+                    aria-expanded={isCustomItemOpen}
+                    className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[#faf9f6] transition-colors"
                   >
-                    加入
+                    <span className="text-xs sm:text-sm font-bold text-[#192039]">
+                      新增單次特殊微調／自訂儲值項目
+                    </span>
+                    <ChevronDown
+                      size={16}
+                      className={`text-slate-400 transition-transform duration-200 shrink-0 ${
+                        isCustomItemOpen ? 'rotate-180 text-[#0b1628]' : ''
+                      }`}
+                    />
                   </button>
+                  {isCustomItemOpen && (
+                    <div className="px-3.5 pb-3.5 pt-2 border-t border-stone-100 flex flex-wrap gap-2">
+                      <input
+                        type="text"
+                        placeholder="項目名稱"
+                        value={customItem.name}
+                        onChange={(e) => setCustomItem({ ...customItem, name: e.target.value })}
+                        className="flex-1 min-w-[120px] p-2.5 bg-[#faf9f6] border border-stone-200/80 rounded-xl text-sm text-[#192039] outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1]/60 focus:border-[#0b1628]"
+                      />
+                      <input
+                        type="number"
+                        placeholder="單價$"
+                        value={customItem.price}
+                        onChange={(e) => setCustomItem({ ...customItem, price: e.target.value })}
+                        className="w-20 p-2.5 bg-[#faf9f6] border border-stone-200/80 rounded-xl text-sm text-[#192039] outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1]/60 focus:border-[#0b1628] tabular-nums"
+                      />
+                      <input
+                        type="number"
+                        min="0"
+                        placeholder="+堂數"
+                        value={customItem.sessions}
+                        onChange={(e) => setCustomItem({ ...customItem, sessions: e.target.value })}
+                        className="w-20 p-2.5 bg-[#faf9f6] border border-stone-200/80 rounded-xl text-sm text-[#192039] outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1]/60 focus:border-[#0b1628] tabular-nums"
+                        title="若為儲值可填增加堂數"
+                      />
+                      <span className="self-center font-bold text-stone-400 text-sm">x</span>
+                      <input
+                        type="number"
+                        min="1"
+                        placeholder="數量"
+                        value={customItem.qty}
+                        onChange={(e) => setCustomItem({ ...customItem, qty: e.target.value })}
+                        className="w-16 p-2.5 bg-[#faf9f6] border border-stone-200/80 rounded-xl text-sm text-[#192039] outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1]/60 focus:border-[#0b1628] tabular-nums"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddCustomItem}
+                        className="bg-[#0b1628] hover:bg-[#192039] transition-colors text-[#e3b5a1] px-4 py-2.5 rounded-xl font-bold text-sm shadow-sm"
+                      >
+                        加入
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
 

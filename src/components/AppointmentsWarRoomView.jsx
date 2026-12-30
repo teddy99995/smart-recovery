@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { confirmDialog } from '../utils/uiFeedback';
 import { db } from '../config/firebase';
 import { openWithSso } from '../utils/sso';
@@ -15,11 +16,13 @@ import {
   Sparkles,
   Copy,
   CalendarPlus,
+  ChevronDown,
 } from 'lucide-react';
 import {
   SUITE_URLS,
   normalizeContact,
   generateStaffGoogleCalendarLink,
+  resolveConciergeTagLabels,
 } from '../utils/shared';
 import {
   getAppointmentDurationMinutes,
@@ -73,8 +76,10 @@ export default function AppointmentsWarRoomView({
   unresolvedFeedbackCount = 0,
   onOpenFeedbackDashboard,
 }) {
+  const [isMonthlyOrdersOpen, setIsMonthlyOrdersOpen] = useState(false);
+
   return (
-    <div className="space-y-4 p-6 animate-fade-up">
+    <div className="space-y-4 p-4 sm:p-6 animate-fade-up">
       <div className="flex justify-between items-center mb-4 border-b border-stone-200/80 pb-4 gap-4 flex-wrap">
         <h3 className="text-lg font-bold flex items-center gap-2 text-[#192039] tracking-tight">
           <Clipboard className="text-[#9aa486]" /> 預約戰情室
@@ -198,6 +203,8 @@ export default function AppointmentsWarRoomView({
             ? customerByNormPhone[normalizeContact(cust.sharedPackageHolderPhone)]
             : null;
         const memoObj = normPhone ? memoByNormPhone[normPhone] : null;
+        const conciergeItems = resolveConciergeTagLabels(cust?.conciergeTags);
+        const conciergeNote = (cust?.conciergeNote || '').trim();
         const hasSignature = Boolean(cust?.signature);
         const isRecordDone = Boolean(appt.isRecordWritten);
         const isPkgDeducted = Boolean(appt.packageDeducted);
@@ -228,7 +235,7 @@ export default function AppointmentsWarRoomView({
         return (
           <div
             key={appt.id}
-            className="border border-stone-200/80 p-5 bg-white rounded-2xl shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] hover:shadow-[0_8px_24px_-8px_rgba(25,32,57,0.12)] transition-all duration-200 flex flex-col gap-3 relative overflow-hidden"
+            className="border border-stone-200/75 p-4 sm:p-5 bg-white rounded-2xl shadow-[0_2px_12px_-4px_rgba(11,22,40,0.06)] hover:shadow-[0_8px_24px_-8px_rgba(11,22,40,0.1)] transition-all duration-200 flex flex-col gap-3 relative overflow-hidden"
           >
             <div
               className={`absolute left-0 top-0 bottom-0 w-1.5 ${
@@ -294,7 +301,7 @@ export default function AppointmentsWarRoomView({
                   </span>
                 ) : null}
 
-                <span className="bg-[#192039] text-[#e3b5a1] px-2.5 py-0.5 rounded-md text-xs font-bold tracking-wider tabular-nums">
+                <span className="bg-[#0b1628] text-[#e3b5a1] px-2.5 py-0.5 rounded-md text-xs font-bold tracking-wider tabular-nums border border-[#e3b5a1]/25">
                   {appt.date} {appt.exactDisplayTime}
                 </span>
                 {(() => {
@@ -335,6 +342,26 @@ export default function AppointmentsWarRoomView({
                     <span className="font-bold">
                       重點部位：<span className="text-slate-700">{focusAreasText}</span>
                     </span>
+                  )}
+                </div>
+              )}
+
+              {(conciergeItems.length > 0 || conciergeNote) && (
+                <div className="text-xs bg-gradient-to-r from-[#faf8f4] via-white to-[#f6f5f0] border border-[#e3b5a1]/50 text-[#151b2b] px-3 py-2 rounded-xl mb-2 flex flex-wrap items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1 font-black text-[#8e5b46] shrink-0 mr-0.5">
+                    <Sparkles size={12} className="text-[#c58e75]" />
+                    私人禮賓款待：
+                  </span>
+                  {conciergeItems.map((item) => (
+                    <span
+                      key={item.id}
+                      className="bg-[#0b1628] text-[#e3b5a1] px-2 py-0.5 rounded-full text-[10px] font-bold"
+                    >
+                      {item.shortLabel || item.label}
+                    </span>
+                  ))}
+                  {conciergeNote && (
+                    <span className="text-stone-600 font-semibold">{conciergeNote}</span>
                   )}
                 </div>
               )}
@@ -521,17 +548,33 @@ export default function AppointmentsWarRoomView({
         );
       })}
 
-      {/* 本月預約訂單管理 */}
-      <div className="bg-white p-6 rounded-2xl border border-stone-200/80 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] mt-6">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-4 border-b border-stone-200/80 pb-3">
-          <h3 className="text-lg font-bold text-[#192039] tabular-nums">
-            📅 預約訂單管理 ({selectedMonth})
-          </h3>
+      {/* 本月預約訂單管理（預設收合） */}
+      <div className="bg-white rounded-2xl border border-stone-200/75 shadow-[0_2px_12px_-4px_rgba(11,22,40,0.06)] mt-6 overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4 bg-[#faf9f6]">
+          <button
+            type="button"
+            onClick={() => setIsMonthlyOrdersOpen((prev) => !prev)}
+            aria-expanded={isMonthlyOrdersOpen}
+            className="flex items-center gap-2.5 text-left min-w-0 flex-1 group"
+          >
+            <h3 className="text-base sm:text-lg font-black text-[#192039] tabular-nums truncate">
+              📅 預約訂單管理 ({selectedMonth})
+            </h3>
+            <span className="px-2 py-0.5 rounded-full bg-[#0b1628] text-[#e3b5a1] text-[11px] font-black tabular-nums shrink-0">
+              {monthlyFilteredOrders.length} 筆
+            </span>
+            <ChevronDown
+              size={18}
+              className={`text-slate-400 group-hover:text-[#0b1628] transition-transform duration-200 shrink-0 ${
+                isMonthlyOrdersOpen ? 'rotate-180 text-[#0b1628]' : ''
+              }`}
+            />
+          </button>
           {typeof setSelectedMonth === 'function' && availableMonths.length > 0 && (
             <select
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(e.target.value)}
-              className="px-3 py-1.5 bg-[#faf9f6] border border-stone-200/80 rounded-xl font-bold text-xs sm:text-sm text-[#192039] outline-none focus:ring-2 focus:ring-[#e3b5a1]/60 tabular-nums"
+              className="px-3 py-1.5 bg-white border border-stone-200/80 rounded-xl font-bold text-xs sm:text-sm text-[#192039] outline-none focus:ring-2 focus:ring-[#e3b5a1]/60 tabular-nums shrink-0"
             >
               {availableMonths.map((m) => (
                 <option key={m} value={m}>
@@ -541,82 +584,84 @@ export default function AppointmentsWarRoomView({
             </select>
           )}
         </div>
-        <div className="space-y-3">
-          {monthlyFilteredOrders.length === 0 ? (
-            <p className="text-slate-500 text-center py-4">本月目前尚無預約記錄</p>
-          ) : (
-            monthlyFilteredOrders.map((appt) => (
-              <div
-                key={appt.id}
-                className="flex flex-col sm:flex-row sm:items-center justify-between p-4 bg-[#f6f5f0] rounded-xl border border-stone-200/80 hover:border-[#9aa486]/70 transition-all duration-200 gap-3"
-              >
-                <button
-                  type="button"
-                  onClick={() => handleOpenRebookModal(appt)}
-                  className="text-xs bg-white border border-stone-200/80 text-[#192039] hover:bg-[#192039] hover:text-[#e3b5a1] px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-all shadow-sm w-fit"
+        {isMonthlyOrdersOpen && (
+          <div className="p-4 sm:p-6 pt-3 border-t border-stone-200/75 space-y-3">
+            {monthlyFilteredOrders.length === 0 ? (
+              <p className="text-slate-500 text-center py-4">本月目前尚無預約記錄</p>
+            ) : (
+              monthlyFilteredOrders.map((appt) => (
+                <div
+                  key={appt.id}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between p-4 bg-[#f6f5f0] rounded-xl border border-stone-200/80 hover:border-[#9aa486]/70 transition-all duration-200 gap-3"
                 >
-                  <CalendarPlus size={12} /> 現場預約下次
-                </button>
-                <div className="flex-1 sm:ml-2">
-                  <div className="flex items-center gap-2 mb-1 flex-wrap">
-                    <span className="font-bold text-[#192039] tabular-nums">{appt.date}</span>
-                    <span className="text-sm bg-white border border-stone-200/80 text-slate-700 px-2 py-0.5 rounded-md font-medium tabular-nums">
-                      {appt.exactDisplayTime ||
-                        (Array.isArray(appt.timeSlots) ? appt.timeSlots.join(', ') : appt.timeSlots)}
-                    </span>
-                    <span
-                      className={`text-xs px-2.5 py-0.5 rounded-full font-bold ${
-                        appt.status === '已取消'
-                          ? 'bg-rose-100 text-rose-600'
-                          : appt.status === '已完成'
-                            ? 'bg-emerald-100 text-emerald-700'
-                            : appt.status === '已報到'
-                              ? 'bg-amber-100 text-amber-800'
-                              : 'bg-blue-100 text-blue-700'
-                      }`}
-                    >
-                      {appt.status === 'confirmed' ? '已預約' : appt.status || '已預約'}
-                    </span>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenRebookModal(appt)}
+                    className="text-xs bg-white border border-stone-200/80 text-[#192039] hover:bg-[#0b1628] hover:text-[#e3b5a1] px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-all shadow-sm w-fit"
+                  >
+                    <CalendarPlus size={12} /> 現場預約下次
+                  </button>
+                  <div className="flex-1 sm:ml-2">
+                    <div className="flex items-center gap-2 mb-1 flex-wrap">
+                      <span className="font-bold text-[#192039] tabular-nums">{appt.date}</span>
+                      <span className="text-sm bg-white border border-stone-200/80 text-slate-700 px-2 py-0.5 rounded-md font-medium tabular-nums">
+                        {appt.exactDisplayTime ||
+                          (Array.isArray(appt.timeSlots) ? appt.timeSlots.join(', ') : appt.timeSlots)}
+                      </span>
+                      <span
+                        className={`text-xs px-2.5 py-0.5 rounded-full font-bold ${
+                          appt.status === '已取消'
+                            ? 'bg-rose-100 text-rose-600'
+                            : appt.status === '已完成'
+                              ? 'bg-emerald-100 text-emerald-700'
+                              : appt.status === '已報到'
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-blue-100 text-blue-700'
+                        }`}
+                      >
+                        {appt.status === 'confirmed' ? '已預約' : appt.status || '已預約'}
+                      </span>
+                    </div>
+                    <p className="text-sm font-medium text-slate-700">
+                      {appt.name} (<span className="tabular-nums">{maskPhone ? maskClientPhone(appt.phone) : appt.phone}</span>) -{' '}
+                      <span className="text-[#7e8a69] font-bold">{appt.serviceType}</span>
+                      <span className="ml-2 text-[11px] bg-white text-[#192039] px-2 py-0.5 rounded border border-stone-200/80 font-bold">
+                        指定：{appt.advisorName}
+                      </span>
+                    </p>
                   </div>
-                  <p className="text-sm font-medium text-slate-700">
-                    {appt.name} (<span className="tabular-nums">{maskPhone ? maskClientPhone(appt.phone) : appt.phone}</span>) -{' '}
-                    <span className="text-[#7e8a69] font-bold">{appt.serviceType}</span>
-                    <span className="ml-2 text-[11px] bg-white text-[#192039] px-2 py-0.5 rounded border border-stone-200/80 font-bold">
-                      指定：{appt.advisorName}
-                    </span>
-                  </p>
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleUpdateApptStatus(appt, '已完成')}
-                    disabled={isUpdatingStatus || appt.status === '已完成' || appt.status === '已取消'}
-                    className="px-3 py-1.5 text-sm font-bold rounded-lg bg-[#9aa486] text-white hover:bg-[#868f74] disabled:opacity-50 transition-colors"
-                  >
-                    ✓ 完成
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleUpdateApptStatus(appt, '已取消')}
-                    disabled={isUpdatingStatus || appt.status === '已取消'}
-                    className="px-3 py-1.5 text-sm font-bold rounded-lg bg-rose-100 text-rose-600 hover:bg-rose-200 disabled:opacity-50 transition-colors"
-                  >
-                    ✕ 取消
-                  </button>
-                  {appt.status === '已取消' && (
+                  <div className="flex gap-2">
                     <button
                       type="button"
-                      onClick={() => handleDelete(appt)}
-                      className="px-3 py-1.5 text-sm font-bold rounded-lg bg-stone-200 text-slate-600 hover:bg-stone-300 hover:text-rose-600 transition-colors shadow-sm"
+                      onClick={() => handleUpdateApptStatus(appt, '已完成')}
+                      disabled={isUpdatingStatus || appt.status === '已完成' || appt.status === '已取消'}
+                      className="px-3 py-1.5 text-sm font-bold rounded-lg bg-[#9aa486] text-white hover:bg-[#868f74] disabled:opacity-50 transition-colors"
                     >
-                      🗑️ 刪除
+                      ✓ 完成
                     </button>
-                  )}
+                    <button
+                      type="button"
+                      onClick={() => handleUpdateApptStatus(appt, '已取消')}
+                      disabled={isUpdatingStatus || appt.status === '已取消'}
+                      className="px-3 py-1.5 text-sm font-bold rounded-lg bg-rose-100 text-rose-600 hover:bg-rose-200 disabled:opacity-50 transition-colors"
+                    >
+                      ✕ 取消
+                    </button>
+                    {appt.status === '已取消' && (
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(appt)}
+                        className="px-3 py-1.5 text-sm font-bold rounded-lg bg-stone-200 text-slate-600 hover:bg-stone-300 hover:text-rose-600 transition-colors shadow-sm"
+                      >
+                        🗑️ 刪除
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))
-          )}
-        </div>
+              ))
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

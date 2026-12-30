@@ -45,6 +45,7 @@ import {
 } from '../utils/deviceRegistry';
 import LineBindCard from './LineBindCard';
 import ClientRescheduleModal from './ClientRescheduleModal';
+import PwaInstallPrompt from './PwaInstallPrompt';
 
 const maskPhone = maskClientPhone;
 
@@ -563,6 +564,13 @@ export default function ClientPassportSection({
           </button>
         </div>
       </div>
+
+      <PwaInstallPrompt
+        variant="inline"
+        appName="智理運動恢復"
+        subtitle="加到手機主畫面，一鍵開啟您的專屬堂數護照"
+        storageKey="sr_passport_pwa_dismiss_v1"
+      />
 
       {/* 首次行前預填提示 + LINE 選填提醒綁定 */}
       {upcomingFirstTimeAppt && trackingIntakeUrl && (

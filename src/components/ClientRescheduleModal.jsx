@@ -188,31 +188,35 @@ export default function ClientRescheduleModal({
 
   return (
     <div
-      className="fixed inset-0 bg-[#0f1422]/75 backdrop-blur-sm z-[180] flex items-center justify-center p-4"
+      className="fixed inset-0 bg-[#070d18]/75 backdrop-blur-sm z-[180] flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="bg-[#faf8f5] w-full max-w-lg rounded-3xl border border-[#e3b5a1]/50 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.55)] overflow-hidden flex flex-col max-h-[88dvh] animate-fade-up"
+        className="bg-[#faf9f6] w-full sm:max-w-lg rounded-t-[28px] sm:rounded-3xl border-t sm:border border-[#e3b5a1]/45 shadow-[0_-20px_50px_rgba(0,0,0,0.55)] sm:shadow-[0_24px_60px_-15px_rgba(0,0,0,0.55)] overflow-hidden flex flex-col max-h-[90dvh] animate-sheet-up sm:animate-fade-up"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="bg-[#192039] px-6 py-4 flex items-center justify-between border-b border-white/10">
-          <div>
-            <p className="text-[10px] font-bold tracking-[0.2em] text-[#e3b5a1] uppercase">
-              Self Reschedule
-            </p>
-            <h3 className="text-base sm:text-lg font-black text-white">自助線上改期</h3>
+        <div className="brand-card-surface px-5 sm:px-6 pt-3 pb-4 border-b border-[#e3b5a1]/20 shrink-0">
+          <div className="w-10 h-1 rounded-full bg-white/25 mx-auto mb-3 sm:hidden" />
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-[10px] font-bold tracking-[0.2em] text-[#e3b5a1] uppercase">
+                Self Reschedule
+              </p>
+              <h3 className="text-base sm:text-lg font-black text-white">自助線上改期</h3>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors"
+              aria-label="關閉視窗"
+            >
+              <X size={18} />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors"
-            aria-label="關閉視窗"
-          >
-            <X size={18} />
-          </button>
+          <div className="brand-hairline w-full mt-3 opacity-80" />
         </div>
 
-        <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
+        <div className="p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 overflow-y-auto space-y-5">
           <div className="bg-white border border-stone-200/80 rounded-2xl p-4 space-y-1 text-sm">
             <p className="font-black text-[#192039]">
               原預約：<span className="tabular-nums">{appt?.date} {appt?.exactDisplayTime}</span>
@@ -228,7 +232,7 @@ export default function ClientRescheduleModal({
             </label>
             {validDates.length === 0 ? (
               <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-800">
-                未來 28 天內此顧問暫無連續空檔，請直接透過官方 LINE 聯繫專人為您協調。
+                未來 {next28Days.length || 30} 天內此顧問暫無連續空檔，請直接透過官方 LINE 聯繫專人為您協調。
               </div>
             ) : (
               <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-44 overflow-y-auto pr-1">

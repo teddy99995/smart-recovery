@@ -170,6 +170,10 @@ export default function SystemSettingsView({
       : 120;
 
   const minHours = Number(studioConfigDraft.selfRescheduleMinHours) || 24;
+  const maxBookingDays =
+    studioConfigDraft.publicBookingMaxDays !== undefined
+      ? Math.max(7, Math.min(365, Math.round(Number(studioConfigDraft.publicBookingMaxDays) || 30)))
+      : 30;
   const hasFreeNotify = Boolean(
     (studioConfigDraft.telegramBotToken && studioConfigDraft.telegramChatId) ||
       studioConfigDraft.discordWebhookUrl
@@ -501,7 +505,7 @@ export default function SystemSettingsView({
           onToggle={() => toggleSection('bookingRules')}
           icon={<Sliders size={18} className="text-[#9aa486]" />}
           title="預約規則・公開公告・前台功能開關"
-          summary={`自助改期門檻 ${minHours} 小時 · ${studioConfigDraft.bookingNoticeBanner?.trim() ? '公告橫幅已啟用' : '無公告橫幅'}`}
+          summary={`前台開放 ${maxBookingDays >= 365 ? '全年 365 天' : `${maxBookingDays} 天內`}預約 · 自助改期門檻 ${minHours} 小時 · ${studioConfigDraft.bookingNoticeBanner?.trim() ? '公告橫幅已啟用' : '無公告橫幅'}`}
           accentClass="bg-[#faf9f6] border-stone-200/80"
         >
           <div className="space-y-4 pt-2">
@@ -523,6 +527,56 @@ export default function SystemSettingsView({
                 placeholder="例如：🌿 連假期間正常營業，歡迎提前預約！或：本週六公休一日"
                 className="w-full px-4 py-2.5 bg-[#f6f5f0] border border-stone-200/90 rounded-xl text-sm font-bold text-[#192039] placeholder:font-normal placeholder:text-slate-400 outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1]"
               />
+            </div>
+
+            {/* 前台開放預約視窗 */}
+            <div className="bg-white border border-[#e3b5a1]/45 rounded-2xl p-4 flex flex-col gap-3">
+              <div>
+                <div className="text-xs sm:text-sm font-black text-[#192039]">
+                  前台開放預約視窗（公開預約頁與顧客自助改期上限）
+                </div>
+                <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5 leading-relaxed">
+                  限制顧客線上僅能預約未來幾天內的時段，營造預約制節奏感；內部「排班系統」與「代客預約」不受影響，仍可預排全年 365 天。
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {[14, 30, 45, 60, 90, 365].map((days) => (
+                  <button
+                    key={days}
+                    type="button"
+                    onClick={() =>
+                      setStudioConfigDraft((prev) => ({
+                        ...prev,
+                        publicBookingMaxDays: days
+                      }))
+                    }
+                    className={`px-3 py-1.5 rounded-xl text-xs font-black border tabular-nums transition-all ${
+                      maxBookingDays === days
+                        ? 'bg-[#0b1628] text-[#e3b5a1] border-[#0b1628] shadow-xs'
+                        : 'bg-[#f6f5f0] text-slate-600 border-stone-200 hover:border-[#e3b5a1]'
+                    }`}
+                  >
+                    {days >= 365 ? '365 天（全年）' : `${days} 天`}
+                  </button>
+                ))}
+                <div className="inline-flex items-center gap-1.5">
+                  <input
+                    type="number"
+                    min={7}
+                    max={365}
+                    value={studioConfigDraft.publicBookingMaxDays ?? 30}
+                    onChange={(e) =>
+                      setStudioConfigDraft((prev) => ({
+                        ...prev,
+                        publicBookingMaxDays: Math.max(7, Math.min(365, Number(e.target.value) || 30))
+                      }))
+                    }
+                    className="w-16 px-2.5 py-1.5 rounded-xl bg-[#f6f5f0] border border-stone-200 text-xs font-black text-center text-[#192039] tabular-nums outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1]"
+                    aria-label="自訂開放預約天數"
+                  />
+                  <span className="text-[11px] font-bold text-slate-500">天內</span>
+                </div>
+              </div>
             </div>
 
             {/* 自助改期提前時數 */}

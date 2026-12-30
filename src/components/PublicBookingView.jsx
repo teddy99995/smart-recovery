@@ -44,6 +44,7 @@ import {
   getAggregatedDayAvailability,
   getQuickDatePills,
   getNearbyRecommendations,
+  addDaysToDateStr,
   buildIntakeUrl
 } from '../utils/bookingSlots';
 import LineBindCard from './LineBindCard';
@@ -293,12 +294,20 @@ export default function PublicBookingView({
 
   const requiredSlots = selectedPlan?.requiredSlots || 1;
   const durationMinutes = selectedPlan?.durationMinutes || 30;
+  const publicBookingMaxDays = Math.max(
+    7,
+    Math.min(365, Math.round(Number(studioConfig?.publicBookingMaxDays) || 30))
+  );
+  const maxBookingDateStr = useMemo(
+    () => addDaysToDateStr(todayStr, publicBookingMaxDays),
+    [todayStr, publicBookingMaxDays]
+  );
 
   const quickDatePills = useMemo(() => {
     if (!selectedPlan) return [];
     return getQuickDatePills({
       todayStr,
-      daysCount: 10,
+      daysCount: Math.min(10, publicBookingMaxDays + 1),
       advisors: activeTeamMembers,
       schedules,
       appointments,
@@ -306,7 +315,7 @@ export default function PublicBookingView({
       durationMinutes,
       nowMs
     });
-  }, [selectedPlan, todayStr, activeTeamMembers, schedules, appointments, requiredSlots, durationMinutes, nowMs]);
+  }, [selectedPlan, todayStr, publicBookingMaxDays, activeTeamMembers, schedules, appointments, requiredSlots, durationMinutes, nowMs]);
 
   const dayBlocks = useMemo(() => {
     if (!selectedPlan || !formData.date) return [];
@@ -361,6 +370,7 @@ export default function PublicBookingView({
     return getNearbyRecommendations({
       anchorDateStr: formData.date || todayStr,
       todayStr,
+      maxDateStr: maxBookingDateStr,
       advisors: activeTeamMembers,
       schedules,
       appointments,
@@ -374,6 +384,7 @@ export default function PublicBookingView({
     selectedPlan,
     formData.date,
     todayStr,
+    maxBookingDateStr,
     activeTeamMembers,
     schedules,
     appointments,
@@ -475,7 +486,7 @@ export default function PublicBookingView({
   const handleSelectPlan = (plan) => {
     const autoPills = getQuickDatePills({
       todayStr,
-      daysCount: 10,
+      daysCount: Math.min(10, publicBookingMaxDays + 1),
       advisors: activeTeamMembers,
       schedules,
       appointments,
@@ -635,7 +646,7 @@ export default function PublicBookingView({
     const plan = aiResult.plan;
     const autoPills = getQuickDatePills({
       todayStr,
-      daysCount: 10,
+      daysCount: Math.min(10, publicBookingMaxDays + 1),
       advisors: activeTeamMembers,
       schedules,
       appointments,
@@ -752,7 +763,7 @@ export default function PublicBookingView({
 
     const autoPills = getQuickDatePills({
       todayStr,
-      daysCount: 10,
+      daysCount: Math.min(10, publicBookingMaxDays + 1),
       advisors: activeTeamMembers,
       schedules,
       appointments,
@@ -1645,11 +1656,18 @@ export default function PublicBookingView({
                           </span>
                           選擇日期與時段
                         </h2>
-                        {selectedBlock && (
-                          <span className="text-xs font-black text-[#192039] bg-[#f3ece4] border border-[#e3b5a1]/60 px-2.5 py-0.5 rounded-full tabular-nums">
-                            {selectedDateLabel} {selectedBlock.displayRange}
-                          </span>
-                        )}
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {publicBookingMaxDays < 365 && (
+                            <span className="text-[11px] font-bold text-[#6e795c] bg-[#f4f7f0] border border-[#9aa486]/35 px-2 py-0.5 rounded-full tabular-nums">
+                              開放未來 {publicBookingMaxDays} 天內預約
+                            </span>
+                          )}
+                          {selectedBlock && (
+                            <span className="text-xs font-black text-[#192039] bg-[#f3ece4] border border-[#e3b5a1]/60 px-2.5 py-0.5 rounded-full tabular-nums">
+                              {selectedDateLabel} {selectedBlock.displayRange}
+                            </span>
+                          )}
+                        </div>
                       </div>
 
                       {/* Quick 10-day horizontal strip + date picker */}
@@ -1705,8 +1723,19 @@ export default function PublicBookingView({
                             type="date"
                             name="date"
                             value={formData.date}
-                            onChange={handleInputChange}
+                            onChange={(e) => {
+                              const picked = e.target.value;
+                              if (picked && maxBookingDateStr && picked > maxBookingDateStr) {
+                                showToast(
+                                  `目前線上開放未來 ${publicBookingMaxDays} 天內（至 ${maxBookingDateStr}）預約，更遠期需求歡迎透過官方 LINE 專人安排。`,
+                                  'info'
+                                );
+                                return;
+                              }
+                              handleInputChange(e);
+                            }}
                             min={todayStr}
+                            max={maxBookingDateStr}
                             className="absolute inset-0 opacity-0 cursor-pointer"
                             aria-label="選擇其他預約日期"
                           />
