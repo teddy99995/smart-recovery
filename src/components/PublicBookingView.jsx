@@ -922,14 +922,14 @@ export default function PublicBookingView({
   return (
     <div className="max-w-xl mx-auto space-y-4 pb-16 sm:pb-8">
       {/* Top Segmented Tabs */}
-      <div className="flex bg-[#12182b]/90 backdrop-blur-md p-1.5 rounded-2xl max-w-md mx-auto border border-white/10 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.35)] gap-1">
+      <div className="flex bg-[#0b1628]/90 backdrop-blur-xl p-1.5 rounded-2xl max-w-md mx-auto border border-[#e3b5a1]/25 shadow-[0_12px_28px_-8px_rgba(0,0,0,0.48)] gap-1">
         <button
           type="button"
           onClick={() => setAppMode('booking')}
           className={`flex-1 py-2.5 rounded-xl text-sm font-bold transition-all duration-200 ${
             appMode === 'booking'
-              ? 'bg-[#e3b5a1] text-[#192039] shadow-sm'
-              : 'text-white/55 hover:text-white/90 hover:bg-white/[0.06]'
+              ? 'bg-gradient-to-r from-[#e3b5a1] to-[#d9a690] text-[#0b1628] shadow-[0_6px_18px_-6px_rgba(227,181,161,0.55)]'
+              : 'text-white/60 hover:text-white/95 hover:bg-white/[0.06]'
           }`}
         >
           線上預約
@@ -939,8 +939,8 @@ export default function PublicBookingView({
           onClick={() => setAppMode('tracking')}
           className={`flex-1 py-2.5 rounded-xl text-sm font-bold transition-all duration-200 ${
             appMode === 'tracking'
-              ? 'bg-[#e3b5a1] text-[#192039] shadow-sm'
-              : 'text-white/55 hover:text-white/90 hover:bg-white/[0.06]'
+              ? 'bg-gradient-to-r from-[#e3b5a1] to-[#d9a690] text-[#0b1628] shadow-[0_6px_18px_-6px_rgba(227,181,161,0.55)]'
+              : 'text-white/60 hover:text-white/95 hover:bg-white/[0.06]'
           }`}
         >
           我的預約 / 護照
@@ -949,7 +949,7 @@ export default function PublicBookingView({
           href={`${SUITE_URLS.medical}/intake`}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex-1 py-2.5 rounded-xl text-sm font-bold text-center text-white/55 hover:text-white/90 hover:bg-white/[0.06] transition-all duration-200"
+          className="flex-1 py-2.5 rounded-xl text-sm font-bold text-center text-white/60 hover:text-white/95 hover:bg-white/[0.06] transition-all duration-200"
           title="預約後線上預填首次身體評估與服務同意書（到店報到請於現場掃碼）"
         >
           行前評估表
@@ -959,12 +959,30 @@ export default function PublicBookingView({
       {appMode === 'booking' && (
         <>
           {successData ? (
-            <div className="bg-white rounded-3xl border border-stone-200/80 shadow-[0_12px_36px_-10px_rgba(25,32,57,0.18)] p-6 sm:p-8 text-center animate-fade-up">
-              <CheckCircle size={56} className="text-[#9aa486] mx-auto mb-4" />
-              <h2 className="text-2xl font-bold text-[#192039] mb-3 tracking-tight">預約申請已送出！</h2>
-              <p className="text-slate-500 text-sm sm:text-base mb-6 leading-relaxed">
-                我們已收到您的預約並為您保留時段。下方可依需求自由加入行事曆或開啟官方 LINE 預約提醒。
-              </p>
+            <div className="bg-white rounded-3xl border border-[#e3b5a1]/35 shadow-[0_18px_46px_-12px_rgba(11,22,40,0.28)] p-6 sm:p-8 text-center animate-fade-up overflow-hidden">
+              <div className="brand-card-surface -mx-6 -mt-6 sm:-mx-8 sm:-mt-8 mb-6 px-6 sm:px-8 py-6 rounded-t-3xl border-b border-[#e3b5a1]/25 relative overflow-hidden">
+                <img
+                  src="/logo.png"
+                  alt=""
+                  aria-hidden="true"
+                  className="pointer-events-none select-none absolute -right-8 -bottom-10 w-36 h-36 object-contain opacity-[0.09]"
+                />
+                <div className="relative z-10 flex flex-col items-center">
+                  <div className="w-16 h-16 rounded-full bg-[#9aa486]/20 border border-[#9aa486]/50 flex items-center justify-center mb-3.5 shadow-[0_8px_24px_-6px_rgba(154,164,134,0.45)]">
+                    <CheckCircle size={36} className="text-[#dce7c9]" />
+                  </div>
+                  <p className="text-[10px] font-bold tracking-[0.26em] text-[#e3b5a1]/90 uppercase mb-1.5">
+                    Smart Recovery · Reservation Confirmed
+                  </p>
+                  <h2 className="text-2xl font-black text-white tracking-[0.06em]">
+                    預約申請已送出！
+                  </h2>
+                  <div className="brand-hairline w-36 my-2.5" />
+                  <p className="text-white/75 text-xs sm:text-sm leading-relaxed max-w-md">
+                    我們已收到您的預約並為您保留時段。下方可依需求自由加入行事曆或開啟官方 LINE 預約提醒。
+                  </p>
+                </div>
+              </div>
 
               {isFirstTimeBooking && intakeUrl && (
                 <div className="bg-gradient-to-br from-[#faf6f1] via-[#fdf8f3] to-[#f4f7f0] border border-[#e3b5a1] rounded-2xl p-5 mb-5 text-left shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)]">
@@ -2227,7 +2245,7 @@ export default function PublicBookingView({
                   <button
                     type="submit"
                     disabled={isSubmitting || !canSubmit}
-                    className="w-full bg-gradient-to-b from-[#192039] to-[#12182b] hover:from-[#232d48] hover:to-[#192039] text-[#e3b5a1] font-bold py-4 rounded-2xl shadow-[0_8px_24px_-8px_rgba(25,32,57,0.4)] text-base sm:text-lg transition-all duration-200 active:scale-[0.99] disabled:opacity-50"
+                    className="w-full bg-gradient-to-b from-[#192039] to-[#0b1628] hover:from-[#232d48] hover:to-[#12182b] text-[#e3b5a1] font-black tracking-wide py-4 rounded-2xl border border-[#e3b5a1]/25 shadow-[0_12px_28px_-8px_rgba(11,22,40,0.48)] text-base sm:text-lg transition-all duration-200 active:scale-[0.99] disabled:opacity-50"
                   >
                     {isSubmitting
                       ? '預約確認中...'
@@ -2249,12 +2267,13 @@ export default function PublicBookingView({
       )}
 
       {appMode === 'tracking' && (
-        <div className="bg-white rounded-3xl border border-stone-200/80 shadow-[0_8px_30px_-8px_rgba(25,32,57,0.14)] p-5 sm:p-7 relative min-h-[400px] animate-fade-up">
-          <div className="flex items-center justify-between gap-2 mb-4 border-b border-stone-200/75 pb-3.5">
-            <h2 className="text-lg sm:text-xl font-black flex items-center gap-2 text-[#192039] tracking-tight">
+        <div className="bg-white rounded-3xl border border-[#e3b5a1]/35 shadow-[0_12px_36px_-10px_rgba(11,22,40,0.2)] p-5 sm:p-7 relative min-h-[400px] animate-fade-up overflow-hidden">
+          <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#9aa486] via-[#e3b5a1] to-[#9aa486]" />
+          <div className="flex items-center justify-between gap-2 mb-4 border-b border-stone-200/75 pb-3.5 pt-1">
+            <h2 className="text-lg sm:text-xl font-black flex items-center gap-2 text-[#0b1628] tracking-tight">
               <Calendar size={20} className="text-[#9aa486] shrink-0" /> 運動恢復護照
             </h2>
-            <span className="hidden sm:inline-flex text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#f6f5f0] text-slate-500 border border-stone-200/80">
+            <span className="hidden sm:inline-flex text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#f6f5f0] text-slate-500 border border-[#e3b5a1]/40">
               預約查詢・堂數存摺・課後建議
             </span>
           </div>

@@ -177,39 +177,53 @@ export default function ClientFeedbackPage({ studioConfig = {} }) {
   return (
     <div className="min-h-[100dvh] brand-wave-bg px-4 py-8 sm:py-12 flex flex-col items-center justify-center font-sans text-slate-800">
       <div className="w-full max-w-lg space-y-5 animate-fade-up">
-        {/* 品牌標頭 */}
-        <div className="text-center space-y-2.5">
-          <div className="w-20 h-20 mx-auto rounded-full p-[2.5px] bg-gradient-to-b from-[#e3b5a1]/75 to-[#9aa486]/65 shadow-[0_12px_32px_-10px_rgba(0,0,0,0.6)]">
-            <div className="w-full h-full rounded-full overflow-hidden bg-[#121b3a] flex items-center justify-center">
-              <img
-                src="/logo.png"
-                alt="智理運動恢復"
-                className="w-full h-full object-contain"
-                onError={(e) => {
-                  e.target.style.display = 'none';
-                }}
-              />
+        {/* 品牌標頭（名片雙環徽章＋香檳髮絲線） */}
+        <div className="text-center space-y-2.5 flex flex-col items-center">
+          <div className="p-1.5 rounded-full border border-[#e3b5a1]/25 bg-white/[0.02]">
+            <div className="w-20 h-20 rounded-full p-[2.5px] bg-gradient-to-b from-[#e3b5a1]/80 to-[#9aa486]/65 shadow-[0_14px_36px_-10px_rgba(0,0,0,0.65)]">
+              <div className="w-full h-full rounded-full overflow-hidden bg-[#0b1628] flex items-center justify-center">
+                <img
+                  src="/logo.png"
+                  alt="智理運動恢復"
+                  className="w-full h-full object-contain"
+                  onError={(e) => {
+                    e.target.style.display = 'none';
+                  }}
+                />
+              </div>
             </div>
           </div>
-          <h1 className="text-2xl font-black tracking-[0.2em] text-white">智理運動恢復</h1>
-          <p className="text-xs font-bold tracking-[0.24em] text-[#e3b5a1] uppercase">
+          <h1 className="text-2xl font-black tracking-[0.24em] text-white pl-[0.24em]">智理運動恢復</h1>
+          <p className="text-xs font-extrabold tracking-[0.24em] text-[#e3b5a1] uppercase pl-[0.24em]">
+            Smart Recovery
+          </p>
+          <div className="brand-hairline w-32 my-0.5" />
+          <p className="text-[10px] font-bold tracking-[0.28em] text-[#9aa486]/90 uppercase pl-[0.28em]">
             Movement &amp; Recovery
           </p>
         </div>
 
         {/* 主卡片 */}
         <div className="bg-[#faf8f5] rounded-3xl border border-[#e3b5a1]/45 shadow-[0_24px_60px_-16px_rgba(0,0,0,0.55)] overflow-hidden">
-          <div className="bg-[#192039] px-6 py-4 text-center border-b border-white/10">
-            <h2 className="text-base sm:text-lg font-black text-white">
-              {meta.name ? `Hi ${meta.name}，謝謝您的來訪！` : '感謝您來到智理運動恢復'}
-            </h2>
-            {(meta.service || meta.advisor || meta.date) && (
-              <p className="text-xs text-white/65 font-semibold mt-1 tabular-nums">
-                {[meta.date, meta.service, meta.advisor ? `顧問：${meta.advisor}` : '']
-                  .filter(Boolean)
-                  .join(' · ')}
-              </p>
-            )}
+          <div className="brand-card-surface px-6 py-5 text-center border-b border-[#e3b5a1]/25 relative overflow-hidden">
+            <img
+              src="/logo.png"
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none select-none absolute -right-6 -bottom-8 w-28 h-28 object-contain opacity-[0.08]"
+            />
+            <div className="relative z-10">
+              <h2 className="text-base sm:text-lg font-black text-white">
+                {meta.name ? `Hi ${meta.name}，謝謝您的來訪！` : '感謝您來到智理運動恢復'}
+              </h2>
+              {(meta.service || meta.advisor || meta.date) && (
+                <p className="text-xs text-[#e3b5a1]/80 font-semibold mt-1 tabular-nums">
+                  {[meta.date, meta.service, meta.advisor ? `顧問：${meta.advisor}` : '']
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+              )}
+            </div>
           </div>
 
           {alreadySubmitted ? (

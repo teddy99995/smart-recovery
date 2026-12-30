@@ -98,3 +98,45 @@
   background-size: cover;
   background-position: center;
 }
+
+/* 名片深海黑藍表面與柔光等高線肌理 */
+.brand-card-surface {
+  background-color: #0b1628;
+  background-image:
+    radial-gradient(ellipse 80% 60% at 92% 8%, rgba(227, 181, 161, 0.08) 0%, transparent 65%),
+    radial-gradient(ellipse 70% 60% at 8% 95%, rgba(154, 164, 134, 0.06) 0%, transparent 65%),
+    linear-gradient(155deg, #0b1628 0%, #12213b 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 900 540' fill='none'%3E%3Cg stroke='%23e3b5a1' stroke-opacity='0.07' stroke-width='1.1'%3E%3Cpath d='M-60 120 C 140 20, 290 190, 490 60 S 780 -20, 960 110'/%3E%3Cpath d='M-60 155 C 140 55, 290 225, 490 95 S 780 15, 960 145'/%3E%3Cpath d='M-60 190 C 140 90, 290 260, 490 130 S 780 50, 960 180'/%3E%3Cpath d='M220 560 C 400 410, 590 500, 770 360 S 940 250, 1020 290'/%3E%3Cpath d='M260 585 C 440 435, 630 525, 810 385 S 980 275, 1060 315'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: cover, cover, cover, cover;
+  background-position: center;
+  background-blend-mode: screen, screen, normal, normal;
+}
+
+/* 手機／直立平板毛玻璃底部導覽列 */
+.brand-glass-dock {
+  background: rgba(11, 22, 40, 0.90);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-top: 1px solid rgba(227, 181, 161, 0.22);
+}
+
+/* 香檳金漸層髮絲分割線 */
+.brand-hairline {
+  height: 1px;
+  background: linear-gradient(90deg, rgba(227, 181, 161, 0.55) 0%, rgba(154, 164, 134, 0.3) 55%, transparent 100%);
+}
+
+@keyframes sheetUp {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-sheet-up {
+  animation: sheetUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}

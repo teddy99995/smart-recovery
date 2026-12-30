@@ -437,24 +437,27 @@ export default function ClientPassportSection({
 
   return (
     <div className="space-y-4 sm:space-y-5">
-      {/* 數位護照精品標頭卡 */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-[#192039] via-[#1c2544] to-[#11172a] text-white rounded-[24px] p-5 sm:p-6 shadow-[0_18px_40px_-14px_rgba(18,24,43,0.55)] border border-[#e3b5a1]/30">
+      {/* 數位護照精品標頭卡（名片黑金波紋＋Logo 浮水印） */}
+      <div className="relative overflow-hidden brand-card-surface text-white rounded-[26px] p-5 sm:p-6 shadow-[0_20px_48px_-14px_rgba(11,22,40,0.65)] border border-[#e3b5a1]/35">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-16 -right-12 w-48 h-48 rounded-full bg-[#e3b5a1]/12 blur-3xl"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-20 -left-12 w-44 h-44 rounded-full bg-[#9aa486]/10 blur-3xl"
-        />
+          className="pointer-events-none select-none absolute -right-8 -top-6 w-44 h-44 sm:w-52 sm:h-52 rounded-full bg-white/[0.025] border border-[#e3b5a1]/10 flex items-center justify-center"
+        >
+          <img
+            src="/logo.png"
+            alt=""
+            className="w-32 h-32 sm:w-36 sm:h-36 object-contain opacity-[0.09]"
+          />
+        </div>
 
         <div className="relative space-y-1.5">
-          <p className="text-[10px] sm:text-[11px] font-bold tracking-[0.22em] text-[#e3b5a1]/90 uppercase">
+          <p className="text-[10px] sm:text-[11px] font-bold tracking-[0.26em] text-[#e3b5a1]/90 uppercase">
             Smart Recovery Passport
           </p>
           <h3 className="text-2xl sm:text-[26px] font-black tracking-tight text-white leading-snug">
             {validOwnerName ? `Hi，${validOwnerName}` : 'Hi，智理夥伴'}
           </h3>
+          <div className="brand-hairline w-36 my-2" />
           <p className="text-xs text-white/65 font-medium tabular-nums">
             {validOwnerName ? '您的專屬運動恢復護照' : '專屬運動恢復護照'} · {maskPhone(normPhone)}
           </p>

@@ -2,7 +2,8 @@ import { showToast } from './utils/uiFeedback';
 import { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import {
   Calendar, User, Clock, MessageCircle, Clipboard, LogOut, Key, Settings,
-  BarChart, Download, UserPlus, ShieldAlert, Package, Radar, Award, QrCode, ShieldCheck, Search, UserCheck, Wallet
+  BarChart, Download, UserPlus, ShieldAlert, Package, Radar, Award, QrCode, ShieldCheck, Search, UserCheck, Wallet,
+  LayoutDashboard, MoreHorizontal, X
 } from 'lucide-react';
 
 import {
@@ -37,6 +38,7 @@ import { usePosActions } from './hooks/usePosActions';
 import { useBookingActions } from './hooks/useBookingActions';
 import { useTeamScheduleActions } from './hooks/useTeamScheduleActions';
 
+const ExecutiveCockpitView = lazy(() => import('./components/ExecutiveCockpitView'));
 const CalendarView = lazy(() => import('./components/CalendarView'));
 const ScheduleView = lazy(() => import('./components/ScheduleView'));
 const AnalyticsView = lazy(() => import('./components/AnalyticsView'));
@@ -109,10 +111,10 @@ const BrandFooter = ({ children }) => (
 );
 
 const ALLOWED_TABS = new Set([
-  'appointments', 'frontdesk', 'calendar', 'schedule', 'crm', 'my-performance', 'analytics', 'team', 'prices', 'settings', 'blacklist'
+  'cockpit', 'appointments', 'frontdesk', 'calendar', 'schedule', 'crm', 'my-performance', 'analytics', 'team', 'prices', 'settings', 'blacklist'
 ]);
-const ADMIN_ONLY_TABS = new Set(['analytics', 'team', 'prices', 'settings', 'blacklist']);
-const STAFF_HIDDEN_TABS = new Set(['schedule', 'my-performance', 'analytics', 'team', 'prices', 'settings', 'blacklist']);
+const ADMIN_ONLY_TABS = new Set(['cockpit', 'analytics', 'team', 'prices', 'settings', 'blacklist']);
+const STAFF_HIDDEN_TABS = new Set(['cockpit', 'schedule', 'my-performance', 'analytics', 'team', 'prices', 'settings', 'blacklist']);
 
 export default function App() {
   // Core Firestore state
@@ -197,6 +199,7 @@ export default function App() {
   const [userNewPwd, setUserNewPwd] = useState('');
   const [appMode, setAppMode] = useState('booking');
   const [adminTab, setAdminTab] = useState('appointments');
+  const [showMobileMoreSheet, setShowMobileMoreSheet] = useState(false);
   const deepLinkProcessedRef = useRef(false);
 
   // Calendar state
@@ -724,9 +727,17 @@ export default function App() {
         setAdminTab(options.tab);
       } else if (staffCheck) {
         setAdminTab('frontdesk');
+      } else if (adminCheck) {
+        setAdminTab('cockpit');
+      } else {
+        setAdminTab('appointments');
       }
+    } else if (adminCheck) {
+      setAdminTab('cockpit');
     } else if (staffCheck) {
       setAdminTab('frontdesk');
+    } else {
+      setAdminTab('appointments');
     }
     if (options.phone) {
       const norm = normalizeContact(options.phone);
@@ -1455,14 +1466,21 @@ export default function App() {
           </button>
         </div>
       ) : (
-        <div className="sticky top-0 z-50 -mx-3 sm:-mx-4 md:-mx-8 px-3 sm:px-4 md:px-8 pt-[max(0.6rem,env(safe-area-inset-top))] pb-2.5 mb-4 bg-[#11172b]/92 backdrop-blur-xl border-b border-white/[0.08] shadow-[0_10px_30px_-14px_rgba(0,0,0,0.65)]">
+        <div className="sticky top-0 z-50 -mx-3 sm:-mx-4 md:-mx-8 px-3 sm:px-4 md:px-8 pt-[max(0.6rem,env(safe-area-inset-top))] pb-2.5 mb-4 bg-[#0b1628]/92 backdrop-blur-xl border-b border-[#e3b5a1]/15 shadow-[0_10px_30px_-14px_rgba(0,0,0,0.65)]">
           <div className="max-w-7xl mx-auto">
             {/* Row 1: Brand + Desktop Action Capsule + Right Utilities */}
             <div className="flex items-center justify-between gap-2">
-              {/* Left — Compact Brand Identity */}
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-full p-[1.5px] bg-gradient-to-b from-[#e3b5a1]/75 to-[#9aa486]/60 shadow-sm shrink-0">
-                  <div className="w-full h-full rounded-full overflow-hidden bg-[#121b3a] flex items-center justify-center">
+              {/* Left — Compact Clickable Brand Identity */}
+              <button
+                type="button"
+                onClick={() =>
+                  setAdminTab(isBossOrAdmin ? 'cockpit' : isFrontDeskStaff ? 'frontdesk' : 'appointments')
+                }
+                className="flex items-center gap-2.5 min-w-0 text-left hover:opacity-90 transition-opacity active:scale-[0.99]"
+                title={isBossOrAdmin ? '返回執行長遠端總覽' : '返回主畫面'}
+              >
+                <div className="w-9 h-9 rounded-full p-[1.5px] bg-gradient-to-b from-[#e3b5a1]/80 to-[#9aa486]/60 shadow-sm shrink-0">
+                  <div className="w-full h-full rounded-full overflow-hidden bg-[#0b1628] flex items-center justify-center">
                     <img
                       src="/logo.png"
                       alt="智理運動恢復"
@@ -1479,18 +1497,18 @@ export default function App() {
                   <div className="text-[13px] sm:text-sm font-black tracking-[0.14em] text-white leading-tight truncate">
                     智理運動恢復
                   </div>
-                  <div className="text-[9px] sm:text-[10px] font-bold tracking-[0.2em] text-[#e3b5a1]/80 uppercase leading-tight truncate mt-0.5">
+                  <div className="text-[9px] sm:text-[10px] font-bold tracking-[0.2em] text-[#e3b5a1]/85 uppercase leading-tight truncate mt-0.5">
                     Smart Recovery
                   </div>
                 </div>
-              </div>
+              </button>
 
               {/* Center — Desktop Unified Pill Capsule */}
               <div className="hidden lg:flex items-center gap-1 bg-white/[0.04] border border-white/[0.08] rounded-full px-1.5 py-1">
                 <button
                   type="button"
                   onClick={() => setShowPOS(true)}
-                  className="h-8 px-3 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/35 text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                  className="h-8 px-3 rounded-full bg-[#9aa486]/20 hover:bg-[#9aa486]/30 text-[#d8e3c4] border border-[#9aa486]/40 text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
                 >
                   <Wallet size={14} /> 收銀機
                 </button>
@@ -1542,7 +1560,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setShowPOS(true)}
-                  className="lg:hidden h-9 px-3 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/35 text-xs font-bold inline-flex items-center gap-1.5 transition-colors active:scale-95 whitespace-nowrap"
+                  className="lg:hidden h-9 px-3 rounded-full bg-[#9aa486]/20 hover:bg-[#9aa486]/30 text-[#d8e3c4] border border-[#9aa486]/40 text-xs font-bold inline-flex items-center gap-1.5 transition-colors active:scale-95 whitespace-nowrap"
                 >
                   <Wallet size={14} /> 收銀
                 </button>
@@ -1660,27 +1678,33 @@ export default function App() {
       {/* 主要頁面架構 */}
       <div className={`max-w-7xl mx-auto w-full flex-1 ${!currentUser ? 'space-y-4' : 'space-y-6'}`}>
         {!currentUser && (
-          <header className="flex flex-col items-center justify-center text-center gap-2.5 pt-0 sm:pt-2">
-            <div className="relative aspect-square shrink-0 rounded-full p-[2.5px] bg-gradient-to-b from-[#e3b5a1]/65 to-[#9aa486]/55 shadow-[0_14px_36px_-12px_rgba(0,0,0,0.5)] flex items-center justify-center w-20 h-20 sm:w-28 sm:h-28">
-              <div className="w-full h-full aspect-square shrink-0 rounded-full overflow-hidden bg-[#121b3a] flex items-center justify-center">
-                <img
-                  src="/logo.png"
-                  alt="智理運動恢復"
-                  width={160}
-                  height={160}
-                  className="w-full h-full object-contain"
-                  onError={(e) => {
-                    e.target.style.display = 'none';
-                  }}
-                />
+          <header className="flex flex-col items-center justify-center text-center gap-3 pt-1 sm:pt-3">
+            <div className="relative p-1.5 rounded-full border border-[#e3b5a1]/25 bg-white/[0.02]">
+              <div className="relative aspect-square shrink-0 rounded-full p-[2.5px] bg-gradient-to-b from-[#e3b5a1]/80 to-[#9aa486]/60 shadow-[0_16px_40px_-12px_rgba(0,0,0,0.6)] flex items-center justify-center w-20 h-20 sm:w-28 sm:h-28">
+                <div className="w-full h-full aspect-square shrink-0 rounded-full overflow-hidden bg-[#0b1628] flex items-center justify-center">
+                  <img
+                    src="/logo.png"
+                    alt="智理運動恢復"
+                    width={160}
+                    height={160}
+                    className="w-full h-full object-contain"
+                    onError={(e) => {
+                      e.target.style.display = 'none';
+                    }}
+                  />
+                </div>
               </div>
             </div>
-            <div className="space-y-0.5">
-              <h1 className="font-extrabold tracking-[0.22em] text-white text-2xl sm:text-3xl">
+            <div className="space-y-1 flex flex-col items-center">
+              <h1 className="font-extrabold tracking-[0.26em] text-white text-2xl sm:text-3xl pl-[0.26em]">
                 智理運動恢復
               </h1>
-              <p className="tracking-[0.22em] font-extrabold text-[#e3b5a1] uppercase text-sm sm:text-base">
+              <p className="tracking-[0.24em] font-extrabold text-[#e3b5a1] uppercase text-sm sm:text-base pl-[0.24em]">
                 Smart Recovery
+              </p>
+              <div className="brand-hairline w-32 sm:w-44 my-1" />
+              <p className="tracking-[0.3em] font-bold text-[#9aa486]/90 uppercase text-[10px] sm:text-[11px] pl-[0.3em]">
+                Movement &amp; Recovery
               </p>
             </div>
           </header>
@@ -1723,16 +1747,24 @@ export default function App() {
             handleClearDeviceMemory={handleClearDeviceMemory}
           />
         ) : (
-          <div className="bg-[#f6f5f0] rounded-3xl shadow-[0_20px_50px_-15px_rgba(0,0,0,0.45)] border border-white/10 flex flex-col lg:flex-row min-h-[750px] overflow-hidden">
-            {/* 左側 Sidebar（< lg 轉為上方緊湊帳號列 + 可橫向滑動膠囊分頁，讓 iPad 直立與手機獲得完整寬度） */}
-            <div className="w-full lg:w-64 bg-gradient-to-b from-[#192039] to-[#12182b] border-b lg:border-b-0 lg:border-r border-white/10 p-4 sm:p-5 lg:p-6 flex flex-col shrink-0 z-10">
-              <div className="flex items-center justify-between gap-3 mb-4 lg:mb-8 border-b border-white/10 pb-4 lg:pb-6">
+          <div className="bg-[#f6f5f0] rounded-3xl shadow-[0_20px_50px_-15px_rgba(0,0,0,0.45)] border border-[#e3b5a1]/15 flex flex-col lg:flex-row min-h-[750px] overflow-hidden">
+            {/* 左側名片波紋 Sidebar（< lg 轉為極簡帳號列，導覽改由底部毛玻璃 Dock 承接） */}
+            <div className="w-full lg:w-64 brand-card-surface border-b lg:border-b-0 lg:border-r border-[#e3b5a1]/15 p-3.5 sm:p-4 lg:p-6 flex flex-col shrink-0 z-10 relative overflow-hidden">
+              {/* 側欄底部 Logo 浮水印（僅桌機顯示） */}
+              <img
+                src="/logo.png"
+                alt=""
+                aria-hidden="true"
+                className="hidden lg:block pointer-events-none select-none absolute -right-10 bottom-14 w-44 h-44 object-contain opacity-[0.06]"
+              />
+
+              <div className="relative z-10 flex items-center justify-between gap-3 lg:mb-7 lg:border-b lg:border-white/10 lg:pb-5">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="bg-[#e3b5a1] p-2 rounded-full shrink-0 shadow-sm">
-                    <User size={20} className="text-[#192039]" />
+                    <User size={18} className="text-[#0b1628]" />
                   </div>
                   <div className="min-w-0">
-                    <h2 className="text-white font-bold flex items-center gap-2 truncate tracking-tight">
+                    <h2 className="text-white font-bold flex items-center gap-2 truncate tracking-tight text-sm sm:text-base">
                       <span className="truncate">{currentUser.name}</span>
                       {isFrontDeskStaff && (
                         <span className="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#9aa486]/25 text-[#d7e2c5] border border-[#9aa486]/40">
@@ -1743,7 +1775,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setShowPwdModal(true)}
-                      className="mt-1 text-[11px] bg-white/[0.08] hover:bg-white/[0.16] px-2.5 py-1 rounded-md text-white/75 transition-colors flex items-center gap-1 font-normal border border-white/10"
+                      className="mt-0.5 text-[11px] bg-white/[0.08] hover:bg-white/[0.16] px-2.5 py-0.5 rounded-md text-white/75 transition-colors flex items-center gap-1 font-normal border border-white/10"
                     >
                       <Key size={10} /> 修改密碼
                     </button>
@@ -1751,11 +1783,11 @@ export default function App() {
                 </div>
 
                 {/* < lg 精簡操作列（匯出 + 登出） */}
-                <div className="flex lg:hidden items-center gap-2 shrink-0">
+                <div className="flex lg:hidden items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={exportToGoogleSheets}
-                    className="bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500 hover:text-white font-bold px-3 py-2 rounded-xl text-xs flex items-center gap-1.5 transition-all border border-emerald-500/30"
+                    className="bg-[#9aa486]/20 text-[#dce7c9] hover:bg-[#9aa486]/35 font-bold px-2.5 py-2 rounded-xl text-xs flex items-center gap-1.5 transition-all border border-[#9aa486]/40"
                     title="匯出至 Google Sheets"
                   >
                     <Download size={14} /> <span className="hidden sm:inline">匯出</span>
@@ -1763,7 +1795,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleLogout}
-                    className="text-slate-300 hover:text-white bg-white/[0.06] hover:bg-white/[0.12] px-3 py-2 rounded-xl text-xs flex items-center gap-1.5 transition-colors border border-white/10"
+                    className="text-slate-300 hover:text-white bg-white/[0.06] hover:bg-white/[0.12] px-2.5 py-2 rounded-xl text-xs flex items-center gap-1.5 transition-colors border border-white/10"
                     title="登出系統"
                   >
                     <LogOut size={14} /> <span className="hidden sm:inline">登出</span>
@@ -1771,20 +1803,39 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="flex flex-row lg:flex-col gap-2 overflow-x-auto lg:overflow-visible pb-1 lg:pb-0 lg:space-y-1 lg:flex-1 no-scrollbar">
-                <div className="hidden lg:block px-3 pt-0.5 pb-1 text-[10px] font-bold tracking-[0.2em] uppercase text-white/35">
+              <div className="relative z-10 hidden lg:flex lg:flex-col gap-1 lg:flex-1">
+                {isBossOrAdmin && (
+                  <>
+                    <div className="px-3 pt-0.5 pb-1 text-[10px] font-bold tracking-[0.2em] uppercase text-[#e3b5a1]/70">
+                      執行長指揮艙
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setAdminTab('cockpit')}
+                      className={`w-full text-left px-3.5 py-2.5 rounded-xl text-[13.5px] font-bold flex items-center gap-2.5 transition-all duration-200 mb-2 ${
+                        adminTab === 'cockpit'
+                          ? 'bg-[#e3b5a1] text-[#0b1628] shadow-[0_6px_16px_-6px_rgba(227,181,161,0.55)]'
+                          : 'text-[#e3b5a1] bg-[#e3b5a1]/[0.08] hover:bg-[#e3b5a1]/[0.16] border border-[#e3b5a1]/25'
+                      }`}
+                    >
+                      <LayoutDashboard size={16} className="shrink-0" /> 執行長遠端總覽
+                    </button>
+                  </>
+                )}
+
+                <div className="px-3 pt-1 pb-1 text-[10px] font-bold tracking-[0.2em] uppercase text-white/35">
                   日常營運
                 </div>
                 <button
                   type="button"
                   onClick={() => setAdminTab('frontdesk')}
-                  className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-3.5 lg:py-2.5 rounded-full lg:rounded-xl text-[13px] lg:text-[13.5px] font-bold flex items-center justify-between gap-2 lg:gap-2.5 transition-all duration-200 ${
+                  className={`w-full text-left px-3.5 py-2.5 rounded-xl text-[13.5px] font-bold flex items-center justify-between gap-2.5 transition-all duration-200 ${
                     adminTab === 'frontdesk'
-                      ? 'bg-[#e3b5a1] text-[#192039] shadow-[0_6px_16px_-6px_rgba(227,181,161,0.55)]'
-                      : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
+                      ? 'bg-[#e3b5a1] text-[#0b1628] shadow-[0_6px_16px_-6px_rgba(227,181,161,0.55)]'
+                      : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
                   }`}
                 >
-                  <span className="flex items-center gap-2 lg:gap-2.5">
+                  <span className="flex items-center gap-2.5">
                     <UserCheck size={16} className="shrink-0" />
                     {canOperateAllStoreCheckin ? '全店報到／改期' : '我的報到／改期'}
                   </span>
@@ -1792,7 +1843,7 @@ export default function App() {
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-black tabular-nums ${
                         adminTab === 'frontdesk'
-                          ? 'bg-[#192039] text-[#e3b5a1]'
+                          ? 'bg-[#0b1628] text-[#e3b5a1]'
                           : 'bg-[#e3b5a1]/25 text-[#e3b5a1]'
                       }`}
                     >
@@ -1803,10 +1854,10 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setAdminTab('appointments')}
-                  className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-3.5 lg:py-2.5 rounded-full lg:rounded-xl text-[13px] lg:text-[13.5px] font-bold flex items-center gap-2 lg:gap-2.5 transition-all duration-200 ${
+                  className={`w-full text-left px-3.5 py-2.5 rounded-xl text-[13.5px] font-bold flex items-center gap-2.5 transition-all duration-200 ${
                     adminTab === 'appointments'
-                      ? 'bg-[#e3b5a1] text-[#192039] shadow-[0_6px_16px_-6px_rgba(227,181,161,0.55)]'
-                      : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
+                      ? 'bg-[#e3b5a1] text-[#0b1628] shadow-[0_6px_16px_-6px_rgba(227,181,161,0.55)]'
+                      : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
                   }`}
                 >
                   <Clipboard size={16} className="shrink-0" /> 預約戰情室
@@ -1814,10 +1865,10 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setAdminTab('calendar')}
-                  className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-3.5 lg:py-2.5 rounded-full lg:rounded-xl text-[13px] lg:text-[13.5px] font-bold flex items-center gap-2 lg:gap-2.5 transition-all duration-200 ${
+                  className={`w-full text-left px-3.5 py-2.5 rounded-xl text-[13.5px] font-bold flex items-center gap-2.5 transition-all duration-200 ${
                     adminTab === 'calendar'
-                      ? 'bg-[#e3b5a1] text-[#192039] shadow-[0_6px_16px_-6px_rgba(227,181,161,0.55)]'
-                      : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
+                      ? 'bg-[#e3b5a1] text-[#0b1628] shadow-[0_6px_16px_-6px_rgba(227,181,161,0.55)]'
+                      : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
                   }`}
                 >
                   <Calendar size={16} className="shrink-0" /> 日曆檢視
@@ -1826,26 +1877,26 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setAdminTab('schedule')}
-                    className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-3.5 lg:py-2.5 rounded-full lg:rounded-xl text-[13px] lg:text-[13.5px] font-bold flex items-center gap-2 lg:gap-2.5 transition-all duration-200 ${
+                    className={`w-full text-left px-3.5 py-2.5 rounded-xl text-[13.5px] font-bold flex items-center gap-2.5 transition-all duration-200 ${
                       adminTab === 'schedule'
-                        ? 'bg-[#e3b5a1] text-[#192039] shadow-[0_6px_16px_-6px_rgba(227,181,161,0.55)]'
-                        : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
+                        ? 'bg-[#e3b5a1] text-[#0b1628] shadow-[0_6px_16px_-6px_rgba(227,181,161,0.55)]'
+                        : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
                     }`}
                   >
                     <Clock size={16} className="shrink-0" /> 排班系統
                   </button>
                 )}
 
-                <div className="hidden lg:block px-3 pt-3 pb-1 text-[10px] font-bold tracking-[0.2em] uppercase text-white/35 border-t border-white/[0.07] mt-2">
+                <div className="px-3 pt-3 pb-1 text-[10px] font-bold tracking-[0.2em] uppercase text-white/35 border-t border-white/[0.07] mt-2">
                   客戶與個人
                 </div>
                 <button
                   type="button"
                   onClick={() => setAdminTab('crm')}
-                  className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-3.5 lg:py-2.5 rounded-full lg:rounded-xl text-[13px] lg:text-[13.5px] font-bold flex items-center gap-2 lg:gap-2.5 transition-all duration-200 ${
+                  className={`w-full text-left px-3.5 py-2.5 rounded-xl text-[13.5px] font-bold flex items-center gap-2.5 transition-all duration-200 ${
                     adminTab === 'crm'
-                      ? 'bg-[#e3b5a1] text-[#192039] shadow-[0_6px_16px_-6px_rgba(227,181,161,0.55)]'
-                      : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
+                      ? 'bg-[#e3b5a1] text-[#0b1628] shadow-[0_6px_16px_-6px_rgba(227,181,161,0.55)]'
+                      : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
                   }`}
                 >
                   <Radar size={16} className="shrink-0" /> 留存雷達
@@ -1854,10 +1905,10 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setAdminTab('my-performance')}
-                    className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-3.5 lg:py-2.5 rounded-full lg:rounded-xl text-[13px] lg:text-[13.5px] font-bold flex items-center gap-2 lg:gap-2.5 transition-all duration-200 ${
+                    className={`w-full text-left px-3.5 py-2.5 rounded-xl text-[13.5px] font-bold flex items-center gap-2.5 transition-all duration-200 ${
                       adminTab === 'my-performance'
-                        ? 'bg-[#e3b5a1] text-[#192039] shadow-[0_6px_16px_-6px_rgba(227,181,161,0.55)]'
-                        : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
+                        ? 'bg-[#e3b5a1] text-[#0b1628] shadow-[0_6px_16px_-6px_rgba(227,181,161,0.55)]'
+                        : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
                     }`}
                   >
                     <Award size={16} className="shrink-0" /> 我的業績分潤
@@ -1866,26 +1917,26 @@ export default function App() {
 
                 {isBossOrAdmin && (
                   <>
-                    <div className="hidden lg:block px-3 pt-3 pb-1 text-[10px] font-bold tracking-[0.2em] uppercase text-[#e3b5a1]/60 border-t border-white/[0.07] mt-2">
+                    <div className="px-3 pt-3 pb-1 text-[10px] font-bold tracking-[0.2em] uppercase text-[#e3b5a1]/60 border-t border-white/[0.07] mt-2">
                       執行長管理
                     </div>
                     <button
                       type="button"
                       onClick={() => setAdminTab('analytics')}
-                      className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-3.5 lg:py-2.5 rounded-full lg:rounded-xl text-[13px] lg:text-[13.5px] font-bold flex items-center justify-between gap-2 lg:gap-2.5 transition-all duration-200 ${
+                      className={`w-full text-left px-3.5 py-2.5 rounded-xl text-[13.5px] font-bold flex items-center justify-between gap-2.5 transition-all duration-200 ${
                         adminTab === 'analytics'
-                          ? 'bg-[#e3b5a1] text-[#192039] shadow-[0_6px_16px_-6px_rgba(227,181,161,0.55)]'
-                          : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
+                          ? 'bg-[#e3b5a1] text-[#0b1628] shadow-[0_6px_16px_-6px_rgba(227,181,161,0.55)]'
+                          : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
                       }`}
                     >
-                      <span className="flex items-center gap-2 lg:gap-2.5">
+                      <span className="flex items-center gap-2.5">
                         <BarChart size={16} className="shrink-0" /> 營業營收
                       </span>
                       {unresolvedFeedbackCount > 0 && (
                         <span
                           className={`px-2 py-0.5 rounded-full text-[10px] font-black tabular-nums ${
                             adminTab === 'analytics'
-                              ? 'bg-[#192039] text-[#e3b5a1]'
+                              ? 'bg-[#0b1628] text-[#e3b5a1]'
                               : 'bg-rose-500 text-white'
                           }`}
                         >
@@ -1896,10 +1947,10 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setAdminTab('team')}
-                      className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-3.5 lg:py-2.5 rounded-full lg:rounded-xl text-[13px] lg:text-[13.5px] font-bold flex items-center gap-2 lg:gap-2.5 transition-all duration-200 ${
+                      className={`w-full text-left px-3.5 py-2.5 rounded-xl text-[13.5px] font-bold flex items-center gap-2.5 transition-all duration-200 ${
                         adminTab === 'team'
-                          ? 'bg-[#e3b5a1] text-[#192039] shadow-[0_6px_16px_-6px_rgba(227,181,161,0.55)]'
-                          : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
+                          ? 'bg-[#e3b5a1] text-[#0b1628] shadow-[0_6px_16px_-6px_rgba(227,181,161,0.55)]'
+                          : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
                       }`}
                     >
                       <UserPlus size={16} className="shrink-0" /> 團隊管理
@@ -1907,10 +1958,10 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setAdminTab('prices')}
-                      className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-3.5 lg:py-2.5 rounded-full lg:rounded-xl text-[13px] lg:text-[13.5px] font-bold flex items-center gap-2 lg:gap-2.5 transition-all duration-200 ${
+                      className={`w-full text-left px-3.5 py-2.5 rounded-xl text-[13.5px] font-bold flex items-center gap-2.5 transition-all duration-200 ${
                         adminTab === 'prices'
-                          ? 'bg-[#e3b5a1] text-[#192039] shadow-[0_6px_16px_-6px_rgba(227,181,161,0.55)]'
-                          : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
+                          ? 'bg-[#e3b5a1] text-[#0b1628] shadow-[0_6px_16px_-6px_rgba(227,181,161,0.55)]'
+                          : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
                       }`}
                     >
                       <Package size={16} className="shrink-0" /> 價目與套票
@@ -1918,10 +1969,10 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setAdminTab('settings')}
-                      className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-3.5 lg:py-2.5 rounded-full lg:rounded-xl text-[13px] lg:text-[13.5px] font-bold flex items-center gap-2 lg:gap-2.5 transition-all duration-200 ${
+                      className={`w-full text-left px-3.5 py-2.5 rounded-xl text-[13.5px] font-bold flex items-center gap-2.5 transition-all duration-200 ${
                         adminTab === 'settings'
-                          ? 'bg-[#e3b5a1] text-[#192039] shadow-[0_6px_16px_-6px_rgba(227,181,161,0.55)]'
-                          : 'text-slate-300 hover:text-white hover:bg-white/[0.06] bg-white/[0.05] lg:bg-transparent'
+                          ? 'bg-[#e3b5a1] text-[#0b1628] shadow-[0_6px_16px_-6px_rgba(227,181,161,0.55)]'
+                          : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
                       }`}
                     >
                       <Settings size={16} className="shrink-0" /> 系統設定中心
@@ -1929,10 +1980,10 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setAdminTab('blacklist')}
-                      className={`shrink-0 whitespace-nowrap w-auto lg:w-full text-left px-3.5 py-2 lg:px-3.5 lg:py-2.5 rounded-full lg:rounded-xl text-[13px] lg:text-[13.5px] font-bold flex items-center gap-2 lg:gap-2.5 transition-all duration-200 ${
+                      className={`w-full text-left px-3.5 py-2.5 rounded-xl text-[13.5px] font-bold flex items-center gap-2.5 transition-all duration-200 ${
                         adminTab === 'blacklist'
                           ? 'bg-rose-500 text-white shadow-sm'
-                          : 'text-slate-300 hover:bg-white/[0.06] hover:text-rose-300 bg-white/[0.05] lg:bg-transparent'
+                          : 'text-slate-300 hover:bg-white/[0.06] hover:text-rose-300'
                       }`}
                     >
                       <ShieldAlert size={16} className="shrink-0" /> 黑名單管理
@@ -1940,24 +1991,22 @@ export default function App() {
                   </>
                 )}
 
-                <div className="hidden lg:block">
-                  <SuiteNav
-                    currentUser={currentUser}
-                    currentApp="recovery"
-                    targetPhone={showHistoryModal || editingAppt?.phone || ''}
-                    selectedMonth={selectedMonth}
-                    variant="sidebar"
-                  />
-                </div>
+                <SuiteNav
+                  currentUser={currentUser}
+                  currentApp="recovery"
+                  targetPhone={showHistoryModal || editingAppt?.phone || ''}
+                  selectedMonth={selectedMonth}
+                  variant="sidebar"
+                />
               </div>
 
-              <div className="hidden lg:block border-t border-white/10 pt-6 mt-6 space-y-3">
+              <div className="relative z-10 hidden lg:block border-t border-white/10 pt-6 mt-6 space-y-3">
                 <button
                   type="button"
                   onClick={handleToggleLoadAllHistory}
                   className={`w-full px-3 py-2 rounded-full text-[11px] font-bold border transition-all text-center ${
                     effectiveLoadAllHistory
-                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30 hover:bg-emerald-500/25'
+                      ? 'bg-[#9aa486]/20 text-[#dce7c9] border-[#9aa486]/40 hover:bg-[#9aa486]/30'
                       : 'bg-[#e3b5a1]/15 text-[#e3b5a1] border-[#e3b5a1]/30 hover:bg-[#e3b5a1]/25'
                   }`}
                 >
@@ -1966,7 +2015,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={exportToGoogleSheets}
-                  className="w-full bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500 hover:text-white font-bold py-3 rounded-xl text-[13px] flex items-center justify-center gap-2 transition-all border border-emerald-500/30"
+                  className="w-full bg-[#9aa486]/20 text-[#dce7c9] hover:bg-[#9aa486] hover:text-[#0b1628] font-bold py-3 rounded-xl text-[13px] flex items-center justify-center gap-2 transition-all border border-[#9aa486]/40"
                 >
                   <Download size={16} /> 匯出至 Google Sheets
                 </button>
@@ -1991,7 +2040,30 @@ export default function App() {
             </div>
 
             {/* 右側主控台內容區 */}
-            <div className="flex-1 min-w-0 bg-[#f6f5f0] relative overflow-y-auto min-h-[600px] lg:h-auto custom-scrollbar">
+            <div className="flex-1 min-w-0 bg-[#f6f5f0] relative overflow-y-auto min-h-[600px] lg:h-auto pb-24 lg:pb-0 custom-scrollbar">
+              {/* 執行長海外遠端總覽 */}
+              {adminTab === 'cockpit' && isBossOrAdmin && (
+                <Suspense fallback={LAZY_FALLBACK}>
+                  <ExecutiveCockpitView
+                    currentUser={currentUser}
+                    teamMembers={teamMembers}
+                    activeAdvisors={activeAdvisors}
+                    appointments={appointments}
+                    schedules={schedules}
+                    revenueRecords={revenueRecords}
+                    customers={customers}
+                    waitlist={waitlist}
+                    clientFeedbacks={clientFeedbacks}
+                    studioConfig={studioConfig}
+                    selectedMonth={selectedMonth}
+                    onNavigateTab={(tab) => setAdminTab(tab)}
+                    onOpenPos={() => setShowPOS(true)}
+                    onOpenDailyClosing={() => setShowDailyClosingModal(true)}
+                    onOpenQrModal={() => setShowQrModal(true)}
+                  />
+                </Suspense>
+              )}
+
               {/* 價目與套票方案設定 */}
               {adminTab === 'prices' && isBossOrAdmin && (
                 <Suspense fallback={LAZY_FALLBACK}>
@@ -2455,6 +2527,236 @@ export default function App() {
             onDeductPackage={handleDeductPackage}
           />
         </Suspense>
+      )}
+
+      {/* 手機／直立平板毛玻璃底部導覽列 */}
+      {currentUser && (
+        <nav
+          aria-label="行動底部導覽"
+          className="fixed bottom-0 inset-x-0 z-40 lg:hidden brand-glass-dock px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-10px_30px_-10px_rgba(0,0,0,0.6)]"
+        >
+          <div className="flex justify-around items-center max-w-xl mx-auto">
+            {(isBossOrAdmin
+              ? [
+                  { id: 'cockpit', label: '總覽', icon: LayoutDashboard },
+                  { id: 'frontdesk', label: '報到', icon: UserCheck, badge: todayPendingCheckinCount },
+                  { id: 'appointments', label: '預約', icon: Clipboard },
+                  { id: 'schedule', label: '排班', icon: Clock }
+                ]
+              : !isFrontDeskStaff
+                ? [
+                    { id: 'frontdesk', label: '報到', icon: UserCheck, badge: todayPendingCheckinCount },
+                    { id: 'appointments', label: '預約', icon: Clipboard },
+                    { id: 'calendar', label: '日曆', icon: Calendar },
+                    { id: 'schedule', label: '排班', icon: Clock }
+                  ]
+                : [
+                    { id: 'frontdesk', label: '報到', icon: UserCheck, badge: todayPendingCheckinCount },
+                    { id: 'appointments', label: '預約', icon: Clipboard },
+                    { id: 'calendar', label: '日曆', icon: Calendar }
+                  ]
+            ).map((item) => {
+              const Icon = item.icon;
+              const active = adminTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setShowMobileMoreSheet(false);
+                    setAdminTab(item.id);
+                  }}
+                  className={`relative flex-1 flex flex-col items-center justify-center py-1.5 gap-0.5 transition-colors ${
+                    active ? 'text-[#e3b5a1]' : 'text-white/55 hover:text-white/85'
+                  }`}
+                >
+                  {active && (
+                    <span className="absolute -top-1.5 w-8 h-[2px] rounded-full bg-[#e3b5a1]" />
+                  )}
+                  <span className="relative">
+                    <Icon size={19} />
+                    {item.badge > 0 && (
+                      <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#e3b5a1] text-[#0b1628] text-[9px] font-black flex items-center justify-center tabular-nums">
+                        {item.badge}
+                      </span>
+                    )}
+                  </span>
+                  <span className="text-[10px] font-bold leading-none mt-0.5">{item.label}</span>
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={() => setShowMobileMoreSheet(true)}
+              className={`relative flex-1 flex flex-col items-center justify-center py-1.5 gap-0.5 transition-colors ${
+                showMobileMoreSheet ? 'text-[#e3b5a1]' : 'text-white/55 hover:text-white/85'
+              }`}
+            >
+              <span className="relative">
+                <MoreHorizontal size={19} />
+                {isBossOrAdmin && unresolvedFeedbackCount > 0 && (
+                  <span className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-rose-500" />
+                )}
+              </span>
+              <span className="text-[10px] font-bold leading-none mt-0.5">更多</span>
+            </button>
+          </div>
+        </nav>
+      )}
+
+      {/* 手機／直立平板「全部營運功能」底部滑出抽屜 */}
+      {currentUser && showMobileMoreSheet && (
+        <div
+          className="fixed inset-0 z-[60] bg-[#070d18]/70 backdrop-blur-xs lg:hidden flex items-end"
+          onClick={() => setShowMobileMoreSheet(false)}
+        >
+          <div
+            className="w-full brand-card-surface animate-sheet-up rounded-t-3xl border-t border-[#e3b5a1]/30 p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] max-h-[82dvh] overflow-y-auto shadow-[0_-20px_50px_rgba(0,0,0,0.65)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-10 h-1 rounded-full bg-white/20 mx-auto mb-4" />
+            <div className="flex items-center justify-between gap-2 pb-3 mb-4 border-b border-white/10">
+              <div>
+                <h3 className="text-base font-black text-white tracking-wide">全部營運功能</h3>
+                <p className="text-[10px] font-bold tracking-[0.2em] text-[#e3b5a1]/80 uppercase mt-0.5">
+                  Smart Recovery Suite
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMobileMoreSheet(false)}
+                className="w-9 h-9 rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/12 text-white/75 flex items-center justify-center transition-colors"
+                aria-label="關閉選單"
+              >
+                <X size={17} />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              {[
+                ...(isBossOrAdmin
+                  ? [{ id: 'cockpit', label: '執行長遠端總覽', icon: LayoutDashboard }]
+                  : []),
+                {
+                  id: 'frontdesk',
+                  label: canOperateAllStoreCheckin ? '全店報到／改期' : '我的報到／改期',
+                  icon: UserCheck,
+                  badge: todayPendingCheckinCount
+                },
+                { id: 'appointments', label: '預約戰情室', icon: Clipboard },
+                { id: 'calendar', label: '日曆檢視', icon: Calendar },
+                ...(!isFrontDeskStaff
+                  ? [{ id: 'schedule', label: '排班系統', icon: Clock }]
+                  : []),
+                { id: 'crm', label: '留存雷達', icon: Radar },
+                ...(!isFrontDeskStaff
+                  ? [{ id: 'my-performance', label: '我的業績分潤', icon: Award }]
+                  : []),
+                ...(isBossOrAdmin
+                  ? [
+                      {
+                        id: 'analytics',
+                        label: '營業營收',
+                        icon: BarChart,
+                        badge: unresolvedFeedbackCount,
+                        badgeTone: 'rose'
+                      },
+                      { id: 'team', label: '團隊管理', icon: UserPlus },
+                      { id: 'prices', label: '價目與套票', icon: Package },
+                      { id: 'settings', label: '系統設定中心', icon: Settings },
+                      { id: 'blacklist', label: '黑名單管理', icon: ShieldAlert, danger: true }
+                    ]
+                  : [])
+              ].map((item) => {
+                const Icon = item.icon;
+                const active = adminTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setAdminTab(item.id);
+                      setShowMobileMoreSheet(false);
+                    }}
+                    className={`px-3.5 py-3 rounded-2xl border text-left flex items-center justify-between gap-2 transition-all active:scale-[0.98] ${
+                      active
+                        ? item.danger
+                          ? 'bg-rose-500 text-white border-rose-400'
+                          : 'bg-[#e3b5a1] text-[#0b1628] border-[#e3b5a1]'
+                        : item.danger
+                          ? 'bg-rose-500/10 text-rose-300 border-rose-500/25 hover:bg-rose-500/20'
+                          : 'bg-white/[0.06] text-white/90 border-white/10 hover:bg-white/[0.12]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <Icon size={16} className="shrink-0" />
+                      <span className="text-xs font-bold truncate">{item.label}</span>
+                    </span>
+                    {item.badge > 0 && (
+                      <span
+                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-black tabular-nums shrink-0 ${
+                          item.badgeTone === 'rose'
+                            ? 'bg-rose-500 text-white'
+                            : active
+                              ? 'bg-[#0b1628] text-[#e3b5a1]'
+                              : 'bg-[#e3b5a1]/25 text-[#e3b5a1]'
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <SuiteNav
+              currentUser={currentUser}
+              currentApp="recovery"
+              targetPhone={showHistoryModal || editingAppt?.phone || ''}
+              selectedMonth={selectedMonth}
+              variant="sidebar"
+            />
+
+            <div className="mt-5 pt-4 border-t border-white/10 space-y-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  handleToggleLoadAllHistory();
+                  setShowMobileMoreSheet(false);
+                }}
+                className={`w-full px-3 py-2.5 rounded-xl text-xs font-bold border transition-all text-center ${
+                  effectiveLoadAllHistory
+                    ? 'bg-[#9aa486]/20 text-[#dce7c9] border-[#9aa486]/40'
+                    : 'bg-[#e3b5a1]/15 text-[#e3b5a1] border-[#e3b5a1]/30'
+                }`}
+              >
+                {effectiveLoadAllHistory ? '已載入全部歷史資料・切回近 6 個月' : '目前顯示近 6 個月資料・載入全部歷史'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMobileMoreSheet(false);
+                  exportToGoogleSheets();
+                }}
+                className="w-full bg-[#9aa486]/20 text-[#dce7c9] hover:bg-[#9aa486] hover:text-[#0b1628] font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 transition-all border border-[#9aa486]/40"
+              >
+                <Download size={15} /> 匯出至 Google Sheets
+              </button>
+              <div className="pt-1 flex justify-center">
+                <VersionBadgeButton
+                  currentVersion={autoUpdate.currentVersion}
+                  isChecking={autoUpdate.isChecking}
+                  checkStatus={autoUpdate.checkStatus}
+                  updateAvailable={autoUpdate.updateAvailable}
+                  onCheckNow={autoUpdate.checkNow}
+                  onUpdateNow={autoUpdate.applyUpdate}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
       )}
 
       <UiFeedbackHost />
