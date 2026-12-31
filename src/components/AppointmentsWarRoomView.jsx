@@ -21,6 +21,9 @@ import {
 import {
   SUITE_URLS,
   normalizeContact,
+  formatClientContactDisplay,
+  getContactTypeMeta,
+  isMemberCodeId,
   generateStaffGoogleCalendarLink,
   resolveConciergeTagLabels,
 } from '../utils/shared';
@@ -263,6 +266,17 @@ export default function AppointmentsWarRoomView({
                     : appt.customerType}
                 </span>
 
+                {(() => {
+                  const meta = getContactTypeMeta(appt.phone);
+                  const badgeText = appt.noPhone && !meta.badge ? '🪪 無手機會員號' : meta.badge;
+                  if (!badgeText) return null;
+                  return (
+                    <span className="text-[11px] bg-[#f2ede3] border border-stone-300 text-[#192039] px-2 py-0.5 rounded-md font-bold">
+                      {badgeText}
+                    </span>
+                  );
+                })()}
+
                 <span className={`text-[11px] px-2 py-0.5 rounded-md font-bold border ${statusBadge.cls}`}>
                   {statusBadge.text}
                 </span>
@@ -444,12 +458,27 @@ export default function AppointmentsWarRoomView({
 
               <div className="flex gap-2 border-t border-stone-100 pt-3 mt-3 flex-wrap items-center justify-between">
                 <div className="flex gap-2 flex-wrap">
-                  <a
-                    href={`tel:${appt.phone}`}
-                    className="text-xs bg-emerald-50 border border-emerald-200/80 text-emerald-700 hover:bg-emerald-600 hover:text-white px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-all"
-                  >
-                    <Phone size={12} /> 撥打
-                  </a>
+                  {isMemberCodeId(appt.phone) ? (
+                    appt.guardianPhone ? (
+                      <a
+                        href={`tel:${appt.guardianPhone}`}
+                        className="text-xs bg-emerald-50 border border-emerald-200/80 text-emerald-700 hover:bg-emerald-600 hover:text-white px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-all"
+                      >
+                        <Phone size={12} /> 撥家屬{appt.guardianName ? `（${appt.guardianName}）` : ''}
+                      </a>
+                    ) : (
+                      <span className="text-xs bg-[#f2ede3] border border-stone-300 text-[#192039] px-3 py-1.5 rounded-lg font-bold tabular-nums">
+                        會員號：{formatClientContactDisplay(appt.phone)}
+                      </span>
+                    )
+                  ) : (
+                    <a
+                      href={`tel:${appt.phone}`}
+                      className="text-xs bg-emerald-50 border border-emerald-200/80 text-emerald-700 hover:bg-emerald-600 hover:text-white px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-all"
+                    >
+                      <Phone size={12} /> 撥打
+                    </a>
+                  )}
                   <button
                     type="button"
                     onClick={() => handleOpenHistoryModal(appt.phone)}

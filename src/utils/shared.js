@@ -575,4 +575,127 @@ export const resolveConciergeTagLabels = (tagIds = []) => {
   return [...known, ...unknown];
 };
 
+// ---------------------------------------------------------------------------
+// 聯絡方式標準化、長輩無手機會員號（SR-xxxx）、市話與主要顧問歸屬判定
+// ---------------------------------------------------------------------------
+export const canonicalContactId = (val = '') => {
+  const clean = normalizeContact(val);
+  if (/^SR\d{4,}$/i.test(clean)) return clean.toUpperCase();
+  return clean;
+};
+
+export const isMobilePhone = (val = '') => /^09\d{8}$/.test(canonicalContactId(val));
+
+export const isLandlinePhone = (val = '') => /^0[2-8]\d{7,8}$/.test(canonicalContactId(val));
+
+export const isMemberCodeId = (val = '') => /^SR\d{4,}$/.test(canonicalContactId(val));
+
+export const isValidClientContactId = (val = '') =>
+  isMobilePhone(val) || isLandlinePhone(val) || isMemberCodeId(val);
+
+export const formatClientContactDisplay = (val = '') => {
+  const clean = canonicalContactId(val);
+  if (/^09\d{8}$/.test(clean)) {
+    return `${clean.slice(0, 4)}-${clean.slice(4, 7)}-${clean.slice(7)}`;
+  }
+  if (/^SR(\d{4,})$/.test(clean)) {
+    return `SR-${clean.slice(2)}`;
+  }
+  if (/^02\d{8}$/.test(clean)) {
+    return `02-${clean.slice(2, 6)}-${clean.slice(6)}`;
+  }
+  if (/^0[3-8]\d{7,8}$/.test(clean)) {
+    return `${clean.slice(0, 2)}-${clean.slice(2)}`;
+  }
+  return String(val || clean || '');
+};
+
+export const getContactTypeMeta = (val = '') => {
+  if (isMobilePhone(val)) return { type: 'mobile', badge: '' };
+  if (isLandlinePhone(val)) return { type: 'landline', badge: '📞 市話' };
+  if (isMemberCodeId(val)) return { type: 'member_code', badge: '🪪 無手機會員號' };
+  return { type: 'other', badge: '' };
+};
+
+export const generateNextMemberCode = (existingIds = []) => {
+  let maxNum = 0;
+  existingIds.forEach((raw) => {
+    const clean = canonicalContactId(raw);
+    const m = /^SR(\d+)$/.exec(clean);
+    if (m) {
+      const n = Number(m[1]);
+      if (!Number.isNaN(n) && n > maxNum) maxNum = n;
+    }
+  });
+  return `SR${String(maxNum + 1).padStart(4, '0')}`;
+};
+
+export const buildPrimaryAdvisorByPhone = (
+  customers = [],
+  appointments = [],
+  teamMembers = []
+) => {
+  const advisorNameMap = new Map();
+  (teamMembers || []).forEach((m) => {
+    if (m?.id) advisorNameMap.set(m.id, m.name || m.id);
+  });
+
+  const result = {};
+  (customers || []).forEach((c) => {
+    const key = canonicalContactId(c?.phone || c?.id || '');
+    if (!key) return;
+    if (c?.primaryAdvisorId) {
+      result[key] = {
+        id: c.primaryAdvisorId,
+        name: advisorNameMap.get(c.primaryAdvisorId) || c.primaryAdvisorName || c.primaryAdvisorId
+      };
+    } else if (c?.primaryAdvisorName) {
+      result[key] = { id: '', name: c.primaryAdvisorName };
+    }
+  });
+
+  const statsByPhone = new Map();
+  (appointments || []).forEach((a) => {
+    if (!a || a.status === '已取消') return;
+    const key = canonicalContactId(a.phone || '');
+    const advId = String(a.advisorId || '').trim();
+    if (!key || !advId || advId === 'any') return;
+    if (result[key]) return;
+    if (!statsByPhone.has(key)) statsByPhone.set(key, new Map());
+    const advMap = statsByPhone.get(key);
+    const cur = advMap.get(advId) || {
+      count: 0,
+      lastDate: '',
+      name: advisorNameMap.get(advId) || a.advisorName || advId
+    };
+    cur.count += 1;
+    const dStr = String(a.date || '');
+    if (dStr >= cur.lastDate) {
+      cur.lastDate = dStr;
+      if (a.advisorName && !advisorNameMap.has(advId)) cur.name = a.advisorName;
+    }
+    advMap.set(advId, cur);
+  });
+
+  statsByPhone.forEach((advMap, key) => {
+    let bestId = '';
+    let best = null;
+    advMap.forEach((info, advId) => {
+      if (
+        !best ||
+        info.count > best.count ||
+        (info.count === best.count && info.lastDate > best.lastDate)
+      ) {
+        best = info;
+        bestId = advId;
+      }
+    });
+    if (best && bestId) {
+      result[key] = { id: bestId, name: best.name };
+    }
+  });
+
+  return result;
+};
+
 

@@ -2306,43 +2306,47 @@ export default function PublicBookingView({
               預約查詢・堂數存摺・課後建議
             </span>
           </div>
-          <form onSubmit={handleSearchAppt} className="space-y-2.5 mb-5">
-            <div
-              className={`grid gap-2 ${
-                studioConfig?.requirePassportNameVerify !== false
-                  ? 'grid-cols-1 sm:grid-cols-[1.2fr_1fr_auto]'
-                  : 'grid-cols-1 sm:grid-cols-[1fr_auto]'
-              }`}
-            >
-              <input
-                type="text"
-                value={clientSearchPhone}
-                onChange={(e) => {
-                  setClientSearchPhone(e.target.value);
-                  if (hasSearched) setHasSearched?.(false);
-                }}
-                placeholder="輸入預約時的 10 碼手機"
-                className="w-full min-w-0 px-4 py-3 bg-[#f6f5f0] border border-stone-200/80 rounded-2xl text-base outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] font-bold transition-all tabular-nums"
-                required
-              />
+          <form onSubmit={handleSearchAppt} className="space-y-3 mb-5">
+            <div className="bg-[#f2ede3] border border-stone-300/90 rounded-2xl p-3.5 sm:p-4 space-y-2.5">
               {studioConfig?.requirePassportNameVerify !== false && (
+                <div>
+                  <label className="block text-[11px] font-black text-[#192039] mb-1">
+                    預約姓名（或姓氏）
+                  </label>
+                  <input
+                    type="text"
+                    value={clientVerifyName}
+                    onChange={(e) => {
+                      setClientVerifyName?.(e.target.value);
+                      if (hasSearched) setHasSearched?.(false);
+                    }}
+                    placeholder="請輸入預約時的姓名或姓氏"
+                    className="w-full min-w-0 px-4 py-3 bg-white border border-stone-300 rounded-xl text-base outline-none focus:ring-2 focus:ring-[#e3b5a1] focus:border-[#192039] font-bold transition-all"
+                  />
+                </div>
+              )}
+              <div>
+                <label className="block text-[11px] font-black text-[#192039] mb-1">
+                  預約手機／市話／會員編號
+                </label>
                 <input
                   type="text"
-                  value={clientVerifyName}
+                  value={clientSearchPhone}
                   onChange={(e) => {
-                    setClientVerifyName?.(e.target.value);
+                    setClientSearchPhone(e.target.value);
                     if (hasSearched) setHasSearched?.(false);
                   }}
-                  placeholder="預約姓名（或姓氏）"
-                  className="w-full min-w-0 px-4 py-3 bg-[#f6f5f0] border border-stone-200/80 rounded-2xl text-base outline-none focus:bg-white focus:ring-2 focus:ring-[#e3b5a1] font-bold transition-all"
+                  placeholder="例：0912345678、市話或 SR-0001"
+                  className="w-full min-w-0 px-4 py-3 bg-white border border-stone-300 rounded-xl text-base outline-none focus:ring-2 focus:ring-[#e3b5a1] focus:border-[#192039] font-bold transition-all tabular-nums"
+                  required
                 />
-              )}
+              </div>
               <button
                 type="submit"
                 disabled={isSearchingAppt}
-                className="shrink-0 bg-gradient-to-b from-[#192039] to-[#12182b] hover:from-[#232d48] hover:to-[#192039] text-[#e3b5a1] py-3 px-5 sm:px-6 rounded-2xl font-black transition-all duration-200 text-sm sm:text-base shadow-sm active:scale-[0.98] disabled:opacity-60 whitespace-nowrap"
+                className="w-full bg-gradient-to-b from-[#192039] to-[#12182b] hover:from-[#232d48] hover:to-[#192039] text-[#e3b5a1] py-3 px-6 rounded-xl font-black transition-all duration-200 text-sm sm:text-base shadow-sm active:scale-[0.98] disabled:opacity-60 whitespace-nowrap"
               >
-                {isSearchingAppt ? '查詢中...' : '開啟護照'}
+                {isSearchingAppt ? '查詢中...' : '雙核對並開啟護照'}
               </button>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 px-1">

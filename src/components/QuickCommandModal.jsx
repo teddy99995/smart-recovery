@@ -6,7 +6,16 @@ import {
 } from 'lucide-react';
 import { db } from '../config/firebase';
 import { openWithSso } from '../utils/sso';
-import { SUITE_URLS, normalizeContact, getLocalDateStr, compareSlots } from '../utils/shared';
+import {
+  SUITE_URLS,
+  normalizeContact,
+  canonicalContactId,
+  formatClientContactDisplay,
+  getContactTypeMeta,
+  buildPrimaryAdvisorByPhone,
+  getLocalDateStr,
+  compareSlots
+} from '../utils/shared';
 
 export default function QuickCommandModal({
   open,
@@ -15,6 +24,7 @@ export default function QuickCommandModal({
   customers = [],
   customerByNormPhone = {},
   appointments = [],
+  teamMembers = [],
   isBossOrAdmin = false,
   onSelectTab,
   onOpenPos,
@@ -49,22 +59,30 @@ export default function QuickCommandModal({
   const digits = trimmed.replace(/\D/g, '');
   const todayStr = getLocalDateStr();
 
+  const primaryAdvisorByPhone = useMemo(
+    () => buildPrimaryAdvisorByPhone(customers, appointments, teamMembers),
+    [customers, appointments, teamMembers]
+  );
+
   const mergedCustomers = useMemo(() => {
     const map = new Map();
     customers.forEach((c) => {
-      const norm = normalizeContact(c.phone || c.id || '');
+      const norm = canonicalContactId(c.phone || c.id || '');
       if (!norm) return;
       map.set(norm, {
         norm,
         name: c.name || '未命名客戶',
         phone: c.phone || c.id || norm,
+        guardianPhone: canonicalContactId(c.guardianPhone || ''),
+        guardianName: c.guardianName || '',
+        primaryAdvisorName: primaryAdvisorByPhone[norm]?.name || '未指派',
         remainingSessions: Number(c.remainingSessions || 0),
         lineBound: Boolean(c.lineUserId),
         lastDate: c.lastVisitDate || ''
       });
     });
     appointments.forEach((a) => {
-      const norm = normalizeContact(a.phone || '');
+      const norm = canonicalContactId(a.phone || '');
       if (!norm) return;
       const existing = map.get(norm);
       if (!existing) {
@@ -72,6 +90,9 @@ export default function QuickCommandModal({
           norm,
           name: a.name || '預約客戶',
           phone: a.phone || norm,
+          guardianPhone: canonicalContactId(a.guardianPhone || ''),
+          guardianName: a.guardianName || '',
+          primaryAdvisorName: primaryAdvisorByPhone[norm]?.name || a.advisorName || '未指派',
           remainingSessions: 0,
           lineBound: false,
           lastDate: a.date || ''
@@ -83,15 +104,21 @@ export default function QuickCommandModal({
     return Array.from(map.values()).sort((a, b) =>
       String(b.lastDate || '').localeCompare(String(a.lastDate || ''))
     );
-  }, [customers, appointments]);
+  }, [customers, appointments, primaryAdvisorByPhone]);
 
   const matchedCustomers = useMemo(() => {
     if (!trimmed) return mergedCustomers.slice(0, 6);
+    const canonQ = canonicalContactId(trimmed).toLowerCase();
     return mergedCustomers
       .filter((c) => {
         const nameMatch = c.name.toLowerCase().includes(trimmed);
+        const idMatch = c.norm.toLowerCase().includes(canonQ);
         const phoneMatch = digits ? c.norm.includes(digits) : c.phone.toLowerCase().includes(trimmed);
-        return nameMatch || phoneMatch;
+        const guardianMatch =
+          (c.guardianName && c.guardianName.toLowerCase().includes(trimmed)) ||
+          (digits && c.guardianPhone && c.guardianPhone.includes(digits));
+        const advMatch = (c.primaryAdvisorName || '').toLowerCase().includes(trimmed);
+        return nameMatch || idMatch || phoneMatch || guardianMatch || advMatch;
       })
       .slice(0, 10);
   }, [mergedCustomers, trimmed, digits]);
@@ -256,15 +283,21 @@ export default function QuickCommandModal({
             ) : (
               <div className="space-y-1.5">
                 {matchedCustomers.map((c) => {
+                  const typeMeta = getContactTypeMeta(c.norm);
                   const openMedical = () => openWithSso(db, { targetBaseUrl: SUITE_URLS.medical, user: currentUser, params: { phone: c.phone || c.norm } });
                   return (
                     <div
                       key={c.norm}
-                      className="bg-white border border-stone-200/80 hover:border-[#e3b5a1] rounded-2xl px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition-colors shadow-sm"
+                      className="bg-white border border-stone-300/90 hover:border-[#e3b5a1] rounded-2xl px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition-colors shadow-sm"
                     >
-                      <div className="min-w-0">
+                      <div className="min-w-0 space-y-0.5">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-sm font-black text-[#192039]">{c.name}</span>
+                          <span className="text-[15px] font-black text-[#192039]">{c.name}</span>
+                          {typeMeta.badge && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#f2ede3] text-[#192039] border border-stone-300">
+                              {typeMeta.badge}
+                            </span>
+                          )}
                           {c.lineBound && (
                             <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-[#06C755]/15 text-[#059441] border border-[#06C755]/25 px-1.5 py-0.5 rounded-full">
                               <MessageCircle size={10} /> LINE
@@ -276,9 +309,14 @@ export default function QuickCommandModal({
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-slate-500 font-semibold tabular-nums">
-                          {c.phone}
-                        </p>
+                        <div className="flex items-center flex-wrap gap-1.5">
+                          <span className="text-xs text-slate-500 font-semibold tabular-nums">
+                            {formatClientContactDisplay(c.phone || c.norm)}
+                          </span>
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-[#f2ede3] text-[#7c5340] border border-stone-300/80 shrink-0">
+                            主顧問：{c.primaryAdvisorName || '未指派'}
+                          </span>
+                        </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                         <button

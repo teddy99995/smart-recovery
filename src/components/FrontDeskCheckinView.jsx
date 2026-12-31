@@ -24,6 +24,9 @@ import {
   getLocalDateStr,
   getDayLabel,
   normalizeContact,
+  formatClientContactDisplay,
+  getContactTypeMeta,
+  isMemberCodeId,
   copyToClipboard,
   compareSlots,
   CONCIERGE_TAG_OPTIONS,
@@ -514,6 +517,16 @@ export default function FrontDeskCheckinView({
                             ✨ 新客
                           </span>
                         )}
+                        {(() => {
+                          const meta = getContactTypeMeta(appt.phone);
+                          const badgeText = appt.noPhone && !meta.badge ? '🪪 無手機會員號' : meta.badge;
+                          if (!badgeText) return null;
+                          return (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#f2ede3] text-[#192039] border border-stone-300">
+                              {badgeText}
+                            </span>
+                          );
+                        })()}
                         {isFirstTimePendingIntake && (
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300/80">
                             未填行前表
@@ -536,12 +549,31 @@ export default function FrontDeskCheckinView({
 
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
                         {appt.phone && (
+                          isMemberCodeId(appt.phone) ? (
+                            <span className="inline-flex items-center gap-1 font-bold text-[#192039] tabular-nums">
+                              {formatClientContactDisplay(appt.phone)}
+                            </span>
+                          ) : (
+                            <a
+                              href={`tel:${normPhone || appt.phone}`}
+                              className="inline-flex items-center gap-1 font-bold text-slate-700 hover:text-[#192039] tabular-nums"
+                            >
+                              <Phone size={12} className="text-[#9aa486]" />
+                              {maskPhone
+                                ? maskClientPhone(appt.phone)
+                                : formatClientContactDisplay(appt.phone)}
+                            </a>
+                          )
+                        )}
+                        {appt.guardianPhone && (
                           <a
-                            href={`tel:${normPhone || appt.phone}`}
-                            className="inline-flex items-center gap-1 font-bold text-slate-700 hover:text-[#192039] tabular-nums"
+                            href={`tel:${appt.guardianPhone}`}
+                            className="inline-flex items-center gap-1 font-bold text-[#7c5340] hover:text-[#192039] tabular-nums"
                           >
-                            <Phone size={12} className="text-[#9aa486]" />
-                            {maskPhone ? maskClientPhone(appt.phone) : appt.phone}
+                            家屬{appt.guardianName ? `（${appt.guardianName}）` : ''}：
+                            {maskPhone
+                              ? maskClientPhone(appt.guardianPhone)
+                              : formatClientContactDisplay(appt.guardianPhone)}
                           </a>
                         )}
                         <span className="font-bold text-slate-500">

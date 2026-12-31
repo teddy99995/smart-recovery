@@ -1,7 +1,16 @@
 import { showToast, confirmDialog } from '../utils/uiFeedback';
 import { collection, addDoc, deleteDoc, doc, setDoc, query, getDocs, getDoc, where } from 'firebase/firestore';
 import { db } from '../config/firebase';
-import { normalizeContact, formatTimeSlots, getLocalDateStr, sortTimeSlots } from '../utils/shared';
+import {
+  normalizeContact,
+  canonicalContactId,
+  isMobilePhone,
+  isLandlinePhone,
+  isMemberCodeId,
+  formatTimeSlots,
+  getLocalDateStr,
+  sortTimeSlots
+} from '../utils/shared';
 import {
   BOOKING_PLANS,
   addDaysToDateStr,
@@ -65,7 +74,14 @@ export function useBookingActions(ctx) {
 
     const handleEmptySlotClick = (dateStr, timeSlot) => {
       setRebookSuccessInfo?.(null);
-      setRebookCustomer({ name: '現場客', phone: '' });
+      setRebookCustomer({
+        name: '現場客',
+        phone: '',
+        noPhone: false,
+        guardianName: '',
+        guardianPhone: '',
+        birthday: ''
+      });
       let targetAdv = calTargetAdvisor;
       if (targetAdv === 'all') {
         targetAdv =
@@ -87,7 +103,14 @@ export function useBookingActions(ctx) {
 
     const handleOpenNewBooking = () => {
       setRebookSuccessInfo?.(null);
-      setRebookCustomer({ name: '', phone: '' });
+      setRebookCustomer({
+        name: '',
+        phone: '',
+        noPhone: false,
+        guardianName: '',
+        guardianPhone: '',
+        birthday: ''
+      });
       const defaultAdv =
         teamMembers.find((m) => m.role !== 'staff' && activeAdvisors.includes(m.id))?.id ||
         teamMembers.find((m) => m.role !== 'staff')?.id ||
@@ -107,7 +130,15 @@ export function useBookingActions(ctx) {
 
     const handleOpenRebookModal = (order) => {
       setRebookSuccessInfo?.(null);
-      setRebookCustomer({ name: order.name, phone: order.phone || '' });
+      const orderPhone = canonicalContactId(order.phone || '');
+      setRebookCustomer({
+        name: order.name,
+        phone: orderPhone || order.phone || '',
+        noPhone: Boolean(order.noPhone || isMemberCodeId(orderPhone)),
+        guardianName: order.guardianName || '',
+        guardianPhone: order.guardianPhone || '',
+        birthday: order.birthday || ''
+      });
       const prevDur = getAppointmentDurationMinutes(order);
       const plan =
         prevDur === 30
@@ -138,7 +169,18 @@ export function useBookingActions(ctx) {
       }
 
       setIsRebooking(true);
-      const cleanRebookPhone = normalizeContact(rebookCustomer.phone);
+      const cleanRebookPhone = canonicalContactId(rebookCustomer.phone);
+      const isNoPhoneClient = Boolean(rebookCustomer.noPhone || isMemberCodeId(cleanRebookPhone));
+      const contactType = isMobilePhone(cleanRebookPhone)
+        ? 'mobile'
+        : isLandlinePhone(cleanRebookPhone)
+          ? 'landline'
+          : isMemberCodeId(cleanRebookPhone)
+            ? 'member_code'
+            : 'other';
+      const cleanGuardianName = (rebookCustomer.guardianName || '').trim();
+      const cleanGuardianPhone = canonicalContactId(rebookCustomer.guardianPhone || '');
+      const cleanBirthday = (rebookCustomer.birthday || '').trim();
       const finalAdvisorName = teamMembers.find((m) => m.id === rebookFormData.consultant)?.name || '未指定';
       const isFirstTime = rebookFormData.isFirstTime === 'yes' ? 'yes' : 'no';
       const customerTypeStr = isFirstTime === 'yes' ? '首次評估' : '舊客保養';
@@ -186,6 +228,11 @@ export function useBookingActions(ctx) {
         const rebookDocRef = await addDoc(collection(db, 'appointments'), {
           name: cleanRebookName,
           phone: cleanRebookPhone,
+          contactType,
+          noPhone: isNoPhoneClient,
+          ...(cleanGuardianName ? { guardianName: cleanGuardianName } : {}),
+          ...(cleanGuardianPhone ? { guardianPhone: cleanGuardianPhone } : {}),
+          ...(cleanBirthday ? { birthday: cleanBirthday } : {}),
           isFirstTime,
           durationMinutes: resolvedDuration,
           advisorId: rebookFormData.consultant,
@@ -202,6 +249,32 @@ export function useBookingActions(ctx) {
           createdAt: new Date().toISOString(),
           ...(isRebookTest ? { isTestClient: true } : {})
         });
+
+        // 長輩無手機會員號／市話或有家屬聯絡／生日資訊時，自動同步建立／更新客檔（絕不覆寫套票餘額）
+        if (
+          cleanRebookPhone &&
+          (isNoPhoneClient ||
+            contactType === 'member_code' ||
+            contactType === 'landline' ||
+            cleanGuardianName ||
+            cleanGuardianPhone ||
+            cleanBirthday)
+        ) {
+          const customerPatch = {
+            name: cleanRebookName,
+            phone: cleanRebookPhone,
+            contactType,
+            noPhone: isNoPhoneClient,
+            ...(cleanGuardianName ? { guardianName: cleanGuardianName } : {}),
+            ...(cleanGuardianPhone ? { guardianPhone: cleanGuardianPhone } : {}),
+            ...(cleanBirthday ? { birthday: cleanBirthday } : {}),
+            primaryAdvisorId: rebookFormData.consultant,
+            primaryAdvisorName: finalAdvisorName,
+            updatedAt: new Date().toISOString(),
+            ...(isRebookTest ? { isTestClient: true } : {})
+          };
+          await setDoc(doc(db, 'customers', cleanRebookPhone), customerPatch, { merge: true });
+        }
 
         if (!isRebookTest) {
           sendWebhook({
@@ -577,7 +650,7 @@ export function useBookingActions(ctx) {
     const handleSearchAppt = async (e) => {
       e.preventDefault();
       const rawInput = clientSearchPhone.trim();
-      const normPhone = normalizeContact(rawInput);
+      const normPhone = canonicalContactId(rawInput);
       if (!normPhone) return;
 
       if (isTestClientPhone(normPhone) && !studioConfig?.enableTestClients) {

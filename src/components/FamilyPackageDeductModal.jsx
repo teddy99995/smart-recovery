@@ -1,20 +1,19 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Search, Users, X, Phone, Ticket } from 'lucide-react';
-import { normalizeContact } from '../utils/shared';
-
-function formatPhoneDisplay(raw) {
-  const digits = normalizeContact(raw);
-  if (/^09\d{8}$/.test(digits)) {
-    return `${digits.slice(0, 4)}-${digits.slice(4, 7)}-${digits.slice(7)}`;
-  }
-  return raw || '';
-}
+import {
+  canonicalContactId,
+  formatClientContactDisplay,
+  getContactTypeMeta,
+  buildPrimaryAdvisorByPhone
+} from '../utils/shared';
 
 export default function FamilyPackageDeductModal({
   appt,
   customers = [],
   customerByNormPhone = {},
+  appointments = [],
+  teamMembers = [],
   isProcessing = false,
   onClose,
   onSelectHolder,
@@ -37,20 +36,26 @@ export default function FamilyPackageDeductModal({
     };
   }, [onClose, isProcessing]);
 
-  const apptNormPhone = normalizeContact(appt?.phone || '');
+  const primaryAdvisorByPhone = useMemo(
+    () => buildPrimaryAdvisorByPhone(customers, appointments, teamMembers),
+    [customers, appointments, teamMembers]
+  );
+
+  const apptNormPhone = canonicalContactId(appt?.phone || '');
   const targetCust = apptNormPhone ? customerByNormPhone[apptNormPhone] : null;
-  const linkedHolderPhone = normalizeContact(targetCust?.sharedPackageHolderPhone || '');
+  const linkedHolderPhone = canonicalContactId(targetCust?.sharedPackageHolderPhone || '');
   const linkedHolder = linkedHolderPhone ? customerByNormPhone[linkedHolderPhone] : null;
 
   const searchResults = useMemo(() => {
     const q = query.trim();
     const lowerQ = q.toLowerCase();
+    const canonQ = canonicalContactId(q).toLowerCase();
     const digitsQ = q.replace(/\D/g, '');
 
     if (!q) {
       return customers
         .filter((c) => {
-          const cPhone = normalizeContact(c.phone || c.id || '');
+          const cPhone = canonicalContactId(c.phone || c.id || '');
           if (!cPhone || cPhone === apptNormPhone) return false;
           if (linkedHolderPhone && cPhone === linkedHolderPhone) return false;
           return (Number(c.remainingSessions) || 0) > 0;
@@ -61,11 +66,16 @@ export default function FamilyPackageDeductModal({
 
     return customers
       .filter((c) => {
-        const cPhone = normalizeContact(c.phone || c.id || '');
+        const cPhone = canonicalContactId(c.phone || c.id || '');
         if (!cPhone || cPhone === apptNormPhone) return false;
         const nameMatch = (c.name || '').toLowerCase().includes(lowerQ);
+        const idMatch = cPhone.toLowerCase().includes(canonQ);
         const phoneMatch = digitsQ.length > 0 && cPhone.includes(digitsQ);
-        return nameMatch || phoneMatch;
+        const guardianMatch =
+          (c.guardianName || '').toLowerCase().includes(lowerQ) ||
+          (digitsQ.length > 0 && canonicalContactId(c.guardianPhone || '').includes(digitsQ));
+        const advMatch = (primaryAdvisorByPhone[cPhone]?.name || '').toLowerCase().includes(lowerQ);
+        return nameMatch || idMatch || phoneMatch || guardianMatch || advMatch;
       })
       .sort((a, b) => {
         const aHas = (Number(a.remainingSessions) || 0) > 0 ? 0 : 1;
@@ -79,7 +89,7 @@ export default function FamilyPackageDeductModal({
         return aName.localeCompare(bName, 'zh-Hant');
       })
       .slice(0, 20);
-  }, [customers, query, apptNormPhone, linkedHolderPhone]);
+  }, [customers, query, apptNormPhone, linkedHolderPhone, primaryAdvisorByPhone]);
 
   if (!appt || typeof document === 'undefined') return null;
 
@@ -134,7 +144,7 @@ export default function FamilyPackageDeductModal({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="輸入持票親友姓名或手機號碼（例如：林、0912...）"
+              placeholder="輸入持票親友姓名、手機、市話或 SR-0001"
               className="w-full pl-10 pr-9 py-3 rounded-xl bg-[#f6f5f0] border border-stone-300 focus:border-[#192039] focus:bg-white focus:outline-none text-sm font-bold text-[#192039] placeholder:text-stone-400 placeholder:font-medium transition-colors"
             />
             {query && (
@@ -152,7 +162,7 @@ export default function FamilyPackageDeductModal({
             )}
           </div>
           <p className="text-[11px] text-slate-500 mt-1.5 px-0.5">
-            輸入姓氏、姓名或手機末碼即時篩選，點選持票親友即可確認核銷 1 堂。
+            輸入姓氏、姓名、手機末碼、會員編號或主顧問即時篩選，點選持票親友即可確認核銷 1 堂。
           </p>
         </div>
 
@@ -176,12 +186,17 @@ export default function FamilyPackageDeductModal({
                 className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#faf8f4] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 <div className="min-w-0">
-                  <div className="font-black text-sm text-[#192039] truncate">
+                  <div className="text-[15px] font-black text-[#192039] truncate">
                     {linkedHolder.name || '未命名主卡'}
                   </div>
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500 tabular-nums mt-0.5">
-                    <Phone size={11} className="text-slate-400 shrink-0" />
-                    <span>{formatPhoneDisplay(linkedHolder.phone || linkedHolder.id)}</span>
+                  <div className="flex items-center flex-wrap gap-1.5 mt-0.5">
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 tabular-nums">
+                      <Phone size={10} className="text-slate-400 shrink-0" />
+                      {formatClientContactDisplay(linkedHolder.phone || linkedHolder.id)}
+                    </span>
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-[#f2ede3] text-[#7c5340] border border-stone-300/80">
+                      主顧問：{primaryAdvisorByPhone[linkedHolderPhone]?.name || '未指派'}
+                    </span>
                   </div>
                 </div>
                 <span className="px-3.5 py-2 rounded-xl bg-[#0b1628] text-[#e3b5a1] text-xs font-black shrink-0">
@@ -207,12 +222,14 @@ export default function FamilyPackageDeductModal({
                   {query.trim() ? `找不到符合「${query.trim()}」的客檔` : '目前沒有其他可用套票的客檔'}
                 </p>
                 <p className="text-xs text-slate-500">
-                  請確認姓氏、完整姓名或手機號碼是否正確。
+                  請確認姓氏、完整姓名、手機號碼或會員編號是否正確。
                 </p>
               </div>
             ) : (
               searchResults.map((cust) => {
-                const cPhone = normalizeContact(cust.phone || cust.id || '');
+                const cPhone = canonicalContactId(cust.phone || cust.id || '');
+                const typeMeta = getContactTypeMeta(cPhone);
+                const advName = primaryAdvisorByPhone[cPhone]?.name || '未指派';
                 const remaining = Number(cust.remainingSessions) || 0;
                 const disabled = isProcessing || remaining <= 0;
                 return (
@@ -227,11 +244,16 @@ export default function FamilyPackageDeductModal({
                         : 'bg-white hover:bg-[#faf4ee] border-stone-300/90 hover:border-[#e3b5a1] shadow-sm cursor-pointer'
                     }`}
                   >
-                    <div className="min-w-0">
+                    <div className="min-w-0 space-y-0.5">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-black text-sm text-[#192039] truncate">
+                        <span className="text-[15px] font-black text-[#192039] truncate">
                           {cust.name || '未命名客戶'}
                         </span>
+                        {typeMeta.badge && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#f2ede3] text-[#192039] border border-stone-300">
+                            {typeMeta.badge}
+                          </span>
+                        )}
                         <span
                           className={`text-[11px] font-black px-2 py-0.5 rounded-full tabular-nums ${
                             remaining > 0
@@ -242,9 +264,14 @@ export default function FamilyPackageDeductModal({
                           剩 {remaining} 堂
                         </span>
                       </div>
-                      <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500 tabular-nums mt-0.5">
-                        <Phone size={11} className="text-slate-400 shrink-0" />
-                        <span>{formatPhoneDisplay(cPhone)}</span>
+                      <div className="flex items-center flex-wrap gap-1.5">
+                        <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 tabular-nums">
+                          <Phone size={10} className="text-slate-400 shrink-0" />
+                          {formatClientContactDisplay(cPhone)}
+                        </span>
+                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-[#f2ede3] text-[#7c5340] border border-stone-300/80 shrink-0">
+                          主顧問：{advName}
+                        </span>
                       </div>
                     </div>
                     <span

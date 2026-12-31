@@ -2539,6 +2539,8 @@ export default function App() {
             appt={familyDeductAppt}
             customers={customers}
             customerByNormPhone={customerByNormPhone}
+            appointments={appointments}
+            teamMembers={teamMembers}
             isProcessing={isProcessingPkg}
             onClose={() => setFamilyDeductAppt(null)}
             onSelectHolder={async (holder) => {
@@ -2621,7 +2623,14 @@ export default function App() {
             rebookSuccessInfo={rebookSuccessInfo}
             onClearSuccess={() => {
               setRebookSuccessInfo(null);
-              setRebookCustomer({ name: '', phone: '' });
+              setRebookCustomer({
+                name: '',
+                phone: '',
+                noPhone: false,
+                guardianName: '',
+                guardianPhone: '',
+                birthday: ''
+              });
               setRebookFormData((prev) => ({ ...prev, timeSlots: [], needs: '' }));
             }}
           />
@@ -2638,6 +2647,7 @@ export default function App() {
             customers={customers}
             customerByNormPhone={customerByNormPhone}
             appointments={appointments}
+            teamMembers={teamMembers}
             isBossOrAdmin={isBossOrAdmin}
             onSelectTab={(tab) => setAdminTab(tab)}
             onOpenPos={() => setShowPOS(true)}

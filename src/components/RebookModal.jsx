@@ -19,7 +19,14 @@ import {
   getDayLabel,
   copyToClipboard,
   sortTimeSlots,
-  normalizeContact
+  canonicalContactId,
+  isMobilePhone,
+  isLandlinePhone,
+  isMemberCodeId,
+  formatClientContactDisplay,
+  getContactTypeMeta,
+  generateNextMemberCode,
+  buildPrimaryAdvisorByPhone
 } from '../utils/shared';
 import { showToast } from '../utils/uiFeedback';
 import {
@@ -46,23 +53,30 @@ const getContiguousRunFrom = (startSlot, availableSlots, count) => {
 };
 
 const formatPhoneParts = (raw) => {
-  const digits = normalizeContact(raw);
-  if (/^09\d{8}$/.test(digits)) {
+  const full = formatClientContactDisplay(raw);
+  const clean = canonicalContactId(raw);
+  if (/^09\d{8}$/.test(clean)) {
     return {
-      full: `${digits.slice(0, 4)}-${digits.slice(4, 7)}-${digits.slice(7)}`,
-      prefix: `${digits.slice(0, 4)}-${digits.slice(4, 6)}`,
-      last4: digits.slice(6)
+      full,
+      prefix: `${clean.slice(0, 4)}-${clean.slice(4, 6)}`,
+      last4: clean.slice(6)
     };
   }
-  const clean = String(raw || digits || '').trim();
-  if (clean.length > 4) {
+  if (/^SR(\d{4,})$/.test(clean)) {
     return {
-      full: clean,
-      prefix: clean.slice(0, -4),
-      last4: clean.slice(-4)
+      full,
+      prefix: 'SR-',
+      last4: clean.slice(2)
     };
   }
-  return { full: clean, prefix: '', last4: clean };
+  if (full.length > 4) {
+    return {
+      full,
+      prefix: full.slice(0, -4),
+      last4: full.slice(-4)
+    };
+  }
+  return { full, prefix: '', last4: full };
 };
 
 const extractBirthYear = (birthday) => {
@@ -94,26 +108,38 @@ export default function RebookModal({
   onClearSuccess
 }) {
   const [copiedType, setCopiedType] = useState('');
+  const [searchInput, setSearchInput] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
-  const [activeField, setActiveField] = useState('name');
   const [forcedNewClient, setForcedNewClient] = useState(false);
   const [planTouchedByUser, setPlanTouchedByUser] = useState(false);
+
+  const primaryAdvisorByPhone = useMemo(
+    () => buildPrimaryAdvisorByPhone(customers, appointments, teamMembers),
+    [customers, appointments, teamMembers]
+  );
 
   const directoryData = useMemo(() => {
     const map = new Map();
     customers.forEach((c) => {
-      const norm = normalizeContact(c.phone || c.id || '');
+      const norm = canonicalContactId(c.phone || c.id || '');
       if (!norm) return;
-      const holderNorm = normalizeContact(c.sharedPackageHolderPhone || '');
+      const holderNorm = canonicalContactId(c.sharedPackageHolderPhone || '');
       const holderCust = holderNorm ? customerByNormPhone[holderNorm] : null;
+      const primaryAdv = primaryAdvisorByPhone[norm] || null;
       map.set(norm, {
         norm,
         name: String(c.name || '').trim() || '未命名客戶',
         phone: c.phone || c.id || norm,
+        noPhone: Boolean(c.noPhone || isMemberCodeId(norm)),
+        guardianName: String(c.guardianName || '').trim(),
+        guardianPhone: canonicalContactId(c.guardianPhone || ''),
+        birthday: String(c.birthday || '').trim(),
         remainingSessions: Number(c.remainingSessions || 0),
         sharedHolderName: holderCust?.name || c.sharedPackageHolderName || '',
         lineBound: Boolean(c.lineUserId),
         birthYear: extractBirthYear(c.birthday),
+        primaryAdvisorId: primaryAdv?.id || '',
+        primaryAdvisorName: primaryAdv?.name || '',
         visitCount: 0,
         lastDate: String(c.lastVisitDate || ''),
         lastAdvisorId: '',
@@ -124,20 +150,27 @@ export default function RebookModal({
 
     appointments.forEach((a) => {
       if (!a || a.status === '已取消') return;
-      const norm = normalizeContact(a.phone || '');
+      const norm = canonicalContactId(a.phone || '');
       if (!norm) return;
       const apptDate = String(a.date || '');
       const apptDur = getAppointmentDurationMinutes(a) || 0;
+      const primaryAdv = primaryAdvisorByPhone[norm] || null;
       const existing = map.get(norm);
       if (!existing) {
         map.set(norm, {
           norm,
           name: String(a.name || '').trim() || '預約客戶',
           phone: a.phone || norm,
+          noPhone: Boolean(a.noPhone || isMemberCodeId(norm)),
+          guardianName: String(a.guardianName || '').trim(),
+          guardianPhone: canonicalContactId(a.guardianPhone || ''),
+          birthday: String(a.birthday || '').trim(),
           remainingSessions: 0,
           sharedHolderName: '',
           lineBound: false,
-          birthYear: '',
+          birthYear: extractBirthYear(a.birthday),
+          primaryAdvisorId: primaryAdv?.id || a.advisorId || '',
+          primaryAdvisorName: primaryAdv?.name || a.advisorName || '',
           visitCount: 1,
           lastDate: apptDate,
           lastAdvisorId: a.advisorId || '',
@@ -146,6 +179,12 @@ export default function RebookModal({
         });
       } else {
         existing.visitCount += 1;
+        if (!existing.guardianName && a.guardianName) existing.guardianName = String(a.guardianName).trim();
+        if (!existing.guardianPhone && a.guardianPhone) existing.guardianPhone = canonicalContactId(a.guardianPhone);
+        if (!existing.birthday && a.birthday) {
+          existing.birthday = String(a.birthday).trim();
+          existing.birthYear = extractBirthYear(a.birthday);
+        }
         if (apptDate && apptDate >= (existing.lastDate || '')) {
           existing.lastDate = apptDate;
           if (a.advisorId) existing.lastAdvisorId = a.advisorId;
@@ -167,63 +206,47 @@ export default function RebookModal({
     });
 
     return { list, byNorm: map, nameCounts };
-  }, [customers, customerByNormPhone, appointments]);
+  }, [customers, customerByNormPhone, appointments, primaryAdvisorByPhone]);
 
   const liveMatches = useMemo(() => {
-    const rawName = String(rebookCustomer?.name || '').trim();
-    const cleanName = rawName === '現場客' ? '' : rawName;
-    const rawPhone = String(rebookCustomer?.phone || '');
-    const phoneDigits = rawPhone.replace(/\D/g, '');
-
-    const primaryIsPhone = activeField === 'phone';
-    let mode = '';
-    let qText = '';
-    let qDigits = '';
-
-    if (primaryIsPhone && phoneDigits.length > 0) {
-      mode = 'phone';
-      qDigits = phoneDigits;
-    } else if (!primaryIsPhone && cleanName.length > 0) {
-      mode = 'name';
-      qText = cleanName.toLowerCase();
-      qDigits = cleanName.replace(/\D/g, '');
-    } else if (cleanName.length > 0) {
-      mode = 'name';
-      qText = cleanName.toLowerCase();
-      qDigits = cleanName.replace(/\D/g, '');
-    } else if (phoneDigits.length > 0) {
-      mode = 'phone';
-      qDigits = phoneDigits;
-    } else {
-      return [];
-    }
+    const qRaw = String(searchInput || '').trim();
+    if (!qRaw) return [];
+    const qLower = qRaw.toLowerCase();
+    const qCanon = canonicalContactId(qRaw).toLowerCase();
+    const qDigits = qRaw.replace(/\D/g, '');
 
     const filtered = directoryData.list.filter((item) => {
-      if (mode === 'phone') {
-        return item.norm.includes(qDigits);
-      }
-      const nameHit = item.name.toLowerCase().includes(qText);
+      const nameHit = item.name.toLowerCase().includes(qLower);
+      const idHit = item.norm.toLowerCase().includes(qCanon);
       const digitHit = qDigits.length > 0 && item.norm.includes(qDigits);
-      return nameHit || digitHit;
+      const guardianNameHit = item.guardianName && item.guardianName.toLowerCase().includes(qLower);
+      const guardianPhoneHit =
+        qDigits.length > 0 && item.guardianPhone && item.guardianPhone.includes(qDigits);
+      const advisorHit = item.primaryAdvisorName && item.primaryAdvisorName.toLowerCase().includes(qLower);
+      return nameHit || idHit || digitHit || guardianNameHit || guardianPhoneHit || advisorHit;
     });
 
     return filtered
       .sort((a, b) => {
-        if (mode === 'phone') {
-          const aExact = a.norm === qDigits ? 0 : a.norm.endsWith(qDigits) ? 1 : 2;
-          const bExact = b.norm === qDigits ? 0 : b.norm.endsWith(qDigits) ? 1 : 2;
-          if (aExact !== bExact) return aExact - bExact;
-        } else {
-          const aLower = a.name.toLowerCase();
-          const bLower = b.name.toLowerCase();
-          const aRank = aLower === qText ? 0 : aLower.startsWith(qText) ? 1 : 2;
-          const bRank = bLower === qText ? 0 : bLower.startsWith(qText) ? 1 : 2;
-          if (aRank !== bRank) return aRank - bRank;
-        }
+        const aExact = a.norm.toLowerCase() === qCanon || a.name.toLowerCase() === qLower ? 0 : 1;
+        const bExact = b.norm.toLowerCase() === qCanon || b.name.toLowerCase() === qLower ? 0 : 1;
+        if (aExact !== bExact) return aExact - bExact;
+        const aStarts =
+          a.name.toLowerCase().startsWith(qLower) || (qDigits && a.norm.endsWith(qDigits)) ? 0 : 1;
+        const bStarts =
+          b.name.toLowerCase().startsWith(qLower) || (qDigits && b.norm.endsWith(qDigits)) ? 0 : 1;
+        if (aStarts !== bStarts) return aStarts - bStarts;
         return String(b.lastDate || '').localeCompare(String(a.lastDate || ''));
       })
       .slice(0, 12);
-  }, [directoryData, rebookCustomer?.name, rebookCustomer?.phone, activeField]);
+  }, [directoryData, searchInput]);
+
+  const nameMatchesForHint = useMemo(() => {
+    const rawName = String(rebookCustomer?.name || '').trim();
+    if (!rawName || rawName === '現場客') return [];
+    const lower = rawName.toLowerCase();
+    return directoryData.list.filter((item) => item.name.toLowerCase().includes(lower));
+  }, [directoryData, rebookCustomer?.name]);
 
   const hasDuplicateNamesInMatches = useMemo(() => {
     const seen = new Set();
@@ -241,25 +264,31 @@ export default function RebookModal({
   const bookableAdvisors = (teamMembers || []).filter((m) => m.role !== 'staff');
   const trimmedName = String(rebookCustomer?.name || '').trim();
   const isPlaceholderName = trimmedName === '現場客';
-  const normInputPhone = normalizeContact(rebookCustomer?.phone || '');
-  const isFullMobileInput = /^09\d{8}$/.test(normInputPhone);
-  const exactPhoneClient = isFullMobileInput ? directoryData.byNorm.get(normInputPhone) || null : null;
+  const canonInputPhone = canonicalContactId(rebookCustomer?.phone || '');
+  const isNoPhoneMode = Boolean(rebookCustomer?.noPhone || isMemberCodeId(canonInputPhone));
+  const isFullMobileInput = isMobilePhone(canonInputPhone);
+  const isLandlineInput = isLandlinePhone(canonInputPhone);
+  const isKnownIdFormat = isFullMobileInput || isLandlineInput || isMemberCodeId(canonInputPhone);
+  const exactPhoneClient = isKnownIdFormat ? directoryData.byNorm.get(canonInputPhone) || null : null;
+  const isNamePhoneMismatch = Boolean(
+    exactPhoneClient &&
+      trimmedName &&
+      !isPlaceholderName &&
+      trimmedName.toLowerCase() !== exactPhoneClient.name.toLowerCase()
+  );
 
   const isAutoNewClient =
     !exactPhoneClient &&
     (forcedNewClient ||
+      isNoPhoneMode ||
       isFullMobileInput ||
-      (Boolean(trimmedName) && !isPlaceholderName && !normInputPhone && liveMatches.length === 0));
+      isLandlineInput ||
+      (Boolean(trimmedName) &&
+        !isPlaceholderName &&
+        !canonInputPhone &&
+        nameMatchesForHint.length === 0));
 
-  const showDropdown =
-    searchOpen &&
-    liveMatches.length > 0 &&
-    !(
-      exactPhoneClient &&
-      !isPlaceholderName &&
-      trimmedName.toLowerCase() === exactPhoneClient.name.toLowerCase() &&
-      liveMatches.length === 1
-    );
+  const showDropdown = searchOpen && searchInput.trim().length > 0;
 
   const handleCopyText = async (text, type, toastMsg) => {
     const ok = await copyToClipboard(text);
@@ -307,23 +336,52 @@ export default function RebookModal({
   };
 
   const handlePickExistingCustomer = (item) => {
-    setRebookCustomer({ name: item.name, phone: item.norm });
+    setRebookCustomer({
+      name: item.name,
+      phone: item.norm,
+      noPhone: Boolean(item.noPhone || isMemberCodeId(item.norm)),
+      guardianName: item.guardianName || '',
+      guardianPhone: item.guardianPhone || '',
+      birthday: item.birthday || ''
+    });
+    setSearchInput('');
     setSearchOpen(false);
     setForcedNewClient(false);
     applyAutoPlan('returning', item.lastDurationMinutes);
+    const preferredAdvisor = item.primaryAdvisorId || item.lastAdvisorId;
     if (
       !rebookFormData.consultant &&
-      item.lastAdvisorId &&
-      bookableAdvisors.some((m) => m.id === item.lastAdvisorId)
+      preferredAdvisor &&
+      bookableAdvisors.some((m) => m.id === preferredAdvisor)
     ) {
-      setRebookFormData((prev) => ({ ...prev, consultant: item.lastAdvisorId }));
+      setRebookFormData((prev) => ({ ...prev, consultant: preferredAdvisor }));
     }
   };
 
+  const handleToggleNoPhone = () => {
+    if (isNoPhoneMode) {
+      setRebookCustomer((prev) => ({
+        ...prev,
+        phone: isMemberCodeId(prev.phone) ? '' : prev.phone,
+        noPhone: false
+      }));
+      return;
+    }
+    const nextCode = generateNextMemberCode(directoryData.list.map((i) => i.norm));
+    setRebookCustomer((prev) => ({
+      ...prev,
+      phone: nextCode,
+      noPhone: true
+    }));
+    setSearchOpen(false);
+    setSearchInput('');
+    setForcedNewClient(true);
+    applyAutoPlan('new');
+    showToast(`已自動配發長輩專屬會員號：${formatClientContactDisplay(nextCode)}`, 'info');
+  };
+
   const handleNameChange = (val) => {
-    setRebookCustomer({ ...rebookCustomer, name: val });
-    setActiveField('name');
-    setSearchOpen(true);
+    setRebookCustomer((prev) => ({ ...prev, name: val }));
     setForcedNewClient(false);
 
     const nextTrim = val.trim();
@@ -331,26 +389,23 @@ export default function RebookModal({
     if (exactPhoneClient) return;
 
     const lower = nextTrim.toLowerCase();
-    const digits = nextTrim.replace(/\D/g, '');
-    const anyHit = directoryData.list.some(
-      (item) =>
-        item.name.toLowerCase().includes(lower) ||
-        (digits.length > 0 && item.norm.includes(digits))
-    );
-    if (!anyHit && !isFullMobileInput) {
+    const anyHit = directoryData.list.some((item) => item.name.toLowerCase().includes(lower));
+    if (!anyHit && !isKnownIdFormat) {
       applyAutoPlan('new');
     }
   };
 
   const handlePhoneChange = (val) => {
-    setRebookCustomer({ ...rebookCustomer, phone: val });
-    setActiveField('phone');
-    setSearchOpen(true);
+    const canon = canonicalContactId(val);
+    setRebookCustomer((prev) => ({
+      ...prev,
+      phone: val,
+      noPhone: isMemberCodeId(canon)
+    }));
     setForcedNewClient(false);
 
-    const digits = normalizeContact(val);
-    if (/^09\d{8}$/.test(digits)) {
-      const matched = directoryData.byNorm.get(digits);
+    if (isMobilePhone(canon) || isLandlinePhone(canon) || isMemberCodeId(canon)) {
+      const matched = directoryData.byNorm.get(canon);
       if (matched) {
         applyAutoPlan('returning', matched.lastDurationMinutes);
       } else {
@@ -360,18 +415,32 @@ export default function RebookModal({
   };
 
   const handleChooseNewWithSameName = () => {
+    const qRaw = searchInput.trim();
+    const qCanon = canonicalContactId(qRaw);
     setForcedNewClient(true);
     setSearchOpen(false);
+    setSearchInput('');
     setPlanTouchedByUser(false);
-    if (exactPhoneClient) {
-      setRebookCustomer({ ...rebookCustomer, phone: '' });
-    }
+    setRebookCustomer((prev) => ({
+      ...prev,
+      name: qRaw && !isKnownIdFormat && !/^\d+$/.test(qCanon) ? qRaw : prev.name,
+      phone: exactPhoneClient ? '' : isMobilePhone(qCanon) || isLandlinePhone(qCanon) ? qCanon : prev.phone,
+      noPhone: false
+    }));
     applyAutoPlan('new', 0, true);
-    showToast('已標記為同名新客（首次評估），請輸入此新客的聯絡電話', 'info');
+    showToast('已標記為新客（首次評估），請確認姓名並輸入聯絡電話或點擊「長輩無手機」', 'info');
   };
 
   const handleClearCustomerFields = () => {
-    setRebookCustomer({ name: '', phone: '' });
+    setRebookCustomer({
+      name: '',
+      phone: '',
+      noPhone: false,
+      guardianName: '',
+      guardianPhone: '',
+      birthday: ''
+    });
+    setSearchInput('');
     setSearchOpen(false);
     setForcedNewClient(false);
     setPlanTouchedByUser(false);
@@ -391,6 +460,9 @@ export default function RebookModal({
       `🧑‍💼 負責顧問：${rebookSuccessInfo.advisorName}`,
       `📋 預約項目：${rebookSuccessInfo.service}`
     ];
+    if (isMemberCodeId(rebookSuccessInfo.phone)) {
+      messageLines.push(`🪪 會員編號：${formatClientContactDisplay(rebookSuccessInfo.phone)}`);
+    }
     if (isFirst && rebookSuccessInfo.intakeUrl) {
       messageLines.push(
         '',
@@ -447,6 +519,11 @@ export default function RebookModal({
               <p className="text-xs font-bold text-emerald-800 tabular-nums">
                 {rebookSuccessInfo.name}・{dateLabel} {rebookSuccessInfo.exactDisplayTime}（{rebookSuccessInfo.advisorName}）
               </p>
+              {isMemberCodeId(rebookSuccessInfo.phone) && (
+                <p className="text-[11px] font-black text-[#192039] tabular-nums">
+                  🪪 長輩專屬會員號：{formatClientContactDisplay(rebookSuccessInfo.phone)}（可抄於實體名片方便下次查詢）
+                </p>
+              )}
               {isFirst && rebookSuccessInfo.intakeUrl && (
                 <p className="text-[11px] font-bold text-emerald-700 pt-0.5">
                   已自動附上預填基本資料的專屬行前評估連結，客戶填完即自動建檔！
@@ -470,7 +547,7 @@ export default function RebookModal({
                   handleCopyText(
                     lineConfirmMessage,
                     'message',
-                    '已複製 LINE 確認訊息，直接貼回 LINE 傳給客戶即可！'
+                    '已複製 LINE 確認訊息，直接貼回 LINE 傳給客戶或家屬即可！'
                   )
                 }
                 className="w-full py-3 px-4 rounded-xl bg-[#06C755] hover:bg-[#05b34c] text-white text-sm font-black inline-flex items-center justify-center gap-2 shadow-sm transition-colors"
@@ -503,6 +580,7 @@ export default function RebookModal({
                   type="button"
                   onClick={() => {
                     setCopiedType('');
+                    setSearchInput('');
                     setSearchOpen(false);
                     setForcedNewClient(false);
                     setPlanTouchedByUser(false);
@@ -623,14 +701,14 @@ export default function RebookModal({
         </div>
 
         <div className="p-4 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 overflow-y-auto custom-scrollbar space-y-4">
-          {/* 客戶資料 + 即時搜尋帶入 + 同名辨識 + 新客自動標記 */}
-          <div className="bg-white p-3.5 rounded-2xl border border-stone-300/90 shadow-sm space-y-2.5">
+          {/* 單一整合搜尋 + 姓名／手機雙核對卡片（上姓名・下手機／市話／長輩會員號） */}
+          <div className="bg-white p-3.5 rounded-2xl border border-stone-300/90 shadow-sm space-y-3">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-black text-[#192039]">
                 <Search size={13} className="text-[#8e5b46]" />
-                客戶資料（輸入姓名或電話即時搜尋帶入）
+                搜尋舊客或直接填寫新客
               </span>
-              {(rebookCustomer.name || rebookCustomer.phone) && (
+              {(rebookCustomer.name || rebookCustomer.phone || searchInput) && (
                 <button
                   type="button"
                   onClick={handleClearCustomerFields}
@@ -641,109 +719,128 @@ export default function RebookModal({
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <label className="block text-[11px] font-bold mb-1 text-slate-600">
-                  客人姓名 *
-                </label>
-                <input
-                  type="text"
-                  className="w-full px-3 py-2.5 rounded-xl bg-[#f2ede3] focus:bg-white text-[#192039] text-sm font-bold outline-none focus:ring-2 focus:ring-[#e3b5a1]/60 focus:border-[#192039] border border-stone-300/90 transition-colors"
-                  value={rebookCustomer.name}
-                  onFocus={() => {
-                    setActiveField('name');
-                    setSearchOpen(true);
-                  }}
-                  onChange={(e) => handleNameChange(e.target.value)}
-                  placeholder="例如: 林明（即時搜尋）"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold mb-1 text-slate-600">
-                  聯絡電話
-                </label>
-                <input
-                  type="text"
-                  className="w-full px-3 py-2.5 rounded-xl bg-[#f2ede3] focus:bg-white text-[#192039] text-sm font-bold outline-none focus:ring-2 focus:ring-[#e3b5a1]/60 focus:border-[#192039] border border-stone-300/90 tabular-nums transition-colors"
-                  value={rebookCustomer.phone}
-                  onFocus={() => {
-                    setActiveField('phone');
-                    setSearchOpen(true);
-                  }}
-                  onChange={(e) => handlePhoneChange(e.target.value)}
-                  placeholder="09XX... 或末碼"
-                />
-              </div>
+            {/* 單一整合搜尋欄 */}
+            <div className="relative">
+              <Search
+                size={15}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8e5b46] pointer-events-none"
+              />
+              <input
+                type="text"
+                value={searchInput}
+                onFocus={() => setSearchOpen(true)}
+                onChange={(e) => {
+                  setSearchInput(e.target.value);
+                  setSearchOpen(true);
+                }}
+                placeholder="輸入姓名、手機、市話或會員編號（例：林、0912、SR-0001）"
+                className="w-full pl-9 pr-8 py-2.5 rounded-xl bg-[#faf4ee] focus:bg-white text-[#192039] text-sm font-bold outline-none focus:ring-2 focus:ring-[#e3b5a1] border border-[#e3b5a1]/70 placeholder:text-slate-400 placeholder:font-medium transition-colors"
+              />
+              {searchInput && (
+                <button
+                  type="button"
+                  onClick={() => setSearchInput('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-[#192039]"
+                  aria-label="清除搜尋文字"
+                >
+                  <X size={14} />
+                </button>
+              )}
             </div>
 
-            {/* 即時搜尋下拉名單 */}
+            {/* 即時搜尋下拉結果（名字大一點、電話小一點、旁邊小小標註主顧問歸屬） */}
             {showDropdown && (
               <div className="border border-stone-300 rounded-2xl overflow-hidden bg-[#f6f5f0] shadow-md">
                 {hasDuplicateNamesInMatches && (
                   <div className="px-3 py-2 bg-amber-50 border-b border-amber-300/80 flex items-center gap-1.5 text-[11px] font-bold text-amber-900">
                     <AlertTriangle size={13} className="text-amber-700 shrink-0" />
-                    <span>發現同名客戶，請核對手機末 4 碼、上次來訪日或負責顧問</span>
+                    <span>發現同名客戶，請核對手機末 4 碼、主顧問或上次來訪日</span>
                   </div>
                 )}
 
-                <div className="max-h-56 overflow-y-auto divide-y divide-stone-200 custom-scrollbar">
-                  {liveMatches.map((item) => {
-                    const phoneParts = formatPhoneParts(item.phone);
-                    const isDupName =
-                      (directoryData.nameCounts.get(item.name.trim().toLowerCase()) || 0) > 1;
-                    return (
-                      <button
-                        key={item.norm}
-                        type="button"
-                        onClick={() => handlePickExistingCustomer(item)}
-                        className="w-full text-left px-3 py-2.5 bg-white hover:bg-[#faf2ed] transition-colors flex items-center justify-between gap-2.5"
-                      >
-                        <div className="min-w-0 space-y-0.5">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="font-black text-sm text-[#192039] truncate">
-                              {item.name}
-                            </span>
-                            {isDupName && (
-                              <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300">
-                                同名
+                {liveMatches.length === 0 ? (
+                  <div className="px-3 py-4 text-center text-xs font-bold text-slate-500 bg-white">
+                    資料庫找不到符合「{searchInput.trim()}」的舊客
+                  </div>
+                ) : (
+                  <div className="max-h-60 overflow-y-auto divide-y divide-stone-200 custom-scrollbar">
+                    {liveMatches.map((item) => {
+                      const phoneParts = formatPhoneParts(item.phone);
+                      const typeMeta = getContactTypeMeta(item.norm);
+                      const isDupName =
+                        (directoryData.nameCounts.get(item.name.trim().toLowerCase()) || 0) > 1;
+                      return (
+                        <button
+                          key={item.norm}
+                          type="button"
+                          onClick={() => handlePickExistingCustomer(item)}
+                          className="w-full text-left px-3.5 py-2.5 bg-white hover:bg-[#faf2ed] transition-colors flex items-center justify-between gap-2.5"
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            {/* 第一行：名字較大 + 輔助狀態標籤 */}
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="text-[15px] font-black text-[#192039] leading-tight truncate">
+                                {item.name}
                               </span>
-                            )}
-                            {item.remainingSessions > 0 ? (
-                              <span className="text-[10px] font-black px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300/80 tabular-nums">
-                                剩 {item.remainingSessions} 堂
+                              {isDupName && (
+                                <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300">
+                                  同名
+                                </span>
+                              )}
+                              {typeMeta.badge && (
+                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#f2ede3] text-[#192039] border border-stone-300">
+                                  {typeMeta.badge}
+                                </span>
+                              )}
+                              {item.remainingSessions > 0 ? (
+                                <span className="text-[10px] font-black px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300/80 tabular-nums">
+                                  剩 {item.remainingSessions} 堂
+                                </span>
+                              ) : item.sharedHolderName ? (
+                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#f3f5ee] text-[#3f4c30] border border-[#9aa486]/50">
+                                  共用：{item.sharedHolderName}
+                                </span>
+                              ) : null}
+                              {item.lineBound && (
+                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-50 text-[#057a35] border border-[#06C755]/30">
+                                  LINE
+                                </span>
+                              )}
+                            </div>
+
+                            {/* 第二行：手機號碼小一點 + 緊鄰主顧問歸屬小字註記 */}
+                            <div className="flex items-center flex-wrap gap-1.5">
+                              <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 tabular-nums">
+                                <Phone size={10} className="text-slate-400 shrink-0" />
+                                {phoneParts.prefix}
+                                <strong className="text-[#192039] font-black bg-[#f2ede3] px-1 rounded">
+                                  {phoneParts.last4}
+                                </strong>
                               </span>
-                            ) : item.sharedHolderName ? (
-                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#f3f5ee] text-[#3f4c30] border border-[#9aa486]/50">
-                                共用：{item.sharedHolderName}
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-[#f2ede3] text-[#7c5340] border border-stone-300/80 shrink-0">
+                                主顧問：{item.primaryAdvisorName || '未指派'}
                               </span>
-                            ) : null}
-                            {item.lineBound && (
-                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-50 text-[#057a35] border border-[#06C755]/30">
-                                LINE
-                              </span>
+                            </div>
+
+                            {(item.visitCount > 0 || item.lastDate || item.birthYear || item.guardianPhone) && (
+                              <div className="flex items-center flex-wrap gap-x-2 text-[10px] font-semibold text-slate-500 tabular-nums">
+                                {item.visitCount > 0 && <span>來訪 {item.visitCount} 次</span>}
+                                {item.lastDate && <span>上次 {item.lastDate}</span>}
+                                {item.birthYear && <span>{item.birthYear} 年生</span>}
+                                {item.guardianPhone && (
+                                  <span>家屬 {formatClientContactDisplay(item.guardianPhone)}</span>
+                                )}
+                              </div>
                             )}
                           </div>
-                          <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 text-[11px] font-semibold text-slate-600 tabular-nums">
-                            <span className="inline-flex items-center gap-1">
-                              <Phone size={10} className="text-slate-400 shrink-0" />
-                              {phoneParts.prefix}
-                              <strong className="text-[#192039] font-black bg-[#f2ede3] px-1 rounded">
-                                {phoneParts.last4}
-                              </strong>
-                            </span>
-                            {item.visitCount > 0 && <span>來訪 {item.visitCount} 次</span>}
-                            {item.lastDate && <span>上次 {item.lastDate}</span>}
-                            {item.lastAdvisorName && <span>顧問 {item.lastAdvisorName}</span>}
-                            {item.birthYear && <span>{item.birthYear} 年生</span>}
-                          </div>
-                        </div>
-                        <span className="px-2.5 py-1.5 rounded-xl bg-[#192039] text-[#e3b5a1] text-[11px] font-black shrink-0">
-                          帶入
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+                          <span className="px-2.5 py-1.5 rounded-xl bg-[#192039] text-[#e3b5a1] text-[11px] font-black shrink-0">
+                            帶入
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
 
                 <button
                   type="button"
@@ -752,27 +849,137 @@ export default function RebookModal({
                 >
                   <UserPlus size={14} />
                   <span>
-                    非以上舊客，以新客「{!isPlaceholderName && trimmedName ? trimmedName : '此號碼'}」建立（自動標記首次評估）
+                    非以上舊客，以新客「{searchInput.trim()}」建立（自動標記首次評估）
                   </span>
                 </button>
               </div>
             )}
 
-            {/* 自動辨識狀態條 */}
-            {exactPhoneClient ? (
+            {/* 上下堆疊雙核對欄位（上：姓名 → 下：手機／市話／會員編號） */}
+            <div className="space-y-2.5 pt-1 border-t border-stone-200/80">
+              <div>
+                <label className="block text-[11px] font-bold mb-1 text-slate-600">
+                  客人姓名 <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#f2ede3] focus:bg-white text-[#192039] text-sm font-bold outline-none focus:ring-2 focus:ring-[#e3b5a1]/60 focus:border-[#192039] border border-stone-300/90 transition-colors"
+                  value={rebookCustomer.name}
+                  onChange={(e) => handleNameChange(e.target.value)}
+                  placeholder="請輸入客人真實姓名或稱呼"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1 flex-wrap">
+                  <label className="block text-[11px] font-bold text-slate-600">
+                    聯絡電話／市話／長輩會員編號
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleToggleNoPhone}
+                    className={`text-[11px] font-black px-2 py-0.5 rounded-lg border transition-colors ${
+                      isNoPhoneMode
+                        ? 'bg-[#192039] text-[#e3b5a1] border-[#192039]'
+                        : 'bg-[#f2ede3] hover:bg-[#e8e0d2] text-[#7c5340] border-[#d8c8b6]'
+                    }`}
+                  >
+                    {isNoPhoneMode ? '✓ 已配發長輩會員號（改回手機）' : '👴 長輩無手機（自動配號）'}
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#f2ede3] focus:bg-white text-[#192039] text-sm font-bold outline-none focus:ring-2 focus:ring-[#e3b5a1]/60 focus:border-[#192039] border border-stone-300/90 tabular-nums transition-colors"
+                  value={rebookCustomer.phone}
+                  onChange={(e) => handlePhoneChange(e.target.value)}
+                  placeholder="09xxxxxxxx、市話（02...）或 SR-0001"
+                />
+                {isLandlineInput && (
+                  <p className="text-[11px] font-bold text-slate-600 mt-1">
+                    📞 市話號碼：預約提醒將改以電話／現場口頭確認。
+                  </p>
+                )}
+              </div>
+
+              {/* 長輩無手機模式：可選填家屬聯絡資訊與生日雙核對 */}
+              {isNoPhoneMode && (
+                <div className="bg-[#faf6ef] border border-[#e3b5a1]/80 rounded-xl p-3 space-y-2">
+                  <p className="text-[11px] font-black text-[#7c5340]">
+                    🪪 無手機長輩專屬欄位（選填，供家屬聯繫與同名核對）
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={rebookCustomer.guardianName || ''}
+                      onChange={(e) =>
+                        setRebookCustomer((prev) => ({ ...prev, guardianName: e.target.value }))
+                      }
+                      placeholder="家屬姓名（例：兒子林先生）"
+                      className="w-full px-3 py-2 rounded-lg bg-white text-[#192039] text-xs font-bold border border-stone-300 focus:border-[#192039] outline-none"
+                    />
+                    <input
+                      type="tel"
+                      value={rebookCustomer.guardianPhone || ''}
+                      onChange={(e) =>
+                        setRebookCustomer((prev) => ({ ...prev, guardianPhone: e.target.value }))
+                      }
+                      placeholder="家屬手機（例：0912...）"
+                      className="w-full px-3 py-2 rounded-lg bg-white text-[#192039] text-xs font-bold border border-stone-300 focus:border-[#192039] outline-none tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
+                      出生年月日（選填，若遇同名長輩可協助雙核對）
+                    </label>
+                    <input
+                      type="date"
+                      value={rebookCustomer.birthday || ''}
+                      onChange={(e) =>
+                        setRebookCustomer((prev) => ({ ...prev, birthday: e.target.value }))
+                      }
+                      className="w-full px-3 py-2 rounded-lg bg-white text-[#192039] text-xs font-bold border border-stone-300 focus:border-[#192039] outline-none tabular-nums"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* 即時雙核對狀態條 */}
+            {isNamePhoneMismatch ? (
+              <div className="bg-rose-50 border border-rose-300 rounded-xl px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs font-black text-rose-800 flex items-center gap-1">
+                    <AlertTriangle size={14} className="shrink-0" />
+                    姓名與此號碼原登記客檔不符！
+                  </p>
+                  <p className="text-[11px] font-semibold text-rose-700 mt-0.5">
+                    此號碼屬於「{exactPhoneClient.name}」（主顧問：{exactPhoneClient.primaryAdvisorName || '未指派'}），請確認是否輸入錯誤。
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handlePickExistingCustomer(exactPhoneClient)}
+                  className="px-2.5 py-1 rounded-lg bg-[#192039] text-[#e3b5a1] text-[11px] font-black shrink-0"
+                >
+                  帶回「{exactPhoneClient.name}」
+                </button>
+              </div>
+            ) : exactPhoneClient ? (
               <div className="bg-[#f3f5ee] border border-[#9aa486]/65 rounded-xl px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 text-xs font-black text-[#3f4c30]">
+                  <div className="flex items-center gap-1.5 text-xs font-black text-[#3f4c30] flex-wrap">
                     <UserCheck size={14} className="text-[#5e6e48] shrink-0" />
                     <span className="truncate">
-                      已辨識為舊客回訪：{exactPhoneClient.name}
+                      已核對為舊客：{exactPhoneClient.name}
+                    </span>
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white text-[#7c5340] border border-stone-300/80">
+                      主顧問：{exactPhoneClient.primaryAdvisorName || '未指派'}
                     </span>
                   </div>
                   <p className="text-[11px] font-semibold text-[#4a5738] tabular-nums mt-0.5">
                     {exactPhoneClient.visitCount > 0 ? `來訪 ${exactPhoneClient.visitCount} 次 · ` : ''}
                     剩 {exactPhoneClient.remainingSessions} 堂
                     {exactPhoneClient.lastDate ? ` · 上次 ${exactPhoneClient.lastDate}` : ''}
-                    {exactPhoneClient.lastAdvisorName ? ` · 顧問 ${exactPhoneClient.lastAdvisorName}` : ''}
                   </p>
                 </div>
                 {trimmedName !== exactPhoneClient.name && (
@@ -781,7 +988,7 @@ export default function RebookModal({
                     onClick={() => handlePickExistingCustomer(exactPhoneClient)}
                     className="px-2.5 py-1 rounded-lg bg-[#192039] text-[#e3b5a1] text-[11px] font-black shrink-0"
                   >
-                    帶入姓名「{exactPhoneClient.name}」
+                    帶入姓名
                   </button>
                 )}
               </div>
@@ -793,19 +1000,24 @@ export default function RebookModal({
                     ✨ 新客戶・已自動標記為「首次評估」
                   </p>
                   <p className="text-[11px] font-semibold text-[#7c5340] mt-0.5">
-                    送出預約時將自動寫入新客標記，並產生預填基本資料的行前評估連結。
+                    {isNoPhoneMode
+                      ? '已自動配發會員編號並同步建立客檔（不影響LINE推播）。'
+                      : '送出預約時將自動寫入新客標記，並產生預填基本資料的行前評估連結。'}
                   </p>
                 </div>
               </div>
-            ) : !searchOpen && !isPlaceholderName && trimmedName && !normInputPhone && liveMatches.length > 0 ? (
+            ) : !showDropdown && !isPlaceholderName && trimmedName && !canonInputPhone && nameMatchesForHint.length > 0 ? (
               <button
                 type="button"
-                onClick={() => setSearchOpen(true)}
+                onClick={() => {
+                  setSearchInput(trimmedName);
+                  setSearchOpen(true);
+                }}
                 className="w-full text-left bg-amber-50 hover:bg-amber-100 border border-amber-300/90 rounded-xl px-3 py-2 text-[11px] font-bold text-amber-900 flex items-center gap-1.5 transition-colors"
               >
                 <AlertTriangle size={13} className="text-amber-700 shrink-0" />
                 <span>
-                  找到 {liveMatches.length} 位符合「{trimmedName}」的舊客，點此開啟名單核對；若為新客請輸入手機號碼
+                  資料庫有 {nameMatchesForHint.length} 位符合「{trimmedName}」的舊客，點此核對手機與主顧問；若為新客請輸入電話或配號
                 </span>
               </button>
             ) : null}
