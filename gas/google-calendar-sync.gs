@@ -970,14 +970,14 @@ function buildReservationFlexMessage_(opts) {
             type: "text",
             text: opts.kicker || "智理 · 預約提醒",
             color: "#e3b5a1",
-            size: "xxs",
+            size: "xs",
             weight: "bold"
           },
           {
             type: "text",
             text: opts.heading || "智理・預約提醒",
             color: "#ffffff",
-            size: "md",
+            size: "lg",
             weight: "bold",
             margin: "sm",
             wrap: true
@@ -1005,8 +1005,8 @@ function buildReservationFlexMessage_(opts) {
           {
             type: "text",
             text: "📍 " + CONCIERGE_COPY.arrivalNote + " 如需調整時間請直接於此對話留言。",
-            size: "xs",
-            color: "#64748b",
+            size: "sm",
+            color: "#475569",
             wrap: true,
             margin: "md"
           }
@@ -1036,15 +1036,15 @@ function buildFlexRow_(label, val) {
       {
         type: "text",
         text: String(label),
-        color: "#94a3b8",
-        size: "xs",
+        color: "#64748b",
+        size: "sm",
         flex: 3
       },
       {
         type: "text",
         text: String(val || "-"),
         color: "#192039",
-        size: "sm",
+        size: "md",
         weight: "bold",
         flex: 7,
         wrap: true
@@ -1086,7 +1086,7 @@ function buildConciergeBubble_(opts) {
           type: "text",
           text: String(opts.kicker || "智理 · 24H 小幫手"),
           color: kickerColor,
-          size: "xxs",
+          size: "xs",
           weight: "bold",
           wrap: true
         },
@@ -1094,7 +1094,7 @@ function buildConciergeBubble_(opts) {
           type: "text",
           text: String(opts.title || CONCIERGE_COPY.brandTitle),
           color: "#ffffff",
-          size: "md",
+          size: "lg",
           weight: "bold",
           margin: "sm",
           wrap: true
@@ -1107,7 +1107,7 @@ function buildConciergeBubble_(opts) {
       backgroundColor: "#faf9f6",
       paddingAll: "20px",
       spacing: "md",
-      contents: bodyContents.length > 0 ? bodyContents : [{ type: "text", text: "-", size: "sm" }]
+      contents: bodyContents.length > 0 ? bodyContents : [{ type: "text", text: "-", size: "md" }]
     }
   };
 
@@ -1133,22 +1133,22 @@ function buildBulletBlock_(badge, title, body, accentColor) {
     borderColor: "#e6e0d4",
     borderWidth: "1px",
     cornerRadius: "12px",
-    paddingAll: "12px",
+    paddingAll: "14px",
     spacing: "xs",
     contents: [
       {
         type: "text",
         text: String(badge) + "  " + String(title),
         color: accentColor || "#192039",
-        size: "sm",
+        size: "md",
         weight: "bold",
         wrap: true
       },
       {
         type: "text",
         text: String(body || "-"),
-        color: "#475569",
-        size: "xs",
+        color: "#334155",
+        size: "sm",
         wrap: true
       }
     ]
@@ -1165,8 +1165,8 @@ function buildWelcomeFlex_() {
       {
         type: "text",
         text: "您好，我是智理 24H 專屬小幫手。無論是居家復能聯繫或個人運動恢復預約，都可以透過下方選單快速查詢。",
-        size: "sm",
-        color: "#334155",
+        size: "md",
+        color: "#1e293b",
         wrap: true
       },
       { type: "separator", color: "#e6e0d4" },
@@ -1175,8 +1175,8 @@ function buildWelcomeFlex_() {
       {
         type: "text",
         text: "💡 任何個別情況都歡迎直接打字留言，將由專人親自回覆您。",
-        size: "xs",
-        color: "#64748b",
+        size: "sm",
+        color: "#475569",
         wrap: true
       }
     ]
@@ -1206,8 +1206,8 @@ function buildLtcContactFlex_() {
       {
         type: "text",
         text: CONCIERGE_COPY.ltcContactIntro,
-        size: "sm",
-        color: "#334155",
+        size: "md",
+        color: "#1e293b",
         wrap: true
       },
       { type: "separator", color: "#e6e0d4" },
@@ -1220,8 +1220,8 @@ function buildLtcContactFlex_() {
       {
         type: "text",
         text: "留言後此帳號不會再跳出干擾訊息，將由專人 1 對 1 親自回覆。",
-        size: "xs",
-        color: "#64748b",
+        size: "sm",
+        color: "#475569",
         wrap: true
       }
     ]
@@ -1279,8 +1279,8 @@ function buildReferralFlex_() {
       {
         type: "text",
         text: CONCIERGE_COPY.referralNote,
-        size: "sm",
-        color: "#334155",
+        size: "md",
+        color: "#1e293b",
         wrap: true
       },
       { type: "separator", color: "#e6e0d4" },
@@ -1293,7 +1293,7 @@ function buildReferralFlex_() {
       {
         type: "text",
         text: "※ 診斷評估與證明文件皆由合作醫療診所醫師專業判斷開立，本帳號僅提供行政流程與轉介諮詢協助。",
-        size: "xxs",
+        size: "xs",
         color: "#64748b",
         wrap: true
       }
@@ -1375,13 +1375,13 @@ function buildBindSuccessFlex_(bindRes) {
       borderColor: "#06C755",
       borderWidth: "1px",
       cornerRadius: "12px",
-      paddingAll: "12px",
+      paddingAll: "14px",
       contents: [
         {
           type: "text",
           text: "💚 專屬提醒徽章：已點亮開通",
           color: "#057a35",
-          size: "sm",
+          size: "md",
           weight: "bold",
           wrap: true
         },
@@ -1389,7 +1389,7 @@ function buildBindSuccessFlex_(bindRes) {
           type: "text",
           text: "未來每次預約前一日 13:30，系統將自動發送提醒卡片至此對話。",
           color: "#065f46",
-          size: "xs",
+          size: "sm",
           margin: "xs",
           wrap: true
         }
@@ -1410,8 +1410,8 @@ function buildBindSuccessFlex_(bindRes) {
     bodyRows.push({
       type: "text",
       text: "👨‍👩‍👧 同一組 LINE 帳號可同時綁定本人手機與多位長輩編號，查詢預約與堂數會一併彙整顯示。",
-      size: "xs",
-      color: "#64748b",
+      size: "sm",
+      color: "#475569",
       wrap: true
     });
   }
@@ -1457,8 +1457,8 @@ function buildUnboundNudgeFlex_(focusElder, hasExistingProfile) {
         text: focusElder
           ? "家屬或海外親友可直接輸入長輩會員識別卡上的編號（例如：綁定 SR-0001），即可免費接收長輩預約前一日自動提醒。"
           : "點亮後可享「預約前一日 13:30 自動提醒」，並隨時在此自助查詢預約、套票堂數與課後居家建議。",
-        size: "sm",
-        color: "#334155",
+        size: "md",
+        color: "#1e293b",
         wrap: true
       },
       buildBulletBlock_(
@@ -1518,20 +1518,20 @@ function buildMemberHubFlex_(idToken, boundList) {
       borderColor: "#06C755",
       borderWidth: "1px",
       cornerRadius: "12px",
-      paddingAll: "12px",
+      paddingAll: "14px",
       contents: [
         {
           type: "text",
           text: "💚 提醒徽章：已點亮開通",
           color: "#057a35",
-          size: "sm",
+          size: "md",
           weight: "bold"
         },
         {
           type: "text",
           text: "已綁定 " + boundList.length + " 位檔案，預約前一日 13:30 自動提醒中。",
           color: "#065f46",
-          size: "xs",
+          size: "sm",
           margin: "xs",
           wrap: true
         }
@@ -1716,15 +1716,15 @@ function buildLocationFlex_(mapsUrl) {
       {
         type: "text",
         text: CONCIERGE_COPY.arrivalNote,
-        size: "sm",
-        color: "#334155",
+        size: "md",
+        color: "#1e293b",
         wrap: true
       },
       {
         type: "text",
         text: "如需停車位資訊或臨時協助，請直接打字留言。",
-        size: "xs",
-        color: "#64748b",
+        size: "sm",
+        color: "#475569",
         wrap: true
       }
     ],
