@@ -1134,7 +1134,7 @@ function buildBulletBlock_(badge, title, body, accentColor) {
     borderWidth: "1px",
     cornerRadius: "12px",
     paddingAll: "14px",
-    spacing: "xs",
+    spacing: "sm",
     contents: [
       {
         type: "text",
@@ -1148,7 +1148,7 @@ function buildBulletBlock_(badge, title, body, accentColor) {
         type: "text",
         text: String(body || "-"),
         color: "#334155",
-        size: "sm",
+        size: "md",
         wrap: true
       }
     ]
