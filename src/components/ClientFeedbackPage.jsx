@@ -406,7 +406,7 @@ export default function ClientFeedbackPage({ studioConfig = {} }) {
                 </p>
               </div>
               <a
-                href={studioConfig?.lineOaInviteUrl || 'https://lin.ee/SaYoB3y'}
+                href={studioConfig?.lineOaInviteUrl || 'https://line.me/R/ti/p/@391rliyb'}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full py-3.5 px-4 rounded-2xl bg-[#06C755] hover:bg-[#05b34c] text-white font-black text-sm flex items-center justify-center gap-2 shadow-sm transition-colors"

@@ -1021,7 +1021,7 @@ export default function ClientPassportSection({
                           </>
                         ) : (
                           <a
-                            href={studioConfig?.lineOaInviteUrl || 'https://lin.ee/SaYoB3y'}
+                            href={studioConfig?.lineOaInviteUrl || 'https://line.me/R/ti/p/@391rliyb'}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="text-xs bg-amber-50 border border-amber-200 text-amber-800 px-3 py-2 rounded-xl font-bold hover:bg-amber-100 transition-colors inline-flex items-center gap-1"

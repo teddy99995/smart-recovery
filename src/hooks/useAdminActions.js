@@ -376,9 +376,10 @@ export function useAdminActions(ctx) {
       if (!isBossOrAdmin) {
         return showToast('權限不足：僅執行長與管理員可修改系統設定！', 'error');
       }
-      const rawId = (studioConfigDraft.lineOaBasicId || '').trim();
-      const formattedId = rawId ? (rawId.startsWith('@') ? rawId : `@${rawId}`) : '';
-      const cleanInviteUrl = (studioConfigDraft.lineOaInviteUrl || '').trim() || 'https://lin.ee/SaYoB3y';
+      const rawId = (studioConfigDraft.lineOaBasicId || '').trim() || '@391rliyb';
+      const formattedId = rawId.startsWith('@') ? rawId : `@${rawId}`;
+      const cleanInviteUrl =
+        (studioConfigDraft.lineOaInviteUrl || '').trim() || 'https://line.me/R/ti/p/@391rliyb';
       const cleanMapsUrl = (studioConfigDraft.studioMapsUrl || '').trim();
       const cleanReviewUrl = (studioConfigDraft.googleReviewUrl || '').trim();
       const cleanTgToken = (studioConfigDraft.telegramBotToken || '').trim();

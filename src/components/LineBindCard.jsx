@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import { MessageCircle, Copy, Check, ChevronDown } from 'lucide-react';
-import { normalizeContact, copyToClipboard } from '../utils/shared';
+import {
+  canonicalContactId,
+  isMobilePhone,
+  isMemberCodeId,
+  formatClientContactDisplay,
+  copyToClipboard
+} from '../utils/shared';
 
 export default function LineBindCard({
   phone = '',
@@ -17,20 +23,24 @@ export default function LineBindCard({
   const [chipCopied, setChipCopied] = useState(false);
   const [isExpanded, setIsExpanded] = useState(!collapsible);
 
-  const normPhone = normalizeContact(phone || '');
+  const normPhone = canonicalContactId(phone || '');
   const isLineBound =
     typeof isBoundOverride === 'boolean'
       ? isBoundOverride
       : Boolean(normPhone && customerByNormPhone?.[normPhone]?.lineUserId);
-  const bindCmd = /^09\d{8}$/.test(normPhone) ? `綁定 ${normPhone}` : '';
+  const canBind = isMobilePhone(normPhone) || isMemberCodeId(normPhone);
+  const bindCmd = canBind
+    ? `綁定 ${isMemberCodeId(normPhone) ? formatClientContactDisplay(normPhone) : normPhone}`
+    : '';
 
-  const rawBasicId = (studioConfig?.lineOaBasicId || '').trim();
+  const rawBasicId = (studioConfig?.lineOaBasicId || '@391rliyb').trim();
   const formattedId = rawBasicId
     ? rawBasicId.startsWith('@')
       ? rawBasicId
       : `@${rawBasicId}`
     : '';
-  const inviteUrl = (studioConfig?.lineOaInviteUrl || '').trim() || 'https://lin.ee/SaYoB3y';
+  const inviteUrl =
+    (studioConfig?.lineOaInviteUrl || '').trim() || 'https://line.me/R/ti/p/@391rliyb';
 
   const hasDeepLink = Boolean(formattedId && bindCmd);
   const targetUrl = hasDeepLink

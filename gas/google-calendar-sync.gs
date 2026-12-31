@@ -35,6 +35,28 @@ var LINE_USER_ID = "請貼回您原本的_LINE_USER_ID";
 var BOSS_NOTIFY_EMAIL = "teddy99995@gmail.com";
 var BOSS_DAILY_SUMMARY_USE_LINE = false;
 
+// 官方 LINE OA（共軌低調精品版）
+var LINE_OA_BASIC_ID = "@391rliyb";
+var LINE_OA_INVITE_URL = "https://line.me/R/ti/p/@391rliyb";
+var FLAGSHIP_RICH_MENU_IMAGE_URL = "https://smart-recovery-studio.vercel.app/line-rich-menu-flagship.png";
+
+// 24H 精品小幫手可編輯文案（修改此區後重新部署新版本即生效）
+var CONCIERGE_COPY = {
+  brandTitle: "智理｜長照復能 · 運動恢復",
+  ltcContactIntro:
+    "歡迎家屬、照護夥伴或海外親友直接在此打字留言，請簡述「長輩稱呼／所在區域／想聯繫事項（訪視排程、時段調整或需求諮詢）」，將由專人親自為您回覆。",
+  ltcGuidePublic:
+    "依長照專業服務核定額度安排居家復能（常見為 12 次階段目標），聚焦日常生活功能維持、安全移位與動作獨立性。",
+  ltcGuideExtension:
+    "公費額度結束後，可無縫銜接自費延續訓練與個別化運動恢復規劃，讓長輩已建立的肌力與活動能力持續穩定；亦提供照顧者舒緩與省力移位提醒。",
+  referralNote:
+    "我們可協助轉介長期配合的專業醫療診所，由醫師進行完整醫療評估與開立診斷證明，再視需求與個人保險條件銜接後續運動恢復規劃。",
+  firstVisitOverview:
+    "首次預約安排約 40 分鐘動作評估與個人化恢復規劃（非醫療行為，屬運動恢復與健康促進）。建議穿著寬鬆好活動的服飾前來。",
+  arrivalNote:
+    "抵達預約現場後，掃描櫃檯報到立牌即可 3 秒完成報到；詳細停車與路線指引將於預約確認時同步提供。"
+};
+
 // ==========================================
 // 🚀 入口：同時接收「LINE OA Webhook」與「智理三系統 Webhook」
 // ==========================================
@@ -124,7 +146,7 @@ function sendTomorrowReminders() {
 
   for (var j = 0; j < pending.length; j++) {
     var appt = pending[j];
-    var normPhone = normalizePhone_(appt.phone);
+    var normPhone = normalizeContactId_(appt.phone);
     var customer = normPhone ? getFirestoreCustomer_(idToken, normPhone) : null;
     var lineUid = customer && customer.lineUserId ? String(customer.lineUserId).trim() : "";
 
@@ -138,13 +160,19 @@ function sendTomorrowReminders() {
       continue;
     }
 
+    var isElder =
+      isMemberCodeId_(normPhone) ||
+      Boolean(appt.noPhone) ||
+      Boolean(customer && customer.noPhone);
     var isFirstTime = appt.isFirstTime === "yes" || appt.customerType === "首次評估";
     var needsIntake = isFirstTime && !appt.intakeCompleted && !(customer && customer.signature);
     var sessionBadge = resolveSessionSummaryText_(idToken, customer);
 
     var flexMsg = buildReservationFlexMessage_({
-      kicker: "SMART RECOVERY · 明日預約提醒",
-      heading: (appt.name || "貴賓") + " 您好，期待明日與您見面",
+      kicker: isElder ? "智理 · 家屬明日預約提醒" : "SMART RECOVERY · 明日預約提醒",
+      heading: isElder
+        ? "提醒您明日【" + (appt.name || "長輩") + "（" + formatContactDisplay_(normPhone) + "）】有預約"
+        : (appt.name || "貴賓") + " 您好，期待明日與您見面",
       appt: appt,
       dateLabel: tomorrowStr + " (週" + tomorrowWeekday + ")",
       normPhone: normPhone,
@@ -157,7 +185,14 @@ function sendTomorrowReminders() {
     var pushOk = pushLineMessages_(lineUid, [flexMsg]);
     if (!pushOk) {
       // Fallback to plain text if older LINE client fails Flex validation
-      var plainFallback = buildClientReminderText_(appt, tomorrowStr, tomorrowWeekday, normPhone, needsIntake);
+      var plainFallback = buildClientReminderText_(
+        appt,
+        tomorrowStr,
+        tomorrowWeekday,
+        normPhone,
+        needsIntake,
+        isElder
+      );
       pushOk = pushLineMessage_(lineUid, plainFallback);
     }
 
@@ -174,7 +209,7 @@ function sendTomorrowReminders() {
 }
 
 // ==========================================
-// 💬 處理 LINE OA Webhook（全程 0 額度 Reply API！）
+// 💬 處理 LINE OA Webhook（全程 0 額度 Reply API・一般留言保持安靜交由真人）
 // ==========================================
 function handleLineWebhookEvents_(events) {
   var idToken = "";
@@ -189,18 +224,20 @@ function handleLineWebhookEvents_(events) {
     var sourceUserId = ev.source && ev.source.userId ? String(ev.source.userId) : "";
     if (!replyToken || !sourceUserId) continue;
 
-    // 1️⃣ 新加入好友（0 額度）
+    // 1️⃣ 新加入好友（0 額度・低調雙軌歡迎卡 + 長照優先 Quick Reply）
     if (ev.type === "follow") {
-      replyLineMessage_(
-        replyToken,
-        "🌿 歡迎加入【智理運動恢復 Smart Recovery】官方帳號！\n\n" +
-          "🔔 如需開啟「預約前一日 13:30 自動提醒」（選填），請直接回覆您的 10 碼手機號碼（例如：綁定 0912345678）即可完成。\n\n" +
-          "💡 綁定後隨時輸入：\n•「我的預約」查看行程卡\n•「我的堂數」查看套票存摺\n•「課後建議」查看顧問居家保養建議"
-      );
+      var welcomeMsg = buildWelcomeFlex_();
+      if (!replyLineMessages_(replyToken, [welcomeMsg])) {
+        replyLineMessage_(
+          replyToken,
+          "🌿 歡迎加入【" + CONCIERGE_COPY.brandTitle + "】官方帳號！\n\n" +
+            "您可以直接點選下方圖文選單（上排長照復能、下排個人恢復與會員專區），或直接打字留言，由專人親自回覆您。"
+        );
+      }
       continue;
     }
 
-    // 2️⃣ 點擊黑金卡片「✅ 我會準時出席」按鈕（Postback，0 額度！）
+    // 2️⃣ 點擊預約卡「✅ 我會準時出席」按鈕（Postback，0 額度！）
     if (ev.type === "postback" && ev.postback && ev.postback.data) {
       var pbData = parseQueryString_(ev.postback.data);
       if (pbData.action === "confirm_attendance" && pbData.apptId) {
@@ -211,41 +248,64 @@ function handleLineWebhookEvents_(events) {
           var studioCfg = getFirestoreStudioConfig_(tk);
           sendInternalFreeChannelsOnly_(
             studioCfg,
-            "💚【客戶已確認明日出席】\n預約單號：" + pbData.apptId + "\n" + (pbData.label || "客戶已點擊黑金卡確認準時出席！")
+            "💚【客戶已確認明日出席】\n預約單號：" + pbData.apptId + "\n" + (pbData.label || "客戶已點擊提醒卡確認準時出席！")
           );
         }
-        replyLineMessage_(
-          replyToken,
-          "💚 感謝您的確認！我們已為您保留專屬空間與時段。\n📍 抵達工作室現場後，請掃描櫃檯立牌完成 3 秒報到，期待與您見面！🌿"
-        );
+        replyLineMessages_(replyToken, [
+          {
+            type: "text",
+            text: "💚 感謝您的確認！我們已為您保留專屬時段。\n" + CONCIERGE_COPY.arrivalNote,
+            quickReply: buildConciergeQuickReply_([
+              { label: "📅 我的預約", text: "我的預約" },
+              { label: "📍 位置與交通", text: "交通" },
+              { label: "🎫 專屬會員專區", text: "會員專區" }
+            ])
+          }
+        ]);
       }
       continue;
     }
 
-    // 3️⃣ 文字互動指令（全走 0 額度 Reply API）
+    // 3️⃣ 文字互動指令（全走 0 額度 Reply API；一般顧客提問保持 100% 沉默）
     if (ev.type === "message" && ev.message && ev.message.type === "text") {
       var rawText = String(ev.message.text || "").trim();
-      var compactText = rawText.replace(/[\s\-()]/g, "");
+      var compactText = toHalfWidthAscii_(rawText).replace(/[\s\-()]/g, "");
 
-      // (A) 綁定手機號碼
-      var phoneMatch = compactText.match(/09\d{8}/);
+      // (A) 綁定手機號碼或無手機長輩編號（支援 09xxxxxxxx 與 SR-0001 / SR0001）
+      var bindMatch = compactText.match(/(09\d{8}|SR\d{4,})/i);
       var isExplicitBind = rawText.indexOf("綁定") !== -1 || rawText.indexOf("提醒") !== -1;
-      var isPurePhoneOnly = /^09\d{8}$/.test(compactText);
+      var isPureIdOnly = /^(09\d{8}|SR\d{4,})$/i.test(compactText);
 
-      if (phoneMatch && (isExplicitBind || isPurePhoneOnly) && rawText.length <= 30) {
-        var cleanPhone = phoneMatch[0];
+      if (bindMatch && (isExplicitBind || isPureIdOnly) && rawText.length <= 32) {
+        var cleanBindId = normalizeContactId_(bindMatch[1]);
         var token1 = ensureToken();
         if (token1) {
-          var bindRes = bindCustomerLineUser_(token1, cleanPhone, sourceUserId);
+          var bindRes = bindCustomerLineUser_(token1, cleanBindId, sourceUserId);
           if (bindRes.ok) {
-            replyLineMessage_(
-              replyToken,
-              "✅【智理運動恢復】官方 LINE 提醒已開啟！\n\n" +
-                (bindRes.name && bindRes.name !== cleanPhone ? "👤 貴賓姓名：" + bindRes.name + "\n" : "") +
-                "📱 綁定號碼：" + cleanPhone + "\n" +
-                "🔔 每次預約前一日 13:30 將自動發送提醒卡片給您。\n\n" +
-                "💡 您可以隨時在此輸入：\n•「我的預約」查看預約行程\n•「我的堂數」查詢剩餘套票\n•「課後建議」複習居家保養動作"
-            );
+            var bindFlex = buildBindSuccessFlex_(bindRes);
+            if (!replyLineMessages_(replyToken, [bindFlex])) {
+              replyLineMessage_(
+                replyToken,
+                "💚 專屬提醒徽章已點亮開通！\n\n" +
+                  (bindRes.name && bindRes.name !== cleanBindId ? "👤 姓名：" + bindRes.name + "\n" : "") +
+                  "🪪 綁定編號：" + formatContactDisplay_(cleanBindId) + "\n" +
+                  "🔔 每次預約前一日 13:30 將自動發送提醒卡片給您。"
+              );
+            }
+          } else if (bindRes.notFound) {
+            replyLineMessages_(replyToken, [
+              {
+                type: "text",
+                text:
+                  "⚠️ 目前系統尚未查到會員編號「" +
+                  formatContactDisplay_(cleanBindId) +
+                  "」。\n請再核對會員識別卡上的編號，或直接打字留言由專人協助確認！",
+                quickReply: buildConciergeQuickReply_([
+                  { label: "🎫 專屬會員專區", text: "會員專區" },
+                  { label: "🏠 長照復能聯繫", text: "長照聯繫" }
+                ])
+              }
+            ]);
           } else {
             replyLineMessage_(replyToken, "⚠️ 系統暫時忙碌中，請稍後再試一次，或直接留言由專人為您服務。");
           }
@@ -253,45 +313,192 @@ function handleLineWebhookEvents_(events) {
         continue;
       }
 
-      // (B) 查詢「我的預約」（回傳黑金精品 Flex 卡，0 額度！）
+      // (B) 長照復能聯繫（上排第 1 格）
+      if (rawText === "長照聯繫" || rawText === "長照復能聯繫") {
+        var ltcContactMsg = buildLtcContactFlex_();
+        if (!replyLineMessages_(replyToken, [ltcContactMsg])) {
+          replyLineMessage_(replyToken, "🏠【長照復能聯繫】\n\n" + CONCIERGE_COPY.ltcContactIntro);
+        }
+        continue;
+      }
+
+      // (C) 復能與延伸方案（上排第 2 格）
+      if (rawText === "長照指南" || rawText === "復能與延伸方案" || rawText === "長照說明") {
+        var ltcGuideMsg = buildLtcGuideFlex_();
+        if (!replyLineMessages_(replyToken, [ltcGuideMsg])) {
+          replyLineMessage_(
+            replyToken,
+            "📋【復能與延伸方案】\n\n1️⃣ 公費居家復能\n" +
+              CONCIERGE_COPY.ltcGuidePublic +
+              "\n\n2️⃣ 結案銜接自費延續\n" +
+              CONCIERGE_COPY.ltcGuideExtension
+          );
+        }
+        continue;
+      }
+
+      // (D) 醫療轉介諮詢（上排第 3 格）
+      if (rawText === "轉介" || rawText === "醫療轉介" || rawText === "醫療轉介諮詢") {
+        var referralMsg = buildReferralFlex_();
+        if (!replyLineMessages_(replyToken, [referralMsg])) {
+          replyLineMessage_(
+            replyToken,
+            "🤝【醫療轉介諮詢】\n\n" +
+              CONCIERGE_COPY.referralNote +
+              "\n\n如需協助媒合，請直接回覆您的「所在區域」與「保險評估需求」，將由專人親自回覆您。"
+          );
+        }
+        continue;
+      }
+
+      // (E) 新客服務指南（下排第 1 格・低調不張揚）
+      if (rawText === "新客指南" || rawText === "新客服務指南") {
+        var guideMsg = buildFirstVisitGuideFlex_();
+        if (!replyLineMessages_(replyToken, [guideMsg])) {
+          replyLineMessage_(
+            replyToken,
+            "✨【初訪服務指南】\n\n" +
+              CONCIERGE_COPY.firstVisitOverview +
+              "\n\n📅 查看可用時段：" + RECOVERY_DASHBOARD_URL +
+              "\n📝 預填行前評估：" + MEDICAL_INTAKE_BASE_URL
+          );
+        }
+        continue;
+      }
+
+      // (F) 專屬會員專區 / 綁定說明 / 綁定長輩編號（下排第 3 格）
+      if (
+        rawText === "會員專區" ||
+        rawText === "專屬會員專區" ||
+        rawText === "我的會員卡" ||
+        rawText === "綁定說明" ||
+        rawText === "綁定長輩編號"
+      ) {
+        var tokenMember = ensureToken();
+        if (tokenMember) {
+          var memberList = findCustomersByLineUserId_(tokenMember, sourceUserId);
+          if (memberList.length === 0 || rawText === "綁定長輩編號") {
+            var nudgeMsg = buildUnboundNudgeFlex_(rawText === "綁定長輩編號", memberList.length > 0);
+            if (!replyLineMessages_(replyToken, [nudgeMsg])) {
+              replyLineMessage_(
+                replyToken,
+                "✦ 尚未點亮提醒徽章：請回覆「綁定 0912345678」或長輩編號「綁定 SR-0001」即可 3 秒開通前一日自動提醒。"
+              );
+            }
+          } else {
+            var hubMsg = buildMemberHubFlex_(tokenMember, memberList);
+            if (!replyLineMessages_(replyToken, [hubMsg])) {
+              replyLineMessage_(
+                replyToken,
+                "💚 您已點亮官方 LINE 專屬提醒徽章！\n👉 線上恢復護照：" + RECOVERY_DASHBOARD_URL
+              );
+            }
+          }
+        }
+        continue;
+      }
+
+      // (G) 查詢「我的預約」（支援家屬同時綁定本人與長輩，0 額度！）
       if (rawText === "我的預約" || rawText === "查詢預約") {
         var token2 = ensureToken();
         if (token2) {
-          var boundCust = findCustomerByLineUserId_(token2, sourceUserId);
-          if (!boundCust) {
-            replyLineMessage_(
-              replyToken,
-              "您尚未綁定手機號碼喔！請輸入「綁定 您的手機號碼」（例如：綁定 0912345678），或直接前往線上查詢：\n" + RECOVERY_DASHBOARD_URL
-            );
-          } else {
-            var todayStr = Utilities.formatDate(new Date(), TIMEZONE_NAME, "yyyy-MM-dd");
-            var upcoming = queryUpcomingAppointmentsByPhone_(token2, boundCust.phone, todayStr);
-            if (upcoming.length === 0) {
+          var boundList2 = findCustomersByLineUserId_(token2, sourceUserId);
+          if (boundList2.length === 0) {
+            var nudge2 = buildUnboundNudgeFlex_(false, false);
+            if (!replyLineMessages_(replyToken, [nudge2])) {
               replyLineMessage_(
                 replyToken,
-                "👤 " + (boundCust.name || "貴賓") + " 您好，目前尚無接下來的預約行程。\n\n👉 立即線上預約或查看數位恢復護照：\n" + RECOVERY_DASHBOARD_URL
+                "您尚未綁定喔！請回覆「綁定 0912345678」或長輩編號「綁定 SR-0001」，或直接前往線上查詢：\n" + RECOVERY_DASHBOARD_URL
               );
+            }
+          } else {
+            var todayStr = Utilities.formatDate(new Date(), TIMEZONE_NAME, "yyyy-MM-dd");
+            var cfg2 = getFirestoreStudioConfig_(token2);
+            var mapsUrl2 = cfg2.studioMapsUrl || DEFAULT_MAPS_URL;
+            var allUpcoming = [];
+            for (var b = 0; b < boundList2.length; b++) {
+              var bc = boundList2[b];
+              var bcId = normalizeContactId_(bc.phone || bc.id);
+              var upList = queryUpcomingAppointmentsByPhone_(token2, bcId, todayStr);
+              for (var u = 0; u < upList.length; u++) {
+                var upAppt = upList[u];
+                upAppt._ownerCustomer = bc;
+                upAppt._ownerNormId = bcId;
+                allUpcoming.push(upAppt);
+              }
+            }
+            allUpcoming.sort(function (a, bAppt) {
+              return (String(a.date) + " " + String(a.exactDisplayTime || "")).localeCompare(
+                String(bAppt.date) + " " + String(bAppt.exactDisplayTime || "")
+              );
+            });
+
+            if (allUpcoming.length === 0) {
+              replyLineMessages_(replyToken, [
+                {
+                  type: "text",
+                  text:
+                    "👤 " + (boundList2[0].name || "貴賓") + " 您好，目前尚無接下來的預約行程。\n\n" +
+                    "👉 線上查看可用時段或開啟恢復護照：\n" + RECOVERY_DASHBOARD_URL,
+                  quickReply: buildConciergeQuickReply_([
+                    { label: "🎟️ 我的堂數", text: "我的堂數" },
+                    { label: "🌿 課後建議", text: "課後建議" },
+                    { label: "🎫 專屬會員專區", text: "會員專區" }
+                  ])
+                }
+              ]);
             } else {
-              var nextAppt = upcoming[0];
-              var cfg2 = getFirestoreStudioConfig_(token2);
-              var isFt = nextAppt.isFirstTime === "yes" || nextAppt.customerType === "首次評估";
-              var needItk = isFt && !nextAppt.intakeCompleted && !boundCust.signature;
-              var flex = buildReservationFlexMessage_({
-                kicker: "SMART RECOVERY · 您的近期預約",
-                heading: (boundCust.name || "貴賓") + " 的專屬預約行程",
-                appt: nextAppt,
-                dateLabel: nextAppt.date + (upcoming.length > 1 ? "（另有 " + (upcoming.length - 1) + " 筆後續預約）" : ""),
-                normPhone: boundCust.phone,
-                needsIntake: needItk,
-                sessionBadge: resolveSessionSummaryText_(token2, boundCust),
-                mapsUrl: cfg2.studioMapsUrl || DEFAULT_MAPS_URL,
-                allowConfirmBtn: !nextAppt.clientConfirmed
-              });
-              var replied = replyLineMessages_(replyToken, [flex]);
-              if (!replied) {
+              var bubbles = [];
+              var maxCards = Math.min(allUpcoming.length, 5);
+              for (var k = 0; k < maxCards; k++) {
+                var nextAppt = allUpcoming[k];
+                var ownerCust = nextAppt._ownerCustomer;
+                var ownerId = nextAppt._ownerNormId;
+                var ownerIsElder =
+                  isMemberCodeId_(ownerId) ||
+                  Boolean(nextAppt.noPhone) ||
+                  Boolean(ownerCust && ownerCust.noPhone);
+                var isFt = nextAppt.isFirstTime === "yes" || nextAppt.customerType === "首次評估";
+                var needItk = isFt && !nextAppt.intakeCompleted && !(ownerCust && ownerCust.signature);
+                var cardMsg = buildReservationFlexMessage_({
+                  kicker: ownerIsElder ? "智理 · 長輩近期預約" : "智理 · 您的近期預約",
+                  heading: ownerIsElder
+                    ? (nextAppt.name || ownerCust.name || "長輩") + "（" + formatContactDisplay_(ownerId) + "）"
+                    : (nextAppt.name || ownerCust.name || "貴賓") + " 的專屬預約行程",
+                  appt: nextAppt,
+                  dateLabel: nextAppt.date,
+                  normPhone: ownerId,
+                  needsIntake: needItk,
+                  sessionBadge: resolveSessionSummaryText_(token2, ownerCust),
+                  mapsUrl: mapsUrl2,
+                  allowConfirmBtn: !nextAppt.clientConfirmed
+                });
+                bubbles.push(cardMsg.contents);
+              }
+              var resQuickReply = buildConciergeQuickReply_([
+                { label: "🎟️ 我的堂數", text: "我的堂數" },
+                { label: "🌿 課後建議", text: "課後建議" },
+                { label: "📍 位置與交通", text: "交通" },
+                { label: "🎫 專屬會員專區", text: "會員專區" }
+              ]);
+              var flexPayload =
+                bubbles.length === 1
+                  ? {
+                      type: "flex",
+                      altText: "【智理】近期預約行程查詢",
+                      contents: bubbles[0],
+                      quickReply: resQuickReply
+                    }
+                  : {
+                      type: "flex",
+                      altText: "【智理】共有 " + allUpcoming.length + " 筆近期預約",
+                      contents: { type: "carousel", contents: bubbles },
+                      quickReply: resQuickReply
+                    };
+              if (!replyLineMessages_(replyToken, [flexPayload])) {
                 replyLineMessage_(
                   replyToken,
-                  "📅 您最近的預約：" + nextAppt.date + " " + (nextAppt.exactDisplayTime || "") + "｜" + (nextAppt.serviceType || "調理服務")
+                  "📅 您最近的預約：" + allUpcoming[0].date + " " + (allUpcoming[0].exactDisplayTime || "") + "｜" + (allUpcoming[0].serviceType || "運動恢復服務")
                 );
               }
             }
@@ -300,30 +507,66 @@ function handleLineWebhookEvents_(events) {
         continue;
       }
 
-      // (C) 查詢「我的堂數 / 套票存摺」（支援親友共用主卡顯示，0 額度！）
+      // (H) 查詢「我的堂數 / 套票存摺」（支援親友共用主卡與多筆綁定，0 額度！）
       if (rawText === "我的堂數" || rawText === "剩餘堂數" || rawText === "套票" || rawText === "查詢堂數") {
         var token3 = ensureToken();
         if (token3) {
-          var cust3 = findCustomerByLineUserId_(token3, sourceUserId);
-          if (!cust3) {
-            replyLineMessage_(replyToken, "請先傳送「綁定 您的10碼手機號碼」（例如：綁定 0912345678），即可隨時查詢套票剩餘堂數！");
+          var boundList3 = findCustomersByLineUserId_(token3, sourceUserId);
+          if (boundList3.length === 0) {
+            var nudge3 = buildUnboundNudgeFlex_(false, false);
+            if (!replyLineMessages_(replyToken, [nudge3])) {
+              replyLineMessage_(
+                replyToken,
+                "請先傳送「綁定 0912345678」或長輩編號「綁定 SR-0001」，即可隨時查詢套票剩餘堂數！"
+              );
+            }
           } else {
-            replyLineMessage_(replyToken, buildCustomerSessionReply_(token3, cust3));
+            var sessFlex = buildSessionsFlex_(token3, boundList3);
+            if (!replyLineMessages_(replyToken, [sessFlex])) {
+              replyLineMessage_(replyToken, buildCustomerSessionReply_(token3, boundList3[0]));
+            }
           }
         }
         continue;
       }
 
-      // (D) 查詢「課後建議 / 居家建議」（0 額度！）
+      // (I) 查詢「課後建議 / 居家建議」（支援多筆綁定，0 額度！）
       if (rawText === "課後建議" || rawText === "居家建議" || rawText === "保養建議" || rawText === "回家作業") {
         var token4 = ensureToken();
         if (token4) {
-          var cust4 = findCustomerByLineUserId_(token4, sourceUserId);
-          if (!cust4) {
-            replyLineMessage_(replyToken, "請先傳送「綁定 您的10碼手機號碼」（例如：綁定 0912345678），即可隨時查看顧問給您的課後居家建議！");
+          var boundList4 = findCustomersByLineUserId_(token4, sourceUserId);
+          if (boundList4.length === 0) {
+            var nudge4 = buildUnboundNudgeFlex_(false, false);
+            if (!replyLineMessages_(replyToken, [nudge4])) {
+              replyLineMessage_(
+                replyToken,
+                "請先傳送「綁定 0912345678」或長輩編號「綁定 SR-0001」，即可隨時查看顧問給您的課後居家建議！"
+              );
+            }
           } else {
-            replyLineMessage_(replyToken, buildCustomerHomeworkReply_(token4, cust4));
+            var hwFlex = buildHomeworkFlex_(token4, boundList4);
+            if (!replyLineMessages_(replyToken, [hwFlex])) {
+              replyLineMessage_(replyToken, buildCustomerHomeworkReply_(token4, boundList4[0]));
+            }
           }
+        }
+        continue;
+      }
+
+      // (J) 查詢「交通 / 位置 / 位置與交通 / 地址」（隱藏於選單之外，低調指引）
+      if (rawText === "交通" || rawText === "位置" || rawText === "位置與交通" || rawText === "地址") {
+        var tokenLoc = ensureToken();
+        var mapsUrlLoc = DEFAULT_MAPS_URL;
+        if (tokenLoc) {
+          var locCfg = getFirestoreStudioConfig_(tokenLoc);
+          mapsUrlLoc = locCfg.studioMapsUrl || DEFAULT_MAPS_URL;
+        }
+        var locFlex = buildLocationFlex_(mapsUrlLoc);
+        if (!replyLineMessages_(replyToken, [locFlex])) {
+          replyLineMessage_(
+            replyToken,
+            "📍【位置與交通指引】\n" + CONCIERGE_COPY.arrivalNote + "\n\n🗺️ 地圖導航：" + mapsUrlLoc
+          );
         }
         continue;
       }
@@ -705,7 +948,7 @@ function buildReservationFlexMessage_(opts) {
       color: "#6c7858",
       action: {
         type: "uri",
-        label: "🗺️ 工作室地圖導航",
+        label: "🗺️ 預約地點地圖導航",
         uri: opts.mapsUrl
       }
     });
@@ -725,14 +968,14 @@ function buildReservationFlexMessage_(opts) {
         contents: [
           {
             type: "text",
-            text: opts.kicker || "SMART RECOVERY",
+            text: opts.kicker || "智理 · 預約提醒",
             color: "#e3b5a1",
             size: "xxs",
             weight: "bold"
           },
           {
             type: "text",
-            text: opts.heading || "智理運動恢復・預約提醒",
+            text: opts.heading || "智理・預約提醒",
             color: "#ffffff",
             size: "md",
             weight: "bold",
@@ -761,7 +1004,7 @@ function buildReservationFlexMessage_(opts) {
           },
           {
             type: "text",
-            text: "📍 抵達工作室現場後，請掃描櫃檯立牌完成 3 秒報到。如需調整時間請直接於此對話留言。",
+            text: "📍 " + CONCIERGE_COPY.arrivalNote + " 如需調整時間請直接於此對話留言。",
             size: "xs",
             color: "#64748b",
             wrap: true,
@@ -807,6 +1050,708 @@ function buildFlexRow_(label, val) {
         wrap: true
       }
     ]
+  };
+}
+
+function buildConciergeQuickReply_(items) {
+  var qrItems = [];
+  for (var i = 0; i < items.length && qrItems.length < 13; i++) {
+    var it = items[i];
+    if (!it || !it.label) continue;
+    var safeLabel = String(it.label).slice(0, 20);
+    var action = it.uri
+      ? { type: "uri", label: safeLabel, uri: it.uri }
+      : { type: "message", label: safeLabel, text: String(it.text || safeLabel) };
+    qrItems.push({ type: "action", action: action });
+  }
+  return qrItems.length > 0 ? { items: qrItems } : undefined;
+}
+
+function buildConciergeBubble_(opts) {
+  var headerBg = opts.headerBg || "#192039";
+  var kickerColor = opts.kickerColor || "#e3b5a1";
+  var bodyContents = opts.bodyContents || [];
+  var footerButtons = opts.footerButtons || [];
+
+  var bubble = {
+    type: "bubble",
+    size: "mega",
+    header: {
+      type: "box",
+      layout: "vertical",
+      backgroundColor: headerBg,
+      paddingAll: "20px",
+      contents: [
+        {
+          type: "text",
+          text: String(opts.kicker || "智理 · 24H 小幫手"),
+          color: kickerColor,
+          size: "xxs",
+          weight: "bold",
+          wrap: true
+        },
+        {
+          type: "text",
+          text: String(opts.title || CONCIERGE_COPY.brandTitle),
+          color: "#ffffff",
+          size: "md",
+          weight: "bold",
+          margin: "sm",
+          wrap: true
+        }
+      ]
+    },
+    body: {
+      type: "box",
+      layout: "vertical",
+      backgroundColor: "#faf9f6",
+      paddingAll: "20px",
+      spacing: "md",
+      contents: bodyContents.length > 0 ? bodyContents : [{ type: "text", text: "-", size: "sm" }]
+    }
+  };
+
+  if (footerButtons.length > 0) {
+    bubble.footer = {
+      type: "box",
+      layout: "vertical",
+      backgroundColor: "#faf9f6",
+      spacing: "sm",
+      paddingAll: "16px",
+      contents: footerButtons
+    };
+  }
+
+  return bubble;
+}
+
+function buildBulletBlock_(badge, title, body, accentColor) {
+  return {
+    type: "box",
+    layout: "vertical",
+    backgroundColor: "#ffffff",
+    borderColor: "#e6e0d4",
+    borderWidth: "1px",
+    cornerRadius: "12px",
+    paddingAll: "12px",
+    spacing: "xs",
+    contents: [
+      {
+        type: "text",
+        text: String(badge) + "  " + String(title),
+        color: accentColor || "#192039",
+        size: "sm",
+        weight: "bold",
+        wrap: true
+      },
+      {
+        type: "text",
+        text: String(body || "-"),
+        color: "#475569",
+        size: "xs",
+        wrap: true
+      }
+    ]
+  };
+}
+
+function buildWelcomeFlex_() {
+  var bubble = buildConciergeBubble_({
+    headerBg: "#162939",
+    kickerColor: "#a9c5b8",
+    kicker: "HOME CARE · MOVEMENT & RECOVERY",
+    title: "歡迎加入｜" + CONCIERGE_COPY.brandTitle,
+    bodyContents: [
+      {
+        type: "text",
+        text: "您好，我是智理 24H 專屬小幫手。無論是居家復能聯繫或個人運動恢復預約，都可以透過下方選單快速查詢。",
+        size: "sm",
+        color: "#334155",
+        wrap: true
+      },
+      { type: "separator", color: "#e6e0d4" },
+      buildBulletBlock_("上排", "長照復能服務", "訪視排程聯繫・公費與延伸方案・合作診所轉介指引", "#3f6f63"),
+      buildBulletBlock_("下排", "個人恢復與會員專區", "初訪流程指南・線上查看可用空檔・預約／堂數／提醒綁定", "#7c5340"),
+      {
+        type: "text",
+        text: "💡 任何個別情況都歡迎直接打字留言，將由專人親自回覆您。",
+        size: "xs",
+        color: "#64748b",
+        wrap: true
+      }
+    ]
+  });
+
+  return {
+    type: "flex",
+    altText: "歡迎加入【" + CONCIERGE_COPY.brandTitle + "】官方帳號",
+    contents: bubble,
+    quickReply: buildConciergeQuickReply_([
+      { label: "🏠 長照復能聯繫", text: "長照聯繫" },
+      { label: "📋 復能與延伸方案", text: "長照指南" },
+      { label: "🤝 醫療轉介諮詢", text: "轉介" },
+      { label: "✨ 新客服務指南", text: "新客指南" },
+      { label: "🎫 專屬會員專區", text: "會員專區" }
+    ])
+  };
+}
+
+function buildLtcContactFlex_() {
+  var bubble = buildConciergeBubble_({
+    headerBg: "#162d38",
+    kickerColor: "#a9c5b8",
+    kicker: "HOME CARE · 居家復能",
+    title: "長照復能聯繫與訪視排程",
+    bodyContents: [
+      {
+        type: "text",
+        text: CONCIERGE_COPY.ltcContactIntro,
+        size: "sm",
+        color: "#334155",
+        wrap: true
+      },
+      { type: "separator", color: "#e6e0d4" },
+      buildBulletBlock_(
+        "✦",
+        "建議留言資訊（選填）",
+        "• 長輩稱呼或會員編號\n• 居住行政區／方便聯繫時段\n• 想調整訪視或詢問的需求",
+        "#3f6f63"
+      ),
+      {
+        type: "text",
+        text: "留言後此帳號不會再跳出干擾訊息，將由專人 1 對 1 親自回覆。",
+        size: "xs",
+        color: "#64748b",
+        wrap: true
+      }
+    ]
+  });
+
+  return {
+    type: "flex",
+    altText: "【智理】長照復能聯繫與訪視排程",
+    contents: bubble,
+    quickReply: buildConciergeQuickReply_([
+      { label: "📋 復能與延伸方案", text: "長照指南" },
+      { label: "🤝 醫療轉介諮詢", text: "轉介" },
+      { label: "🪪 綁定長輩編號", text: "綁定長輩編號" }
+    ])
+  };
+}
+
+function buildLtcGuideFlex_() {
+  var bubble = buildConciergeBubble_({
+    headerBg: "#162d38",
+    kickerColor: "#a9c5b8",
+    kicker: "HOME CARE · 服務說明",
+    title: "復能與延伸方案說明",
+    bodyContents: [
+      buildBulletBlock_("01", "公費居家復能流程", CONCIERGE_COPY.ltcGuidePublic, "#3f6f63"),
+      buildBulletBlock_("02", "結案銜接自費延續訓練", CONCIERGE_COPY.ltcGuideExtension, "#3f6f63"),
+      buildBulletBlock_(
+        "03",
+        "照顧者也能安心交接",
+        "家屬或海外親友可透過此官方 LINE 綁定長輩編號（如 SR-0001），即時掌握提醒與後續規劃。",
+        "#7c5340"
+      )
+    ]
+  });
+
+  return {
+    type: "flex",
+    altText: "【智理】復能與延伸方案說明",
+    contents: bubble,
+    quickReply: buildConciergeQuickReply_([
+      { label: "🏠 長照復能聯繫", text: "長照聯繫" },
+      { label: "🤝 醫療轉介諮詢", text: "轉介" },
+      { label: "✨ 新客服務指南", text: "新客指南" }
+    ])
+  };
+}
+
+function buildReferralFlex_() {
+  var bubble = buildConciergeBubble_({
+    headerBg: "#192039",
+    kickerColor: "#e3b5a1",
+    kicker: "PARTNER CLINIC · 診所合作",
+    title: "醫療轉介諮詢與理賠指引",
+    bodyContents: [
+      {
+        type: "text",
+        text: CONCIERGE_COPY.referralNote,
+        size: "sm",
+        color: "#334155",
+        wrap: true
+      },
+      { type: "separator", color: "#e6e0d4" },
+      buildBulletBlock(
+        "📌",
+        "如需協助轉介媒合",
+        "請直接在此回覆您的「所在區域」與「想詢問的醫療評估／保險理賠需求」，將由專人為您說明。",
+        "#192039"
+      ),
+      {
+        type: "text",
+        text: "※ 診斷評估與證明文件皆由合作醫療診所醫師專業判斷開立，本帳號僅提供行政流程與轉介諮詢協助。",
+        size: "xxs",
+        color: "#64748b",
+        wrap: true
+      }
+    ]
+  });
+
+  return {
+    type: "flex",
+    altText: "【智理】醫療轉介諮詢與理賠指引",
+    contents: bubble,
+    quickReply: buildConciergeQuickReply_([
+      { label: "🏠 長照復能聯繫", text: "長照聯繫" },
+      { label: "📋 復能與延伸方案", text: "長照指南" },
+      { label: "✨ 新客服務指南", text: "新客指南" }
+    ])
+  };
+}
+
+function buildFirstVisitGuideFlex_() {
+  var bubble = buildConciergeBubble_({
+    headerBg: "#192039",
+    kickerColor: "#e3b5a1",
+    kicker: "FIRST VISIT · 初訪引導",
+    title: "✨ 初訪服務指南",
+    bodyContents: [
+      buildBulletBlock("01", "約 40 分鐘動作評估與規劃", CONCIERGE_COPY.firstVisitOverview, "#192039"),
+      buildBulletBlock(
+        "02",
+        "行前準備與到場說明",
+        "建議提前 5–10 分鐘抵達；初次來訪可先於線上預填評估表，現場無須重複填寫。",
+        "#7c5340"
+      )
+    ],
+    footerButtons: [
+      {
+        type: "button",
+        style: "primary",
+        color: "#192039",
+        height: "sm",
+        action: {
+          type: "uri",
+          label: "📅 查看可用預約時段",
+          uri: RECOVERY_DASHBOARD_URL
+        }
+      },
+      {
+        type: "button",
+        style: "secondary",
+        color: "#f3e3d9",
+        height: "sm",
+        action: {
+          type: "uri",
+          label: "📝 預填首次行前評估表",
+          uri: MEDICAL_INTAKE_BASE_URL
+        }
+      }
+    ]
+  });
+
+  return {
+    type: "flex",
+    altText: "【智理】初訪服務指南",
+    contents: bubble,
+    quickReply: buildConciergeQuickReply_([
+      { label: "🤝 醫療轉介諮詢", text: "轉介" },
+      { label: "🎫 專屬會員專區", text: "會員專區" },
+      { label: "📍 位置與交通", text: "交通" }
+    ])
+  };
+}
+
+function buildBindSuccessFlex_(bindRes) {
+  var displayId = formatContactDisplay_(bindRes.id);
+  var bodyRows = [
+    {
+      type: "box",
+      layout: "vertical",
+      backgroundColor: "#ecfdf5",
+      borderColor: "#06C755",
+      borderWidth: "1px",
+      cornerRadius: "12px",
+      paddingAll: "12px",
+      contents: [
+        {
+          type: "text",
+          text: "💚 專屬提醒徽章：已點亮開通",
+          color: "#057a35",
+          size: "sm",
+          weight: "bold",
+          wrap: true
+        },
+        {
+          type: "text",
+          text: "未來每次預約前一日 13:30，系統將自動發送提醒卡片至此對話。",
+          color: "#065f46",
+          size: "xs",
+          margin: "xs",
+          wrap: true
+        }
+      ]
+    },
+    {
+      type: "box",
+      layout: "vertical",
+      spacing: "sm",
+      contents: [
+        buildFlexRow_("綁定姓名", bindRes.name || displayId),
+        buildFlexRow_(bindRes.isElderCode ? "長輩編號" : "聯絡號碼", displayId)
+      ]
+    }
+  ];
+
+  if (bindRes.isElderCode) {
+    bodyRows.push({
+      type: "text",
+      text: "👨‍👩‍👧 同一組 LINE 帳號可同時綁定本人手機與多位長輩編號，查詢預約與堂數會一併彙整顯示。",
+      size: "xs",
+      color: "#64748b",
+      wrap: true
+    });
+  }
+
+  var bubble = buildConciergeBubble_({
+    headerBg: "#0f2e24",
+    kickerColor: "#6ee7b7",
+    kicker: "LINE REMINDER · ACTIVATED",
+    title: "💚 專屬提醒徽章已點亮開通",
+    bodyContents: bodyRows
+  });
+
+  return {
+    type: "flex",
+    altText: "【智理】專屬提醒徽章已點亮開通",
+    contents: bubble,
+    quickReply: buildConciergeQuickReply_([
+      { label: "📅 我的預約", text: "我的預約" },
+      { label: "🎟️ 我的堂數", text: "我的堂數" },
+      { label: "🌿 課後建議", text: "課後建議" },
+      { label: "🎫 專屬會員專區", text: "會員專區" }
+    ])
+  };
+}
+
+function buildUnboundNudgeFlex_(focusElder, hasExistingProfile) {
+  var oaBindDeepLink =
+    "https://line.me/R/oaMessage/" +
+    encodeURIComponent(LINE_OA_BASIC_ID) +
+    "/?" +
+    encodeURIComponent("綁定 ");
+
+  var bubble = buildConciergeBubble_({
+    headerBg: "#192039",
+    kickerColor: "#e3b5a1",
+    kicker: focusElder ? "FAMILY CARE · 長輩編號綁定" : "MEMBER PASS · 待解鎖提醒徽章",
+    title: hasExistingProfile
+      ? "👨‍👩‍👧 再新增綁定長輩會員編號"
+      : "✦ 尚未點亮您的專屬提醒徽章",
+    bodyContents: [
+      {
+        type: "text",
+        text: focusElder
+          ? "家屬或海外親友可直接輸入長輩會員識別卡上的編號（例如：綁定 SR-0001），即可免費接收長輩預約前一日自動提醒。"
+          : "點亮後可享「預約前一日 13:30 自動提醒」，並隨時在此自助查詢預約、套票堂數與課後居家建議。",
+        size: "sm",
+        color: "#334155",
+        wrap: true
+      },
+      buildBulletBlock_(
+        "1",
+        "一般會員綁定方式",
+        "直接回覆：綁定 0912345678\n（換成您留存的 10 碼手機）",
+        "#192039"
+      ),
+      buildBulletBlock_(
+        "2",
+        "無手機長輩／家屬代管",
+        "直接回覆：綁定 SR-0001\n（輸入會員識別卡上的編號，支援 1 人綁定多位家人）",
+        "#3f6f63"
+      )
+    ],
+    footerButtons: [
+      {
+        type: "button",
+        style: "primary",
+        color: "#06C755",
+        height: "sm",
+        action: {
+          type: "uri",
+          label: "💬 一鍵帶入「綁定 」指令",
+          uri: oaBindDeepLink
+        }
+      }
+    ]
+  });
+
+  return {
+    type: "flex",
+    altText: "✦ 點亮您的專屬提醒徽章（輸入綁定 09xxxxxxxx 或 綁定 SR-0001）",
+    contents: bubble,
+    quickReply: buildConciergeQuickReply_([
+      { label: "✨ 新客服務指南", text: "新客指南" },
+      { label: "🏠 長照復能聯繫", text: "長照聯繫" }
+    ])
+  };
+}
+
+function buildMemberHubFlex_(idToken, boundList) {
+  var primary = boundList[0];
+  var primaryId = normalizeContactId_(primary.phone || primary.id);
+  var passportUrl =
+    RECOVERY_DASHBOARD_URL +
+    "/?tab=passport&phone=" +
+    encodeURIComponent(primaryId) +
+    "&name=" +
+    encodeURIComponent(primary.name || "");
+
+  var bodyContents = [
+    {
+      type: "box",
+      layout: "vertical",
+      backgroundColor: "#ecfdf5",
+      borderColor: "#06C755",
+      borderWidth: "1px",
+      cornerRadius: "12px",
+      paddingAll: "12px",
+      contents: [
+        {
+          type: "text",
+          text: "💚 提醒徽章：已點亮開通",
+          color: "#057a35",
+          size: "sm",
+          weight: "bold"
+        },
+        {
+          type: "text",
+          text: "已綁定 " + boundList.length + " 位檔案，預約前一日 13:30 自動提醒中。",
+          color: "#065f46",
+          size: "xs",
+          margin: "xs",
+          wrap: true
+        }
+      ]
+    }
+  ];
+
+  for (var i = 0; i < boundList.length && i < 5; i++) {
+    var c = boundList[i];
+    var cid = normalizeContactId_(c.phone || c.id);
+    var dispId = formatContactDisplay_(cid);
+    var badge = resolveSessionSummaryText_(idToken, c) || "暫無啟用中套票";
+    var roleLabel = isMemberCodeId_(cid) ? "長輩檔案" : "會員檔案";
+    bodyContents.push(
+      buildBulletBlock_(
+        isMemberCodeId_(cid) ? "🪪" : "👤",
+        (c.name || dispId) + "（" + dispId + "）",
+        roleLabel + " · " + badge,
+        "#192039"
+      )
+    );
+  }
+
+  var bubble = buildConciergeBubble_({
+    headerBg: "#192039",
+    kickerColor: "#e3b5a1",
+    kicker: "MEMBER HUB · 專屬會員專區",
+    title: "您的數位會員識別與提醒狀態",
+    bodyContents: bodyContents,
+    footerButtons: [
+      {
+        type: "button",
+        style: "primary",
+        color: "#192039",
+        height: "sm",
+        action: {
+          type: "uri",
+          label: "📖 開啟線上恢復護照",
+          uri: passportUrl
+        }
+      }
+    ]
+  });
+
+  return {
+    type: "flex",
+    altText: "【智理】專屬會員專區（已點亮提醒徽章）",
+    contents: bubble,
+    quickReply: buildConciergeQuickReply_([
+      { label: "📅 我的預約", text: "我的預約" },
+      { label: "🎟️ 我的堂數", text: "我的堂數" },
+      { label: "🌿 課後建議", text: "課後建議" },
+      { label: "🪪 綁定長輩編號", text: "綁定長輩編號" },
+      { label: "📍 位置與交通", text: "交通" }
+    ])
+  };
+}
+
+function buildSessionsFlex_(idToken, boundList) {
+  var bodyContents = [];
+  for (var i = 0; i < boundList.length && i < 5; i++) {
+    var customer = boundList[i];
+    var cid = normalizeContactId_(customer.phone || customer.id);
+    var dispId = formatContactDisplay_(cid);
+    var ownRem = Number(customer.remainingSessions || 0);
+    var ownTot = Number(customer.totalSessions || 0);
+    var summary = "目前尚無啟用中的套票堂數紀錄。";
+    if (ownTot > 0 || ownRem > 0) {
+      summary = "目前剩餘：" + ownRem + " / " + ownTot + " 堂";
+    } else if (customer.sharedPackageHolderPhone) {
+      var holder = getFirestoreCustomer_(idToken, normalizeContactId_(customer.sharedPackageHolderPhone));
+      if (holder) {
+        summary =
+          "共用主卡人：" + (holder.name || formatContactDisplay_(holder.phone)) +
+          "\n主卡剩餘：" + Number(holder.remainingSessions || 0) + " / " + Number(holder.totalSessions || 0) + " 堂";
+      }
+    }
+    bodyContents.push(
+      buildBulletBlock_("🎟️", (customer.name || dispId) + "（" + dispId + "）", summary, "#192039")
+    );
+  }
+
+  var primary = boundList[0];
+  var primaryId = normalizeContactId_(primary.phone || primary.id);
+  var passportUrl =
+    RECOVERY_DASHBOARD_URL +
+    "/?tab=passport&phone=" +
+    encodeURIComponent(primaryId) +
+    "&name=" +
+    encodeURIComponent(primary.name || "");
+
+  var bubble = buildConciergeBubble_({
+    headerBg: "#192039",
+    kickerColor: "#e3b5a1",
+    kicker: "SESSION LEDGER · 套票存摺",
+    title: "您的套票堂數明細",
+    bodyContents: bodyContents,
+    footerButtons: [
+      {
+        type: "button",
+        style: "primary",
+        color: "#192039",
+        height: "sm",
+        action: {
+          type: "uri",
+          label: "📖 查看完整扣堂明細",
+          uri: passportUrl
+        }
+      }
+    ]
+  });
+
+  return {
+    type: "flex",
+    altText: "【智理】您的套票堂數明細",
+    contents: bubble,
+    quickReply: buildConciergeQuickReply_([
+      { label: "📅 我的預約", text: "我的預約" },
+      { label: "🌿 課後建議", text: "課後建議" },
+      { label: "🎫 專屬會員專區", text: "會員專區" }
+    ])
+  };
+}
+
+function buildHomeworkFlex_(idToken, boundList) {
+  var bodyContents = [];
+  for (var i = 0; i < boundList.length && i < 3; i++) {
+    var customer = boundList[i];
+    var cid = normalizeContactId_(customer.phone || customer.id);
+    var dispId = formatContactDisplay_(cid);
+    var latest = queryLatestCustomerHomework_(idToken, cid);
+    if (latest && latest.homework) {
+      var hwText = String(latest.homework).trim().slice(0, 800);
+      bodyContents.push(
+        buildBulletBlock_(
+          "🌿",
+          (customer.name || dispId) + "｜" + (latest.date || "近期紀錄"),
+          "顧問：" + (latest.advisorName || "專屬顧問") + "\n\n" + hwText,
+          "#3f6f63"
+        )
+      );
+    } else {
+      bodyContents.push(
+        buildBulletBlock_(
+          "🌿",
+          customer.name || dispId,
+          "目前尚無已建檔的課後居家建議。完成服務後，專屬保養與活動建議會自動同步至此！",
+          "#64748b"
+        )
+      );
+    }
+  }
+
+  var bubble = buildConciergeBubble_({
+    headerBg: "#162d38",
+    kickerColor: "#a9c5b8",
+    kicker: "HOME CARE NOTE · 課後建議",
+    title: "專屬居家保養與活動建議",
+    bodyContents: bodyContents
+  });
+
+  return {
+    type: "flex",
+    altText: "【智理】專屬居家保養與活動建議",
+    contents: bubble,
+    quickReply: buildConciergeQuickReply_([
+      { label: "📅 我的預約", text: "我的預約" },
+      { label: "🎟️ 我的堂數", text: "我的堂數" },
+      { label: "🎫 專屬會員專區", text: "會員專區" }
+    ])
+  };
+}
+
+function buildLocationFlex_(mapsUrl) {
+  var safeMapsUrl = mapsUrl || DEFAULT_MAPS_URL;
+  var bubble = buildConciergeBubble_({
+    headerBg: "#192039",
+    kickerColor: "#e3b5a1",
+    kicker: "LOCATION · 抵達指引",
+    title: "📍 位置與交通資訊",
+    bodyContents: [
+      {
+        type: "text",
+        text: CONCIERGE_COPY.arrivalNote,
+        size: "sm",
+        color: "#334155",
+        wrap: true
+      },
+      {
+        type: "text",
+        text: "如需停車位資訊或臨時協助，請直接打字留言。",
+        size: "xs",
+        color: "#64748b",
+        wrap: true
+      }
+    ],
+    footerButtons: [
+      {
+        type: "button",
+        style: "primary",
+        color: "#192039",
+        height: "sm",
+        action: {
+          type: "uri",
+          label: "🗺️ 開啟 Google 地圖導航",
+          uri: safeMapsUrl
+        }
+      }
+    ]
+  });
+
+  return {
+    type: "flex",
+    altText: "【智理】位置與交通資訊",
+    contents: bubble,
+    quickReply: buildConciergeQuickReply_([
+      { label: "📅 我的預約", text: "我的預約" },
+      { label: "✨ 新客服務指南", text: "新客指南" },
+      { label: "🎫 專屬會員專區", text: "會員專區" }
+    ])
   };
 }
 
@@ -949,14 +1894,17 @@ function getLineRemainingQuota_() {
   }
 }
 
-function buildClientReminderText_(appt, tomorrowStr, weekday, normPhone, needsIntake) {
+function buildClientReminderText_(appt, tomorrowStr, weekday, normPhone, needsIntake, isElder) {
+  var dispId = formatContactDisplay_(normPhone);
   var lines = [
-    "🌿【智理運動恢復・明日預約提醒】",
+    isElder ? "🌿【智理・家屬明日預約提醒】" : "🌿【智理運動恢復・明日預約提醒】",
     "",
-    (appt.name || "貴賓") + " 您好！提醒您明天在智理運動恢復的預約：",
+    isElder
+      ? "提醒您明日【" + (appt.name || "長輩") + "（" + dispId + "）】有預約："
+      : (appt.name || "貴賓") + " 您好！提醒您明天在智理的預約：",
     "📅 日期：" + tomorrowStr + " (週" + weekday + ")",
     "⏰ 時間：" + (appt.exactDisplayTime || appt.gasTime || "請見預約紀錄"),
-    "✨ 項目：" + (appt.serviceType || "運動恢復調理")
+    "✨ 項目：" + (appt.serviceType || "運動恢復服務")
   ];
   if (appt.advisorName && appt.advisorName !== "不指定顧問") {
     lines.push("🧑‍🏫 顧問：" + appt.advisorName);
@@ -971,7 +1919,7 @@ function buildClientReminderText_(appt, tomorrowStr, weekday, normPhone, needsIn
     lines.push(link);
   }
   lines.push("");
-  lines.push("📍 明日抵達工作室現場後，請掃描櫃檯立牌完成到店報到。");
+  lines.push("📍 " + CONCIERGE_COPY.arrivalNote);
   lines.push("若需調整時間，請直接回覆此官方 LINE 通知我們，期待與您見面！");
   return lines.join("\n");
 }
@@ -1236,14 +2184,28 @@ function getFirestoreCustomer_(idToken, normPhone) {
   }
 }
 
-function bindCustomerLineUser_(idToken, cleanPhone, lineUserId) {
+function bindCustomerLineUser_(idToken, rawId, lineUserId) {
+  var cleanId = normalizeContactId_(rawId);
+  var isElderCode = isMemberCodeId_(cleanId);
   try {
     var nowIso = new Date().toISOString();
-    var existing = getFirestoreCustomer_(idToken, cleanPhone);
-    var resolvedName = existing && existing.name ? String(existing.name).trim() : cleanPhone;
+    var existing = getFirestoreCustomer_(idToken, cleanId);
+    var resolvedName = existing && existing.name ? String(existing.name).trim() : cleanId;
+    var appts = null;
+
+    if (!existing && isElderCode) {
+      try {
+        appts = queryUpcomingAppointmentsByPhone_(idToken, cleanId, "2020-01-01");
+      } catch (e0) {
+        appts = [];
+      }
+      if (!appts || appts.length === 0) {
+        return { ok: false, notFound: true, name: cleanId, id: cleanId, isElderCode: true };
+      }
+    }
 
     var fields = {
-      phone: { stringValue: cleanPhone },
+      phone: { stringValue: cleanId },
       lineUserId: { stringValue: lineUserId },
       lineBoundAt: { stringValue: nowIso }
     };
@@ -1253,9 +2215,11 @@ function bindCustomerLineUser_(idToken, cleanPhone, lineUserId) {
       "updateMask.fieldPaths=lineBoundAt"
     ];
 
-    if (!existing || !existing.name || existing.name === cleanPhone) {
+    if (!existing || !existing.name || existing.name === cleanId) {
       try {
-        var appts = queryUpcomingAppointmentsByPhone_(idToken, cleanPhone, "2020-01-01");
+        if (appts === null) {
+          appts = queryUpcomingAppointmentsByPhone_(idToken, cleanId, "2020-01-01");
+        }
         if (appts && appts.length > 0 && appts[appts.length - 1].name) {
           resolvedName = String(appts[appts.length - 1].name).trim();
         }
@@ -1264,7 +2228,7 @@ function bindCustomerLineUser_(idToken, cleanPhone, lineUserId) {
       maskParams.push("updateMask.fieldPaths=name");
     }
 
-    var url = firestoreBaseUrl_() + "/customers/" + encodeURIComponent(cleanPhone) + "?" + maskParams.join("&");
+    var url = firestoreBaseUrl_() + "/customers/" + encodeURIComponent(cleanId) + "?" + maskParams.join("&");
     var res = UrlFetchApp.fetch(url, {
       method: "patch",
       contentType: "application/json",
@@ -1274,15 +2238,17 @@ function bindCustomerLineUser_(idToken, cleanPhone, lineUserId) {
     });
     return {
       ok: res.getResponseCode() >= 200 && res.getResponseCode() < 300,
-      name: resolvedName
+      name: resolvedName,
+      id: cleanId,
+      isElderCode: isElderCode
     };
   } catch (err) {
     console.log("寫入 LINE 綁定失敗：" + err);
-    return { ok: false, name: cleanPhone };
+    return { ok: false, name: cleanId, id: cleanId, isElderCode: isElderCode };
   }
 }
 
-function findCustomerByLineUserId_(idToken, lineUserId) {
+function findCustomersByLineUserId_(idToken, lineUserId) {
   try {
     var res = UrlFetchApp.fetch(firestoreBaseUrl_() + ":runQuery", {
       method: "post",
@@ -1298,19 +2264,33 @@ function findCustomerByLineUserId_(idToken, lineUserId) {
               value: { stringValue: lineUserId }
             }
           },
-          limit: 1
+          limit: 5
         }
       }),
       muteHttpExceptions: true
     });
     var rows = JSON.parse(res.getContentText() || "[]");
+    var list = [];
     for (var i = 0; i < rows.length; i++) {
-      if (rows[i].document) return parseFsDoc_(rows[i].document);
+      if (rows[i].document) list.push(parseFsDoc_(rows[i].document));
     }
-    return null;
+    list.sort(function (a, b) {
+      var aId = normalizeContactId_(a.phone || a.id);
+      var bId = normalizeContactId_(b.phone || b.id);
+      var aCode = isMemberCodeId_(aId) ? 1 : 0;
+      var bCode = isMemberCodeId_(bId) ? 1 : 0;
+      if (aCode !== bCode) return aCode - bCode;
+      return aId.localeCompare(bId);
+    });
+    return list;
   } catch (err) {
-    return null;
+    return [];
   }
+}
+
+function findCustomerByLineUserId_(idToken, lineUserId) {
+  var list = findCustomersByLineUserId_(idToken, lineUserId);
+  return list.length > 0 ? list[0] : null;
 }
 
 function queryLatestCustomerHomework_(idToken, cleanPhone) {
@@ -1487,8 +2467,47 @@ function parseQueryString_(qs) {
   return out;
 }
 
+function toHalfWidthAscii_(raw) {
+  return String(raw || "")
+    .replace(/[０-９Ａ-Ｚａ-ｚ]/g, function (ch) {
+      return String.fromCharCode(ch.charCodeAt(0) - 0xfee0);
+    })
+    .replace(/－/g, "-");
+}
+
+function normalizeContactId_(raw) {
+  var clean = toHalfWidthAscii_(raw).trim().replace(/[\s\-()]/g, "");
+  if (/^SR\d{4,}$/i.test(clean)) return clean.toUpperCase();
+  return clean;
+}
+
+function isMemberCodeId_(raw) {
+  return /^SR\d{4,}$/.test(normalizeContactId_(raw));
+}
+
+function isMobilePhone_(raw) {
+  return /^09\d{8}$/.test(normalizeContactId_(raw));
+}
+
+function formatContactDisplay_(raw) {
+  var clean = normalizeContactId_(raw);
+  if (/^09\d{8}$/.test(clean)) {
+    return clean.slice(0, 4) + "-" + clean.slice(4, 7) + "-" + clean.slice(7);
+  }
+  if (/^SR(\d{4,})$/.test(clean)) {
+    return "SR-" + clean.slice(2);
+  }
+  if (/^02\d{8}$/.test(clean)) {
+    return "02-" + clean.slice(2, 6) + "-" + clean.slice(6);
+  }
+  if (/^0[3-8]\d{7,8}$/.test(clean)) {
+    return clean.slice(0, 2) + "-" + clean.slice(2);
+  }
+  return String(raw || clean || "");
+}
+
 function normalizePhone_(raw) {
-  return String(raw || "").trim().replace(/[\s\-()]/g, "");
+  return normalizeContactId_(raw);
 }
 
 function isFirstTimeService_(serviceText) {
@@ -1708,4 +2727,113 @@ function deleteSheetRow_(sheet, targetDate, targetName) {
   } catch (sheetCancelError) {
     console.log("表格刪除失敗：" + sheetCancelError);
   }
+}
+
+// ==========================================
+// 🎨 一鍵部署旗艦雙軌圖文選單（2500×1686・上排長照／下排低調恢復與會員）
+// 使用方式：將最新 PNG 部署至 Vercel 後，於 Apps Script 選取 setupFlagshipRichMenu 執行一次即可！
+// ==========================================
+function setupFlagshipRichMenu() {
+  if (!LINE_CHANNEL_ACCESS_TOKEN || LINE_CHANNEL_ACCESS_TOKEN.indexOf("請貼回") !== -1) {
+    throw new Error("請先填入正確的 LINE_CHANNEL_ACCESS_TOKEN 後再執行 setupFlagshipRichMenu()");
+  }
+
+  var authHeaders = {
+    Authorization: "Bearer " + LINE_CHANNEL_ACCESS_TOKEN
+  };
+
+  var menuBody = {
+    size: { width: 2500, height: 1686 },
+    selected: true,
+    name: "智理旗艦選單 v1",
+    chatBarText: "點此開啟服務選單",
+    areas: [
+      {
+        bounds: { x: 0, y: 0, width: 833, height: 843 },
+        action: { type: "message", label: "長照復能聯繫", text: "長照聯繫" }
+      },
+      {
+        bounds: { x: 833, y: 0, width: 834, height: 843 },
+        action: { type: "message", label: "復能與延伸方案", text: "長照指南" }
+      },
+      {
+        bounds: { x: 1667, y: 0, width: 833, height: 843 },
+        action: { type: "message", label: "醫療轉介諮詢", text: "轉介" }
+      },
+      {
+        bounds: { x: 0, y: 843, width: 833, height: 843 },
+        action: { type: "message", label: "新客服務指南", text: "新客指南" }
+      },
+      {
+        bounds: { x: 833, y: 843, width: 834, height: 843 },
+        action: { type: "uri", label: "預約時段查詢", uri: RECOVERY_DASHBOARD_URL }
+      },
+      {
+        bounds: { x: 1667, y: 843, width: 833, height: 843 },
+        action: { type: "message", label: "專屬會員專區", text: "會員專區" }
+      }
+    ]
+  };
+
+  // 1. 建立 Rich Menu 結構
+  var createRes = UrlFetchApp.fetch("https://api.line.me/v2/bot/richmenu", {
+    method: "post",
+    contentType: "application/json",
+    headers: authHeaders,
+    payload: JSON.stringify(menuBody),
+    muteHttpExceptions: true
+  });
+  if (createRes.getResponseCode() < 200 || createRes.getResponseCode() >= 300) {
+    throw new Error("建立 Rich Menu 失敗 (" + createRes.getResponseCode() + ")：" + createRes.getContentText());
+  }
+  var created = JSON.parse(createRes.getContentText() || "{}");
+  var richMenuId = created.richMenuId;
+  if (!richMenuId) {
+    throw new Error("未取得 richMenuId：" + createRes.getContentText());
+  }
+
+  // 2. 下載旗艦圖文選單 PNG（確認小於 1MB）
+  var imgRes = UrlFetchApp.fetch(FLAGSHIP_RICH_MENU_IMAGE_URL, { muteHttpExceptions: true });
+  if (imgRes.getResponseCode() !== 200) {
+    throw new Error(
+      "下載圖文選單圖片失敗 (" + imgRes.getResponseCode() + ")，請確認已 push 至 Vercel：" + FLAGSHIP_RICH_MENU_IMAGE_URL
+    );
+  }
+  var imgBytes = imgRes.getBlob().getBytes();
+  if (imgBytes.length > 1048576) {
+    throw new Error("圖文選單圖片超過 1MB 限制（" + imgBytes.length + " bytes）");
+  }
+
+  // 3. 上傳 PNG 至 LINE api-data 端點
+  var uploadRes = UrlFetchApp.fetch(
+    "https://api-data.line.me/v2/bot/richmenu/" + encodeURIComponent(richMenuId) + "/content",
+    {
+      method: "post",
+      contentType: "image/png",
+      headers: authHeaders,
+      payload: imgBytes,
+      muteHttpExceptions: true
+    }
+  );
+  if (uploadRes.getResponseCode() < 200 || uploadRes.getResponseCode() >= 300) {
+    throw new Error("上傳圖文選單圖片失敗 (" + uploadRes.getResponseCode() + ")：" + uploadRes.getContentText());
+  }
+
+  // 4. 設為所有好友預設選單
+  var defaultRes = UrlFetchApp.fetch(
+    "https://api.line.me/v2/bot/user/all/richmenu/" + encodeURIComponent(richMenuId),
+    {
+      method: "post",
+      headers: authHeaders,
+      muteHttpExceptions: true
+    }
+  );
+  if (defaultRes.getResponseCode() < 200 || defaultRes.getResponseCode() >= 300) {
+    throw new Error("設為預設圖文選單失敗 (" + defaultRes.getResponseCode() + ")：" + defaultRes.getContentText());
+  }
+
+  console.log(
+    "✅ 旗艦雙軌圖文選單已成功部署並設為全體預設！richMenuId=" + richMenuId + " (" + imgBytes.length + " bytes)"
+  );
+  return richMenuId;
 }

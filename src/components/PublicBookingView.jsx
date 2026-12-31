@@ -405,14 +405,14 @@ export default function PublicBookingView({
     waitlistSubmitted && waitlistSubmitted.date === formData.date
   );
 
-  const rawLineBasicId = (studioConfig?.lineOaBasicId || '').trim();
+  const rawLineBasicId = (studioConfig?.lineOaBasicId || '@391rliyb').trim();
   const lineOaFormattedId = rawLineBasicId
     ? rawLineBasicId.startsWith('@')
       ? rawLineBasicId
       : `@${rawLineBasicId}`
     : '';
   const lineOaInviteUrl =
-    (studioConfig?.lineOaInviteUrl || '').trim() || 'https://lin.ee/SaYoB3y';
+    (studioConfig?.lineOaInviteUrl || '').trim() || 'https://line.me/R/ti/p/@391rliyb';
 
   const buildLineConciergeLink = ({
     overrideDateLabel = '',

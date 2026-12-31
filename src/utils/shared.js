@@ -491,6 +491,11 @@ export const buildTomorrowReminderText = (appt, customer, options = {}) => {
   if (!useGuardianTone && !customer?.lineUserId && isMobilePhone(cleanId)) {
     lines.push(`💬 順手回覆「綁定 ${cleanId}」，未來預約前一日系統就會自動提醒您喔！`);
   }
+  if (!customer?.lineUserId && isMemberCode) {
+    lines.push(
+      `💬 家屬亦可於官方 LINE 回覆「綁定 ${formatClientContactDisplay(cleanId)}」，日後預約前一日系統將自動提醒您喔！`
+    );
+  }
 
   return lines.join('\n');
 };

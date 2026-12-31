@@ -793,7 +793,7 @@ export default function SystemSettingsView({
                 </label>
                 <input
                   type="url"
-                  placeholder="https://lin.ee/SaYoB3y"
+                  placeholder="https://line.me/R/ti/p/@391rliyb"
                   value={studioConfigDraft.lineOaInviteUrl}
                   onChange={(e) =>
                     setStudioConfigDraft((prev) => ({ ...prev, lineOaInviteUrl: e.target.value }))

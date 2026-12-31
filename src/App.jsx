@@ -99,7 +99,7 @@ const BrandFooter = ({ children }) => (
       </a>
       <span className="text-white/20">·</span>
       <a
-        href="https://lin.ee/SaYoB3y"
+        href="https://line.me/R/ti/p/@391rliyb"
         target="_blank"
         rel="noopener noreferrer"
         className="hover:text-[#e3b5a1] transition-colors"
@@ -131,8 +131,8 @@ export default function App() {
   const [rawRevenueRecords, setRawRevenueRecords] = useState([]);
   const [priceList, setPriceList] = useState({ services: [], addons: [] });
   const [studioConfig, setStudioConfig] = useState({
-    lineOaBasicId: '',
-    lineOaInviteUrl: 'https://lin.ee/SaYoB3y',
+    lineOaBasicId: '@391rliyb',
+    lineOaInviteUrl: 'https://line.me/R/ti/p/@391rliyb',
     inStoreCheckinKey: 'SR-INSTORE-2026',
     studioMapsUrl: '',
     googleReviewUrl: '',
@@ -159,8 +159,8 @@ export default function App() {
     internalLinePushEnabled: true
   });
   const [studioConfigDraft, setStudioConfigDraft] = useState({
-    lineOaBasicId: '',
-    lineOaInviteUrl: 'https://lin.ee/SaYoB3y',
+    lineOaBasicId: '@391rliyb',
+    lineOaInviteUrl: 'https://line.me/R/ti/p/@391rliyb',
     studioMapsUrl: '',
     googleReviewUrl: '',
     selfRescheduleMinHours: 24,
@@ -565,8 +565,16 @@ export default function App() {
         (docSnap) => {
           if (docSnap.exists()) {
             const data = docSnap.data();
-            const nextBasicId = typeof data.lineOaBasicId === 'string' ? data.lineOaBasicId : '';
-            const nextInviteUrl = data.lineOaInviteUrl || 'https://lin.ee/SaYoB3y';
+            const nextBasicId =
+              typeof data.lineOaBasicId === 'string' && data.lineOaBasicId.trim()
+                ? data.lineOaBasicId.trim()
+                : '@391rliyb';
+            const rawInvite =
+              typeof data.lineOaInviteUrl === 'string' ? data.lineOaInviteUrl.trim() : '';
+            const nextInviteUrl =
+              rawInvite && rawInvite !== 'https://lin.ee/SaYoB3y'
+                ? rawInvite
+                : 'https://line.me/R/ti/p/@391rliyb';
             const nextCheckinKey = data.inStoreCheckinKey || 'SR-INSTORE-2026';
             const nextMapsUrl = typeof data.studioMapsUrl === 'string' ? data.studioMapsUrl : '';
             const nextReviewUrl = typeof data.googleReviewUrl === 'string' ? data.googleReviewUrl : '';
@@ -1737,7 +1745,7 @@ export default function App() {
 
       {!currentUser && (
         <a
-          href={studioConfig?.lineOaInviteUrl || 'https://lin.ee/SaYoB3y'}
+          href={studioConfig?.lineOaInviteUrl || 'https://line.me/R/ti/p/@391rliyb'}
           target="_blank"
           rel="noopener noreferrer"
           aria-label="開啟官方 LINE 諮詢"

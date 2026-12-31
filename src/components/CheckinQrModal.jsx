@@ -1,6 +1,13 @@
 import { useState } from 'react';
 import { QrCode, X, Copy, Check, MessageCircle, ExternalLink, RefreshCw, Monitor } from 'lucide-react';
-import { SUITE_URLS, normalizeContact, copyToClipboard } from '../utils/shared';
+import {
+  SUITE_URLS,
+  canonicalContactId,
+  isMobilePhone,
+  isMemberCodeId,
+  formatClientContactDisplay,
+  copyToClipboard
+} from '../utils/shared';
 
 export default function CheckinQrModal({
   studioConfig,
@@ -15,8 +22,8 @@ export default function CheckinQrModal({
   const [copiedId, setCopiedId] = useState('');
 
   const storeKey = (studioConfig?.inStoreCheckinKey || 'SR-INSTORE-2026').trim();
-  const lineOaBasicId = (studioConfig?.lineOaBasicId || '').trim();
-  const lineOaInviteUrl = (studioConfig?.lineOaInviteUrl || 'https://lin.ee/SaYoB3y').trim();
+  const lineOaBasicId = (studioConfig?.lineOaBasicId || '@391rliyb').trim();
+  const lineOaInviteUrl = (studioConfig?.lineOaInviteUrl || 'https://line.me/R/ti/p/@391rliyb').trim();
   const boundKioskCount = Array.isArray(studioConfig?.boundKioskDevices)
     ? studioConfig.boundKioskDevices.length
     : 0;
@@ -24,14 +31,17 @@ export default function CheckinQrModal({
   const checkinUrl = `${SUITE_URLS.medical}/checkin?storeKey=${encodeURIComponent(storeKey)}`;
   const intakeUrl = `${SUITE_URLS.medical}/intake`;
 
-  const normGuestPhone = normalizeContact(guestPhone);
-  const hasValidGuestPhone = /^09\d{8}$/.test(normGuestPhone);
+  const normGuestPhone = canonicalContactId(guestPhone);
+  const hasValidGuestPhone = isMobilePhone(normGuestPhone) || isMemberCodeId(normGuestPhone);
+  const displayBindTarget = isMemberCodeId(normGuestPhone)
+    ? formatClientContactDisplay(normGuestPhone)
+    : normGuestPhone;
   const formattedBasicId = lineOaBasicId
     ? lineOaBasicId.startsWith('@')
       ? lineOaBasicId
       : `@${lineOaBasicId}`
     : '';
-  const bindCommand = hasValidGuestPhone ? `綁定 ${normGuestPhone}` : '綁定 ';
+  const bindCommand = hasValidGuestPhone ? `綁定 ${displayBindTarget}` : '綁定 ';
 
   const lineBindUrl = formattedBasicId
     ? `https://line.me/R/oaMessage/${encodeURIComponent(formattedBasicId)}/?${encodeURIComponent(bindCommand)}`
@@ -46,14 +56,16 @@ export default function CheckinQrModal({
   };
 
   const buildGuestBindGuideText = () => {
-    const phonePart = hasValidGuestPhone ? `綁定 ${normGuestPhone}` : '綁定 您的10碼手機號碼（例如：綁定 0912345678）';
+    const phonePart = hasValidGuestPhone
+      ? `綁定 ${displayBindTarget}`
+      : '綁定 0912345678（或長輩編號 綁定 SR-0001）';
     return [
       '🌿【智理運動恢復・官方 LINE 預約提醒綁定】',
       '您好！完成官方 LINE 綁定後，每次預約「前一日下午 13:30」系統都會自動提醒您，不怕忘記時間喔！',
       '',
       `👉 點此開啟官方 LINE：${lineBindUrl}`,
       `💬 進入對話後請傳送：「${phonePart}」`,
-      '✅ 收到系統回覆「綁定完成」即啟用成功！',
+      '✅ 收到系統回覆「專屬提醒徽章已點亮開通」即啟用成功！',
     ].join('\n');
   };
 
@@ -202,22 +214,25 @@ export default function CheckinQrModal({
 
             <div className="text-left space-y-1.5">
               <label className="block text-[11px] font-bold text-slate-500">
-                選填：輸入現場客人手機，QR 會直接幫客人打好綁定碼
+                選填：輸入手機或長輩編號，QR 會直接幫對方打好綁定碼
               </label>
               <input
-                type="tel"
+                type="text"
                 value={guestPhone}
                 onChange={(e) => setGuestPhone(e.target.value)}
-                placeholder="例如：0912345678（不填則為通用綁定 QR）"
+                placeholder="例如：0912345678 或 SR-0001（不填為通用 QR）"
                 className="w-full px-3.5 py-2.5 bg-[#f6f5f0] border border-stone-200/90 focus:bg-white focus:border-[#06C755] rounded-xl text-sm font-bold text-[#192039] outline-none tabular-nums"
               />
             </div>
 
             <div className="bg-[#faf8f3] border border-stone-200/80 rounded-xl p-3 text-left text-xs text-slate-600 space-y-1 leading-relaxed">
               <p className="font-black text-[#192039]">💡 櫃檯引導話術（3 秒綁定）：</p>
-              <p>1. 請客人掃上方 QR 開啟「智理運動恢復」官方 LINE</p>
+              <p>1. 請客人或家屬掃上方 QR 開啟智理官方 LINE</p>
               <p>
-                2. 傳送 <span className="font-black text-[#059441]">「{hasValidGuestPhone ? `綁定 ${normGuestPhone}` : '綁定 09xxxxxxxx'}」</span>
+                2. 傳送{' '}
+                <span className="font-black text-[#059441]">
+                  「{hasValidGuestPhone ? `綁定 ${displayBindTarget}` : '綁定 09xxxxxxxx 或 SR-0001'}」
+                </span>
               </p>
               <p>3. 未來預約前一日 13:30 系統自動推播提醒（0 額度綁定回覆）</p>
             </div>
