@@ -438,12 +438,21 @@ export const sortTeamMembers = (members = []) => {
   });
 };
 
-export const buildTomorrowReminderText = (appt, customer) => {
-  const normPhone = normalizeContact(appt?.phone || '');
+export const buildTomorrowReminderText = (appt, customer, options = {}) => {
+  const cleanId = canonicalContactId(appt?.phone || '');
+  const isMemberCode = isMemberCodeId(cleanId);
+  const isLandline = isLandlinePhone(cleanId);
+  const isElderNoPhone = Boolean(appt?.noPhone || customer?.noPhone || isMemberCode);
+  const guardianName = String(appt?.guardianName || customer?.guardianName || '').trim();
+  const guardianPhone = normalizeContact(appt?.guardianPhone || customer?.guardianPhone || '');
+  const useGuardianTone =
+    Boolean(options?.forGuardian) ||
+    ((isElderNoPhone || isLandline) && Boolean(guardianName || guardianPhone));
+
   const isFirstTime = appt?.isFirstTime === 'yes' || appt?.customerType === '首次評估';
   const needsIntake = isFirstTime && !appt?.intakeCompleted && !customer?.signature;
   const intakeLink = needsIntake
-    ? `${SUITE_URLS.medical}/intake?name=${encodeURIComponent(appt?.name || '')}&phone=${encodeURIComponent(normPhone)}`
+    ? `${SUITE_URLS.medical}/intake?name=${encodeURIComponent(appt?.name || '')}&phone=${encodeURIComponent(cleanId)}`
     : '';
   const dayInfo = appt?.date ? getDayLabel(appt.date) : null;
   const dayLabel = dayInfo?.weekday ? `(週${dayInfo.weekday})` : '';
@@ -451,21 +460,36 @@ export const buildTomorrowReminderText = (appt, customer) => {
 
   const lines = [
     '【智理運動恢復｜明日預約提醒】',
-    `Hi ${appt?.name || '您好'}，提醒您明天有預約喔！✨`,
+    useGuardianTone
+      ? `Hi ${guardianName ? `${guardianName} 您好` : '家屬您好'}，提醒您明天有幫【${appt?.name || '貴賓'}】預約運動恢復服務喔！✨`
+      : `Hi ${appt?.name || '您好'}，提醒您明天有預約喔！✨`,
+  ];
+
+  if (useGuardianTone && isMemberCode) {
+    lines.push(`🪪 會員編號：${formatClientContactDisplay(cleanId)}`);
+  }
+
+  lines.push(
     `📅 日期：${appt?.date || ''} ${dayLabel}`.trim(),
     `⏰ 時間：${timeText}`,
     `💆 項目：${appt?.serviceType || '運動恢復服務'}`,
-    '📍 貼心提醒：建議提早 5–10 分鐘抵達放鬆一下，若行程有異動請提前透過 LINE 告訴我們喔！'
-  ];
+    useGuardianTone
+      ? '📍 貼心提醒：明日陪同前往時建議提早 5–10 分鐘抵達，現場出示會員編號或告知姓名即可快速報到；若行程有異動請提前透過 LINE 或致電告訴我們喔！'
+      : '📍 貼心提醒：建議提早 5–10 分鐘抵達放鬆一下，若行程有異動請提前透過 LINE 告訴我們喔！'
+  );
 
   if (intakeLink) {
     lines.push(`📝 首次來訪可先線上預填行前評估與服務同意書（現場免等待）：\n${intakeLink}`);
   }
 
-  lines.push('📍 明日抵達工作室現場後，請掃描櫃檯立牌完成到店報到，期待與您見面！🌿');
+  if (!useGuardianTone) {
+    lines.push('📍 明日抵達工作室現場後，請掃描櫃檯立牌完成到店報到，期待與您見面！🌿');
+  } else {
+    lines.push('期待明日與您及貴賓見面！🌿');
+  }
 
-  if (!customer?.lineUserId && /^09\d{8}$/.test(normPhone)) {
-    lines.push(`💬 順手回覆「綁定 ${normPhone}」，未來預約前一日系統就會自動提醒您喔！`);
+  if (!useGuardianTone && !customer?.lineUserId && isMobilePhone(cleanId)) {
+    lines.push(`💬 順手回覆「綁定 ${cleanId}」，未來預約前一日系統就會自動提醒您喔！`);
   }
 
   return lines.join('\n');

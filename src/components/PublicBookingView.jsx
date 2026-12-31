@@ -29,6 +29,7 @@ import {
   BODY_PARTS,
   SUITE_URLS,
   normalizeContact,
+  canonicalContactId,
   getLocalDateStr,
   generateGoogleCalendarLink,
   exportSingleClientApptToIcs,
@@ -198,7 +199,7 @@ export default function PublicBookingView({
   };
 
   const successNormPhone = normalizeContact(successData?.phone || '');
-  const trackingNormPhone = normalizeContact(clientSearchPhone || clientAppts?.[0]?.phone || '');
+  const trackingNormPhone = canonicalContactId(clientSearchPhone || clientAppts?.[0]?.phone || '');
 
   const successLineBound =
     successData && successNormPhone && successBindCheck.phone === successNormPhone

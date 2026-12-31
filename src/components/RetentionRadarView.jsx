@@ -1,10 +1,17 @@
 import { useMemo, useState } from 'react';
 import {
   Radar, Ticket, Clock, Copy, Check, DollarSign, Activity,
-  CalendarPlus, Search, Flame, Leaf, Sparkles, Cake
+  CalendarPlus, Search, Flame, Leaf, Sparkles, Cake, Phone
 } from 'lucide-react';
 import {
-  SUITE_URLS, normalizeContact, getLocalDateStr, copyToClipboard
+  SUITE_URLS,
+  normalizeContact,
+  canonicalContactId,
+  formatClientContactDisplay,
+  getContactTypeMeta,
+  buildPrimaryAdvisorByPhone,
+  getLocalDateStr,
+  copyToClipboard
 } from '../utils/shared';
 import { db } from '../config/firebase';
 import { openWithSso } from '../utils/sso';
@@ -38,6 +45,10 @@ export default function RetentionRadarView({
   const [copiedKey, setCopiedKey] = useState('');
 
   const todayStr = getLocalDateStr();
+  const bookableAdvisors = useMemo(
+    () => (teamMembers || []).filter((m) => m.role !== 'staff'),
+    [teamMembers]
+  );
 
   const handleCopyMessage = async (key, text) => {
     const ok = await copyToClipboard(text);
@@ -58,7 +69,7 @@ export default function RetentionRadarView({
     birthdayList
   } = useMemo(() => {
     const targetAdvisorId = isBossOrAdmin
-      ? advisorFilter === 'all'
+      ? advisorFilter === 'all' || advisorFilter === 'unassigned'
         ? null
         : advisorFilter
       : currentUser?.id || null;
@@ -66,34 +77,45 @@ export default function RetentionRadarView({
     const currentMonthNum = Number(todayStr.slice(5, 7));
     const currentDayNum = Number(todayStr.slice(8, 10));
 
-    // Normalize customerMemos by normalized phone
+    const primaryAdvisorByPhone = buildPrimaryAdvisorByPhone(
+      customers,
+      appointments,
+      teamMembers
+    );
+
+    // Normalize customerMemos by canonical contact ID
     const memoByPhone = {};
     Object.entries(customerMemos || {}).forEach(([key, data]) => {
-      const norm = normalizeContact(key);
+      const norm = canonicalContactId(key);
       if (norm) memoByPhone[norm] = data;
     });
 
-    // Normalize customers by normalized phone
+    // Normalize customers by canonical contact ID
     const customerByPhone = {};
     (customers || []).forEach((c) => {
-      const k1 = normalizeContact(c.phone || '');
-      const k2 = normalizeContact(c.id || '');
+      const k1 = canonicalContactId(c.phone || '');
+      const k2 = canonicalContactId(c.id || '');
       if (k1) customerByPhone[k1] = c;
       if (k2 && !customerByPhone[k2]) customerByPhone[k2] = c;
     });
 
-    // Group appointments by normalized phone
+    // Group appointments by canonical contact ID
     const apptsByPhone = {};
     (appointments || []).forEach((appt) => {
-      const norm = normalizeContact(appt.phone || '');
+      const norm = canonicalContactId(appt.phone || '');
       if (!norm) return;
       if (!apptsByPhone[norm]) apptsByPhone[norm] = [];
       apptsByPhone[norm].push(appt);
     });
 
-    // Helper: check whether customer belongs to targetAdvisorId
+    // Helper: check whether customer belongs to selected primary advisor scope
     const matchesAdvisorScope = (normPhone, custObj) => {
+      if (isBossOrAdmin && advisorFilter === 'unassigned') {
+        return !primaryAdvisorByPhone[normPhone]?.id;
+      }
       if (!targetAdvisorId) return true;
+      const primaryId = primaryAdvisorByPhone[normPhone]?.id || '';
+      if (primaryId) return primaryId === targetAdvisorId;
       const list = apptsByPhone[normPhone] || [];
       if (list.some((a) => a.advisorId === targetAdvisorId)) return true;
       if (custObj?.advisorId === targetAdvisorId) return true;
@@ -135,7 +157,7 @@ export default function RetentionRadarView({
       const remaining = Number(c.remainingSessions ?? 0);
       if (total <= 0 || remaining > 2) return;
 
-      const normPhone = normalizeContact(c.phone || c.id || '');
+      const normPhone = canonicalContactId(c.phone || c.id || '');
       if (!normPhone || seenLowPhones.has(normPhone)) return;
       if (!matchesAdvisorScope(normPhone, c)) return;
 
@@ -144,13 +166,18 @@ export default function RetentionRadarView({
 
       seenLowPhones.add(normPhone);
       const visitInfo = getLastVisitInfo(normPhone, c);
+      const primaryAdv = primaryAdvisorByPhone[normPhone];
       lowBalance.push({
         phone: normPhone,
         name: c.name || (apptsByPhone[normPhone]?.[0]?.name) || '未命名客戶',
         totalSessions: total,
         remainingSessions: remaining,
         lastVisitDate: visitInfo.lastVisitDate,
-        lastAdvisorName: visitInfo.lastAdvisorName
+        lastAdvisorName: visitInfo.lastAdvisorName,
+        primaryAdvisorId: primaryAdv?.id || '',
+        primaryAdvisorName: primaryAdv?.name || '',
+        guardianName: String(c.guardianName || '').trim(),
+        guardianPhone: normalizeContact(c.guardianPhone || '')
       });
     });
 
@@ -201,6 +228,7 @@ export default function RetentionRadarView({
       if (phase === 'active') activeCount += 1;
       else maintCount += 1;
 
+      const primaryAdv = primaryAdvisorByPhone[normPhone];
       overdue.push({
         phone: normPhone,
         name: custObj?.name || latest.name || '未命名客戶',
@@ -210,6 +238,10 @@ export default function RetentionRadarView({
         lastService: latest.serviceType || '',
         lastAdvisorId: latest.advisorId || '',
         lastAdvisorName: latest.advisorName || '',
+        primaryAdvisorId: primaryAdv?.id || '',
+        primaryAdvisorName: primaryAdv?.name || '',
+        guardianName: String(custObj?.guardianName || latest.guardianName || '').trim(),
+        guardianPhone: normalizeContact(custObj?.guardianPhone || latest.guardianPhone || ''),
         remainingSessions: Number(custObj?.remainingSessions) || 0
       });
     });
@@ -230,7 +262,7 @@ export default function RetentionRadarView({
       const bDay = Number(match[2]);
       if (bMonth !== currentMonthNum) return;
 
-      const normPhone = normalizeContact(c.phone || c.id || '');
+      const normPhone = canonicalContactId(c.phone || c.id || '');
       if (!normPhone || seenBirthdayPhones.has(normPhone)) return;
       if (!matchesAdvisorScope(normPhone, c)) return;
 
@@ -239,6 +271,7 @@ export default function RetentionRadarView({
 
       seenBirthdayPhones.add(normPhone);
       const visitInfo = getLastVisitInfo(normPhone, c);
+      const primaryAdv = primaryAdvisorByPhone[normPhone];
       birthdays.push({
         phone: normPhone,
         name: c.name || (apptsByPhone[normPhone]?.[0]?.name) || '未命名客戶',
@@ -248,7 +281,11 @@ export default function RetentionRadarView({
         lastVisitDate: visitInfo.lastVisitDate,
         lastService: visitInfo.lastService,
         lastAdvisorId: visitInfo.lastAdvisorId,
-        lastAdvisorName: visitInfo.lastAdvisorName
+        lastAdvisorName: visitInfo.lastAdvisorName,
+        primaryAdvisorId: primaryAdv?.id || '',
+        primaryAdvisorName: primaryAdv?.name || '',
+        guardianName: String(c.guardianName || '').trim(),
+        guardianPhone: normalizeContact(c.guardianPhone || '')
       });
     });
 
@@ -267,41 +304,42 @@ export default function RetentionRadarView({
       maintenanceOverdueCount: maintCount,
       birthdayList: birthdays
     };
-  }, [appointments, customers, customerMemos, isBossOrAdmin, advisorFilter, currentUser, todayStr]);
+  }, [appointments, customers, customerMemos, teamMembers, isBossOrAdmin, advisorFilter, currentUser, todayStr]);
+
+  const matchesKeyword = (item, kw) => {
+    if (!kw) return true;
+    const canonKw = canonicalContactId(kw).toLowerCase();
+    return (
+      item.name.toLowerCase().includes(kw) ||
+      item.phone.toLowerCase().includes(canonKw) ||
+      formatClientContactDisplay(item.phone).toLowerCase().includes(kw) ||
+      (item.primaryAdvisorName || '').toLowerCase().includes(kw) ||
+      (item.guardianName || '').toLowerCase().includes(kw) ||
+      (item.guardianPhone || '').toLowerCase().includes(kw.replace(/\D/g, '') || '__none__')
+    );
+  };
 
   const keyword = searchKeyword.trim().toLowerCase();
-  const filteredLowBalance = useMemo(() => {
-    if (!keyword) return lowBalanceList;
-    return lowBalanceList.filter(
-      (item) =>
-        item.name.toLowerCase().includes(keyword) ||
-        item.phone.toLowerCase().includes(keyword)
-    );
-  }, [lowBalanceList, keyword]);
+  const filteredLowBalance = useMemo(
+    () => (keyword ? lowBalanceList.filter((item) => matchesKeyword(item, keyword)) : lowBalanceList),
+    [lowBalanceList, keyword]
+  );
 
-  const filteredOverdue = useMemo(() => {
-    if (!keyword) return overdueList;
-    return overdueList.filter(
-      (item) =>
-        item.name.toLowerCase().includes(keyword) ||
-        item.phone.toLowerCase().includes(keyword)
-    );
-  }, [overdueList, keyword]);
+  const filteredOverdue = useMemo(
+    () => (keyword ? overdueList.filter((item) => matchesKeyword(item, keyword)) : overdueList),
+    [overdueList, keyword]
+  );
 
-  const filteredBirthdays = useMemo(() => {
-    if (!keyword) return birthdayList;
-    return birthdayList.filter(
-      (item) =>
-        item.name.toLowerCase().includes(keyword) ||
-        item.phone.toLowerCase().includes(keyword)
-    );
-  }, [birthdayList, keyword]);
+  const filteredBirthdays = useMemo(
+    () => (keyword ? birthdayList.filter((item) => matchesKeyword(item, keyword)) : birthdayList),
+    [birthdayList, keyword]
+  );
 
   const openMedicalForPhone = (phone) =>
     openWithSso(db, {
       targetBaseUrl: SUITE_URLS.medical,
       user: currentUser,
-      params: { phone: normalizeContact(phone) }
+      params: { phone: canonicalContactId(phone) }
     });
 
   const buildRenewalMessage = (item) =>
@@ -324,24 +362,40 @@ export default function RetentionRadarView({
             <Radar className="text-[#9aa486]" /> CRM 留存與續約雷達
           </h3>
           <p className="text-xs text-slate-500 mt-1">
-            自動偵測低堂數待續約客戶與逾期未回訪名單，一鍵啟動關懷、儲值與代客預約
+            自動偵測低堂數待續約客戶與逾期未回訪名單，依主顧問歸屬快速關懷、儲值與代客預約
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap">
           {isBossOrAdmin && (
-            <select
-              value={advisorFilter}
-              onChange={(e) => setAdvisorFilter(e.target.value)}
-              className="px-3 py-2 text-xs font-bold bg-white border border-stone-200/80 rounded-xl shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] outline-none focus:ring-2 focus:ring-[#e3b5a1]/60 text-[#192039]"
-            >
-              <option value="all">👥 全部顧問客戶</option>
-              {teamMembers.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  setAdvisorFilter((prev) => (prev === currentUser?.id ? 'all' : currentUser?.id || 'all'))
+                }
+                className={`px-3 py-2 text-xs font-black rounded-xl border transition-all ${
+                  advisorFilter === currentUser?.id
+                    ? 'bg-[#192039] text-[#e3b5a1] border-[#192039] shadow-sm'
+                    : 'bg-white text-[#7c5340] border-[#e3b5a1] hover:bg-[#faf1ec]'
+                }`}
+              >
+                ⭐ 我的個案
+              </button>
+              <select
+                value={advisorFilter}
+                onChange={(e) => setAdvisorFilter(e.target.value)}
+                className="px-3 py-2 text-xs font-bold bg-white border border-stone-200/80 rounded-xl shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] outline-none focus:ring-2 focus:ring-[#e3b5a1]/60 text-[#192039]"
+              >
+                <option value="all">👥 全部主顧問</option>
+                {bookableAdvisors.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+                <option value="unassigned">❔ 尚未指派主顧問</option>
+              </select>
+            </>
           )}
           <div className="relative">
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -349,8 +403,8 @@ export default function RetentionRadarView({
               type="text"
               value={searchKeyword}
               onChange={(e) => setSearchKeyword(e.target.value)}
-              placeholder="搜尋姓名或電話..."
-              className="pl-8 pr-3 py-2 text-xs font-bold bg-white border border-stone-200/80 rounded-xl shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] text-[#192039] outline-none focus:ring-2 focus:ring-[#e3b5a1]/60 focus:border-[#192039] w-44 sm:w-52"
+              placeholder="搜尋姓名、號碼、SR-0001 或主顧問..."
+              className="pl-8 pr-3 py-2 text-xs font-bold bg-white border border-stone-200/80 rounded-xl shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] text-[#192039] outline-none focus:ring-2 focus:ring-[#e3b5a1]/60 focus:border-[#192039] w-52 sm:w-64"
             />
           </div>
         </div>
@@ -497,6 +551,7 @@ export default function RetentionRadarView({
               {filteredLowBalance.map((item) => {
                 const copyId = `renew-${item.phone}`;
                 const isCopied = copiedKey === copyId;
+                const typeMeta = getContactTypeMeta(item.phone);
                 return (
                   <div
                     key={item.phone}
@@ -506,7 +561,15 @@ export default function RetentionRadarView({
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-black text-base text-[#192039]">{item.name}</span>
                         <span className="text-xs text-slate-500 font-mono bg-[#f6f5f0] border border-stone-200/80 px-2 py-0.5 rounded-md tabular-nums">
-                          {item.phone}
+                          {formatClientContactDisplay(item.phone)}
+                        </span>
+                        {typeMeta.badge && (
+                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#f2ede3] text-[#192039] border border-stone-300">
+                            {typeMeta.badge}
+                          </span>
+                        )}
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#f2ede3] text-[#7c5340] border border-stone-300">
+                          主顧問：{item.primaryAdvisorName || '未指派'}
                         </span>
                         <span
                           className={`text-xs font-black px-2.5 py-0.5 rounded-full border tabular-nums ${
@@ -527,6 +590,16 @@ export default function RetentionRadarView({
                       <div className="text-xs text-slate-500 flex items-center gap-3 flex-wrap tabular-nums">
                         <span>最近到店：{item.lastVisitDate || '尚無紀錄'}</span>
                         {item.lastAdvisorName && <span>上次顧問：{item.lastAdvisorName}</span>}
+                        {item.guardianPhone && (
+                          <a
+                            href={`tel:${item.guardianPhone}`}
+                            className="inline-flex items-center gap-1 font-bold text-[#7c5340] hover:underline"
+                          >
+                            <Phone size={11} />
+                            家屬{item.guardianName ? `（${item.guardianName}）` : ''}{' '}
+                            {formatClientContactDisplay(item.guardianPhone)}
+                          </a>
+                        )}
                       </div>
                     </div>
 
@@ -595,6 +668,7 @@ export default function RetentionRadarView({
               {filteredOverdue.map((item) => {
                 const copyId = `overdue-${item.phone}`;
                 const isCopied = copiedKey === copyId;
+                const typeMeta = getContactTypeMeta(item.phone);
                 return (
                   <div
                     key={item.phone}
@@ -604,7 +678,15 @@ export default function RetentionRadarView({
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-black text-base text-[#192039]">{item.name}</span>
                         <span className="text-xs text-slate-500 font-mono bg-[#f6f5f0] border border-stone-200/80 px-2 py-0.5 rounded-md tabular-nums">
-                          {item.phone}
+                          {formatClientContactDisplay(item.phone)}
+                        </span>
+                        {typeMeta.badge && (
+                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#f2ede3] text-[#192039] border border-stone-300">
+                            {typeMeta.badge}
+                          </span>
+                        )}
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#f2ede3] text-[#7c5340] border border-stone-300">
+                          主顧問：{item.primaryAdvisorName || '未指派'}
                         </span>
                         {item.phase === 'active' ? (
                           <span className="text-xs font-black bg-rose-50 text-rose-700 border border-rose-200 px-2.5 py-0.5 rounded-full">
@@ -627,7 +709,17 @@ export default function RetentionRadarView({
                       <div className="text-xs text-slate-500 flex items-center gap-3 flex-wrap tabular-nums">
                         <span>上次到店：{item.lastVisitDate}</span>
                         {item.lastService && <span>項目：{item.lastService}</span>}
-                        {item.lastAdvisorName && <span>顧問：{item.lastAdvisorName}</span>}
+                        {item.lastAdvisorName && <span>上次顧問：{item.lastAdvisorName}</span>}
+                        {item.guardianPhone && (
+                          <a
+                            href={`tel:${item.guardianPhone}`}
+                            className="inline-flex items-center gap-1 font-bold text-[#7c5340] hover:underline"
+                          >
+                            <Phone size={11} />
+                            家屬{item.guardianName ? `（${item.guardianName}）` : ''}{' '}
+                            {formatClientContactDisplay(item.guardianPhone)}
+                          </a>
+                        )}
                       </div>
                     </div>
 
@@ -652,7 +744,7 @@ export default function RetentionRadarView({
                             name: item.name,
                             phone: item.phone,
                             serviceType: item.lastService,
-                            advisorId: item.lastAdvisorId || currentUser?.id || ''
+                            advisorId: item.primaryAdvisorId || item.lastAdvisorId || currentUser?.id || ''
                           })
                         }
                         className="text-xs bg-[#9aa486] hover:bg-[#849070] text-white px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 shadow-sm transition-all"
@@ -703,6 +795,7 @@ export default function RetentionRadarView({
               {filteredBirthdays.map((item) => {
                 const copyId = `bday-${item.phone}`;
                 const isCopied = copiedKey === copyId;
+                const typeMeta = getContactTypeMeta(item.phone);
                 return (
                   <div
                     key={item.phone}
@@ -712,7 +805,15 @@ export default function RetentionRadarView({
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-black text-base text-[#192039]">{item.name}</span>
                         <span className="text-xs text-slate-500 font-mono bg-[#f6f5f0] border border-stone-200/80 px-2 py-0.5 rounded-md tabular-nums">
-                          {item.phone}
+                          {formatClientContactDisplay(item.phone)}
+                        </span>
+                        {typeMeta.badge && (
+                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#f2ede3] text-[#192039] border border-stone-300">
+                            {typeMeta.badge}
+                          </span>
+                        )}
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#f2ede3] text-[#7c5340] border border-stone-300">
+                          主顧問：{item.primaryAdvisorName || '未指派'}
                         </span>
                         <span className="text-xs font-black bg-[#faf1ec] text-[#7c5340] border border-[#e3b5a1] px-2.5 py-0.5 rounded-full tabular-nums">
                           🎂 {item.birthMonthDay}
@@ -733,7 +834,17 @@ export default function RetentionRadarView({
                       </div>
                       <div className="text-xs text-slate-500 flex items-center gap-3 flex-wrap tabular-nums">
                         <span>最近到店：{item.lastVisitDate || '尚無紀錄'}</span>
-                        {item.lastAdvisorName && <span>顧問：{item.lastAdvisorName}</span>}
+                        {item.lastAdvisorName && <span>上次顧問：{item.lastAdvisorName}</span>}
+                        {item.guardianPhone && (
+                          <a
+                            href={`tel:${item.guardianPhone}`}
+                            className="inline-flex items-center gap-1 font-bold text-[#7c5340] hover:underline"
+                          >
+                            <Phone size={11} />
+                            家屬{item.guardianName ? `（${item.guardianName}）` : ''}{' '}
+                            {formatClientContactDisplay(item.guardianPhone)}
+                          </a>
+                        )}
                       </div>
                     </div>
 
@@ -758,7 +869,7 @@ export default function RetentionRadarView({
                             name: item.name,
                             phone: item.phone,
                             serviceType: item.lastService,
-                            advisorId: item.lastAdvisorId || currentUser?.id || ''
+                            advisorId: item.primaryAdvisorId || item.lastAdvisorId || currentUser?.id || ''
                           })
                         }
                         className="text-xs bg-[#9aa486] hover:bg-[#849070] text-white px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 shadow-sm transition-all"

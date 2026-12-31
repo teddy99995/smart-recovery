@@ -1,9 +1,12 @@
 import { useState, useMemo } from 'react';
 import {
-  BellRing, CheckCircle2, Copy, Check, ChevronDown, ChevronUp, MessageCircle, Calendar
+  BellRing, CheckCircle2, Copy, Check, ChevronDown, ChevronUp, MessageCircle, Calendar, Phone
 } from 'lucide-react';
 import {
   normalizeContact,
+  canonicalContactId,
+  formatClientContactDisplay,
+  getContactTypeMeta,
   getLocalDateStr,
   getDayLabel,
   copyToClipboard,
@@ -61,9 +64,18 @@ export default function TomorrowRemindersCard({
   const allDone = unremindedCount === 0;
 
   const handleCopyAndMark = async (appt) => {
-    const normPhone = normalizeContact(appt.phone || '');
-    const customer = normPhone ? customerByNormPhone[normPhone] : null;
-    const text = buildTomorrowReminderText(appt, customer);
+    const canonPhone = canonicalContactId(appt.phone || '');
+    const customer = canonPhone
+      ? customerByNormPhone[canonPhone] || customerByNormPhone[normalizeContact(appt.phone || '')]
+      : null;
+    const contactMeta = getContactTypeMeta(canonPhone);
+    const isElderNoPhone = Boolean(
+      appt.noPhone || customer?.noPhone || contactMeta.type === 'member_code'
+    );
+    const isLandline = contactMeta.type === 'landline';
+    const guardianPhone = normalizeContact(appt.guardianPhone || customer?.guardianPhone || '');
+    const useGuardianCopy = isElderNoPhone || (isLandline && Boolean(guardianPhone));
+    const text = buildTomorrowReminderText(appt, customer, { forGuardian: useGuardianCopy });
     const ok = await copyToClipboard(text);
     if (ok) {
       setCopiedId(appt.id);
@@ -131,7 +143,7 @@ export default function TomorrowRemindersCard({
               </span>
             </div>
             <p className={`text-[11px] font-semibold mt-0.5 ${allDone ? 'text-[#5c674c]' : 'text-white/70'}`}>
-              每日 13:30 自動透過 LINE OA 推播給已綁定客戶
+              每日 13:30 自動透過 LINE OA 推播給已綁定客戶（無手機長輩自動提示改聯絡家屬）
             </p>
           </div>
         </div>
@@ -165,8 +177,20 @@ export default function TomorrowRemindersCard({
       {isExpanded && (
         <div className="p-3 sm:p-4 bg-[#faf9f6] divide-y divide-stone-200/70">
           {tomorrowList.map((appt) => {
+            const canonPhone = canonicalContactId(appt.phone || '');
             const normPhone = normalizeContact(appt.phone || '');
-            const customer = normPhone ? customerByNormPhone[normPhone] : null;
+            const customer = canonPhone
+              ? customerByNormPhone[canonPhone] || customerByNormPhone[normPhone]
+              : null;
+            const contactMeta = getContactTypeMeta(canonPhone);
+            const isElderNoPhone = Boolean(
+              appt.noPhone || customer?.noPhone || contactMeta.type === 'member_code'
+            );
+            const isLandline = contactMeta.type === 'landline';
+            const guardianName = String(appt.guardianName || customer?.guardianName || '').trim();
+            const guardianPhone = normalizeContact(appt.guardianPhone || customer?.guardianPhone || '');
+            const useGuardianCopy = isElderNoPhone || (isLandline && Boolean(guardianPhone));
+
             const isLineBound = Boolean(customer?.lineUserId);
             const isAutoReminded = appt.remindedBy === 'LINE OA 自動推播';
             const isFirstTime = appt.isFirstTime === 'yes' || appt.customerType === '首次評估';
@@ -184,13 +208,18 @@ export default function TomorrowRemindersCard({
                       {appt.exactDisplayTime || appt.timeSlots?.[0] || '未定時段'}
                     </span>
                     <span className="font-black text-sm text-[#192039]">{appt.name}</span>
+                    {contactMeta.badge && (
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-[#f2ede3] text-[#192039] border border-stone-300">
+                        {contactMeta.badge}
+                      </span>
+                    )}
                     {isLineBound ? (
                       <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#06C755]/15 text-[#059441] border border-[#06C755]/25">
                         <span>💚 已綁 LINE OA</span>
                         {isBossOrAdmin && onUnbindLine && (
                           <button
                             type="button"
-                            onClick={() => onUnbindLine(normPhone, appt.name || normPhone)}
+                            onClick={() => onUnbindLine(canonPhone || normPhone, appt.name || canonPhone)}
                             className="ml-0.5 px-1.5 py-0.5 rounded-full bg-white/90 hover:bg-rose-50 text-rose-600 border border-rose-200/80 text-[10px] font-black transition-colors"
                             title="僅管理員／執行長可用：解除此客戶的官方 LINE 綁定"
                           >
@@ -198,6 +227,20 @@ export default function TomorrowRemindersCard({
                           </button>
                         )}
                       </span>
+                    ) : isElderNoPhone || isLandline ? (
+                      guardianPhone ? (
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#faf1ec] text-[#7c5340] border border-[#e3b5a1] tabular-nums">
+                          👨‍👩‍👧 改聯絡家屬{guardianName ? `（${guardianName}）` : ''} {formatClientContactDisplay(guardianPhone)}
+                        </span>
+                      ) : isLandline ? (
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 tabular-nums">
+                          📞 市話（{formatClientContactDisplay(canonPhone)}）需致電提醒
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
+                          🪪 無手機・尚未填家屬電話
+                        </span>
+                      )
                     ) : (
                       <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-stone-200/70 text-slate-500">
                         未綁 LINE（需手動提醒）
@@ -234,6 +277,23 @@ export default function TomorrowRemindersCard({
                 </div>
 
                 <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                  {(isElderNoPhone || isLandline) && guardianPhone ? (
+                    <a
+                      href={`tel:${guardianPhone}`}
+                      className="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-[#9aa486] hover:bg-[#849070] text-white transition-colors flex items-center gap-1 shadow-sm"
+                      title={`撥打給家屬${guardianName ? `（${guardianName}）` : ''}`}
+                    >
+                      <Phone size={12} /> 撥打家屬
+                    </a>
+                  ) : isLandline ? (
+                    <a
+                      href={`tel:${canonPhone}`}
+                      className="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-[#9aa486] hover:bg-[#849070] text-white transition-colors flex items-center gap-1 shadow-sm"
+                      title="撥打市話提醒"
+                    >
+                      <Phone size={12} /> 撥打市話
+                    </a>
+                  ) : null}
                   <button
                     type="button"
                     onClick={() => handleCopyAndMark(appt)}
@@ -249,9 +309,13 @@ export default function TomorrowRemindersCard({
                     <span>
                       {isCopied
                         ? '已複製並標記'
-                        : appt.isReminded
-                        ? '再次複製提醒'
-                        : '複製明日提醒'}
+                        : useGuardianCopy
+                          ? appt.isReminded
+                            ? '再次複製家屬提醒'
+                            : '複製家屬提醒'
+                          : appt.isReminded
+                            ? '再次複製提醒'
+                            : '複製明日提醒'}
                     </span>
                   </button>
                   <a

@@ -210,7 +210,14 @@ export default function App() {
   const [loginForm, setLoginForm] = useState({ account: '', password: '' });
   const [showPwdModal, setShowPwdModal] = useState(false);
   const [userNewPwd, setUserNewPwd] = useState('');
-  const [appMode, setAppMode] = useState('booking');
+  const [appMode, setAppMode] = useState(() => {
+    try {
+      const p = new URLSearchParams(window.location.search);
+      return p.get('tab') === 'passport' && !p.get('sso') ? 'tracking' : 'booking';
+    } catch {
+      return 'booking';
+    }
+  });
   const [adminTab, setAdminTab] = useState('appointments');
   const [showMobileMoreSheet, setShowMobileMoreSheet] = useState(false);
   const deepLinkProcessedRef = useRef(false);
@@ -249,8 +256,22 @@ export default function App() {
   const [successData, setSuccessData] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const [clientSearchPhone, setClientSearchPhone] = useState('');
-  const [clientVerifyName, setClientVerifyName] = useState('');
+  const [clientSearchPhone, setClientSearchPhone] = useState(() => {
+    try {
+      const p = new URLSearchParams(window.location.search);
+      return p.get('tab') === 'passport' ? p.get('phone') || '' : '';
+    } catch {
+      return '';
+    }
+  });
+  const [clientVerifyName, setClientVerifyName] = useState(() => {
+    try {
+      const p = new URLSearchParams(window.location.search);
+      return p.get('tab') === 'passport' ? p.get('name') || '' : '';
+    } catch {
+      return '';
+    }
+  });
   const [rememberDevice, setRememberDevice] = useState(true);
   const [hasSavedDeviceInfo, setHasSavedDeviceInfo] = useState(() =>
     Boolean(savedInfo.name || savedInfo.phone)
