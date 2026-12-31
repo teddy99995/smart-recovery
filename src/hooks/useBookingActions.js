@@ -191,6 +191,7 @@ export function useBookingActions(ctx) {
           advisorId: rebookFormData.consultant,
           advisorName: finalAdvisorName,
           customerType: customerTypeStr,
+          isNewClient: isFirstTime === 'yes',
           serviceType: rebookFormData.service,
           date: rebookFormData.date,
           timeSlots: chosenSlots,
@@ -230,6 +231,7 @@ export function useBookingActions(ctx) {
             advisorName: finalAdvisorName,
             service: rebookFormData.service,
             isFirstTime,
+            isNewClient: isFirstTime === 'yes',
             intakeUrl,
             needs: customNeeds
           });

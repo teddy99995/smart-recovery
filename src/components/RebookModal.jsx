@@ -1,12 +1,34 @@
-import { useState } from 'react';
-import { CalendarPlus, Clock, Copy, Check, MessageCircle, Link2 } from 'lucide-react';
-import { getLocalDateStr, getDayLabel, copyToClipboard, sortTimeSlots } from '../utils/shared';
+import { useState, useMemo } from 'react';
+import {
+  CalendarPlus,
+  Clock,
+  Copy,
+  Check,
+  MessageCircle,
+  Link2,
+  Search,
+  UserPlus,
+  AlertTriangle,
+  Phone,
+  Sparkles,
+  UserCheck,
+  X
+} from 'lucide-react';
+import {
+  getLocalDateStr,
+  getDayLabel,
+  copyToClipboard,
+  sortTimeSlots,
+  normalizeContact
+} from '../utils/shared';
 import { showToast } from '../utils/uiFeedback';
 import {
+  BOOKING_PLANS,
   REBOOK_PLAN_LIST,
   getBookingPlanByKey,
   getRequiredSlotsForBooking,
-  formatBookingTimeRange
+  formatBookingTimeRange,
+  getAppointmentDurationMinutes
 } from '../utils/bookingSlots';
 
 const getContiguousRunFrom = (startSlot, availableSlots, count) => {
@@ -23,6 +45,37 @@ const getContiguousRunFrom = (startSlot, availableSlots, count) => {
   return candidate;
 };
 
+const formatPhoneParts = (raw) => {
+  const digits = normalizeContact(raw);
+  if (/^09\d{8}$/.test(digits)) {
+    return {
+      full: `${digits.slice(0, 4)}-${digits.slice(4, 7)}-${digits.slice(7)}`,
+      prefix: `${digits.slice(0, 4)}-${digits.slice(4, 6)}`,
+      last4: digits.slice(6)
+    };
+  }
+  const clean = String(raw || digits || '').trim();
+  if (clean.length > 4) {
+    return {
+      full: clean,
+      prefix: clean.slice(0, -4),
+      last4: clean.slice(-4)
+    };
+  }
+  return { full: clean, prefix: '', last4: clean };
+};
+
+const extractBirthYear = (birthday) => {
+  const m = String(birthday || '').match(/(\d{4})/);
+  return m ? m[1] : '';
+};
+
+const getReturningPlanForDuration = (preferredDuration) => {
+  if (preferredDuration === 30) return BOOKING_PLANS.RETURN_30;
+  if (preferredDuration === 90) return BOOKING_PLANS.RETURN_90;
+  return BOOKING_PLANS.RETURN_60;
+};
+
 export default function RebookModal({
   isOpen,
   onClose,
@@ -32,15 +85,181 @@ export default function RebookModal({
   setRebookFormData,
   rebookAvailableSlots,
   teamMembers,
+  customers = [],
+  customerByNormPhone = {},
+  appointments = [],
   isRebooking,
   onSubmit,
   rebookSuccessInfo = null,
   onClearSuccess
 }) {
   const [copiedType, setCopiedType] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [activeField, setActiveField] = useState('name');
+  const [forcedNewClient, setForcedNewClient] = useState(false);
+  const [planTouchedByUser, setPlanTouchedByUser] = useState(false);
+
+  const directoryData = useMemo(() => {
+    const map = new Map();
+    customers.forEach((c) => {
+      const norm = normalizeContact(c.phone || c.id || '');
+      if (!norm) return;
+      const holderNorm = normalizeContact(c.sharedPackageHolderPhone || '');
+      const holderCust = holderNorm ? customerByNormPhone[holderNorm] : null;
+      map.set(norm, {
+        norm,
+        name: String(c.name || '').trim() || '未命名客戶',
+        phone: c.phone || c.id || norm,
+        remainingSessions: Number(c.remainingSessions || 0),
+        sharedHolderName: holderCust?.name || c.sharedPackageHolderName || '',
+        lineBound: Boolean(c.lineUserId),
+        birthYear: extractBirthYear(c.birthday),
+        visitCount: 0,
+        lastDate: String(c.lastVisitDate || ''),
+        lastAdvisorId: '',
+        lastAdvisorName: '',
+        lastDurationMinutes: 0
+      });
+    });
+
+    appointments.forEach((a) => {
+      if (!a || a.status === '已取消') return;
+      const norm = normalizeContact(a.phone || '');
+      if (!norm) return;
+      const apptDate = String(a.date || '');
+      const apptDur = getAppointmentDurationMinutes(a) || 0;
+      const existing = map.get(norm);
+      if (!existing) {
+        map.set(norm, {
+          norm,
+          name: String(a.name || '').trim() || '預約客戶',
+          phone: a.phone || norm,
+          remainingSessions: 0,
+          sharedHolderName: '',
+          lineBound: false,
+          birthYear: '',
+          visitCount: 1,
+          lastDate: apptDate,
+          lastAdvisorId: a.advisorId || '',
+          lastAdvisorName: a.advisorName || '',
+          lastDurationMinutes: apptDur
+        });
+      } else {
+        existing.visitCount += 1;
+        if (apptDate && apptDate >= (existing.lastDate || '')) {
+          existing.lastDate = apptDate;
+          if (a.advisorId) existing.lastAdvisorId = a.advisorId;
+          if (a.advisorName) existing.lastAdvisorName = a.advisorName;
+          if (apptDur > 0) existing.lastDurationMinutes = apptDur;
+        }
+      }
+    });
+
+    const list = Array.from(map.values()).sort((a, b) =>
+      String(b.lastDate || '').localeCompare(String(a.lastDate || ''))
+    );
+
+    const nameCounts = new Map();
+    list.forEach((item) => {
+      const key = item.name.trim().toLowerCase();
+      if (!key) return;
+      nameCounts.set(key, (nameCounts.get(key) || 0) + 1);
+    });
+
+    return { list, byNorm: map, nameCounts };
+  }, [customers, customerByNormPhone, appointments]);
+
+  const liveMatches = useMemo(() => {
+    const rawName = String(rebookCustomer?.name || '').trim();
+    const cleanName = rawName === '現場客' ? '' : rawName;
+    const rawPhone = String(rebookCustomer?.phone || '');
+    const phoneDigits = rawPhone.replace(/\D/g, '');
+
+    const primaryIsPhone = activeField === 'phone';
+    let mode = '';
+    let qText = '';
+    let qDigits = '';
+
+    if (primaryIsPhone && phoneDigits.length > 0) {
+      mode = 'phone';
+      qDigits = phoneDigits;
+    } else if (!primaryIsPhone && cleanName.length > 0) {
+      mode = 'name';
+      qText = cleanName.toLowerCase();
+      qDigits = cleanName.replace(/\D/g, '');
+    } else if (cleanName.length > 0) {
+      mode = 'name';
+      qText = cleanName.toLowerCase();
+      qDigits = cleanName.replace(/\D/g, '');
+    } else if (phoneDigits.length > 0) {
+      mode = 'phone';
+      qDigits = phoneDigits;
+    } else {
+      return [];
+    }
+
+    const filtered = directoryData.list.filter((item) => {
+      if (mode === 'phone') {
+        return item.norm.includes(qDigits);
+      }
+      const nameHit = item.name.toLowerCase().includes(qText);
+      const digitHit = qDigits.length > 0 && item.norm.includes(qDigits);
+      return nameHit || digitHit;
+    });
+
+    return filtered
+      .sort((a, b) => {
+        if (mode === 'phone') {
+          const aExact = a.norm === qDigits ? 0 : a.norm.endsWith(qDigits) ? 1 : 2;
+          const bExact = b.norm === qDigits ? 0 : b.norm.endsWith(qDigits) ? 1 : 2;
+          if (aExact !== bExact) return aExact - bExact;
+        } else {
+          const aLower = a.name.toLowerCase();
+          const bLower = b.name.toLowerCase();
+          const aRank = aLower === qText ? 0 : aLower.startsWith(qText) ? 1 : 2;
+          const bRank = bLower === qText ? 0 : bLower.startsWith(qText) ? 1 : 2;
+          if (aRank !== bRank) return aRank - bRank;
+        }
+        return String(b.lastDate || '').localeCompare(String(a.lastDate || ''));
+      })
+      .slice(0, 12);
+  }, [directoryData, rebookCustomer?.name, rebookCustomer?.phone, activeField]);
+
+  const hasDuplicateNamesInMatches = useMemo(() => {
+    const seen = new Set();
+    for (let i = 0; i < liveMatches.length; i += 1) {
+      const key = liveMatches[i].name.trim().toLowerCase();
+      if (!key) continue;
+      if ((directoryData.nameCounts.get(key) || 0) > 1 || seen.has(key)) return true;
+      seen.add(key);
+    }
+    return false;
+  }, [liveMatches, directoryData.nameCounts]);
+
   if (!isOpen) return null;
 
   const bookableAdvisors = (teamMembers || []).filter((m) => m.role !== 'staff');
+  const trimmedName = String(rebookCustomer?.name || '').trim();
+  const isPlaceholderName = trimmedName === '現場客';
+  const normInputPhone = normalizeContact(rebookCustomer?.phone || '');
+  const isFullMobileInput = /^09\d{8}$/.test(normInputPhone);
+  const exactPhoneClient = isFullMobileInput ? directoryData.byNorm.get(normInputPhone) || null : null;
+
+  const isAutoNewClient =
+    !exactPhoneClient &&
+    (forcedNewClient ||
+      isFullMobileInput ||
+      (Boolean(trimmedName) && !isPlaceholderName && !normInputPhone && liveMatches.length === 0));
+
+  const showDropdown =
+    searchOpen &&
+    liveMatches.length > 0 &&
+    !(
+      exactPhoneClient &&
+      !isPlaceholderName &&
+      trimmedName.toLowerCase() === exactPhoneClient.name.toLowerCase() &&
+      liveMatches.length === 1
+    );
 
   const handleCopyText = async (text, type, toastMsg) => {
     const ok = await copyToClipboard(text);
@@ -49,6 +268,113 @@ export default function RebookModal({
       showToast(toastMsg, 'success');
       setTimeout(() => setCopiedType(''), 2500);
     }
+  };
+
+  const applyAutoPlan = (targetMode, preferredDuration = 0, forceOverride = false) => {
+    if (!forceOverride && planTouchedByUser) return;
+    const targetPlan =
+      targetMode === 'returning'
+        ? getReturningPlanForDuration(preferredDuration)
+        : BOOKING_PLANS.FIRST_40;
+
+    setRebookFormData((prev) => {
+      if (
+        prev.planKey === targetPlan.key &&
+        prev.isFirstTime === targetPlan.isFirstTime &&
+        Number(prev.durationMinutes) === targetPlan.durationMinutes
+      ) {
+        return prev;
+      }
+      const prevSlots = sortTimeSlots(prev.timeSlots);
+      let nextSlots = [];
+      if (prevSlots.length > 0) {
+        const autoRun = getContiguousRunFrom(
+          prevSlots[0],
+          rebookAvailableSlots,
+          targetPlan.requiredSlots
+        );
+        nextSlots = autoRun || [];
+      }
+      return {
+        ...prev,
+        planKey: targetPlan.key,
+        isFirstTime: targetPlan.isFirstTime,
+        durationMinutes: targetPlan.durationMinutes,
+        service: targetPlan.serviceType,
+        timeSlots: nextSlots
+      };
+    });
+  };
+
+  const handlePickExistingCustomer = (item) => {
+    setRebookCustomer({ name: item.name, phone: item.norm });
+    setSearchOpen(false);
+    setForcedNewClient(false);
+    applyAutoPlan('returning', item.lastDurationMinutes);
+    if (
+      !rebookFormData.consultant &&
+      item.lastAdvisorId &&
+      bookableAdvisors.some((m) => m.id === item.lastAdvisorId)
+    ) {
+      setRebookFormData((prev) => ({ ...prev, consultant: item.lastAdvisorId }));
+    }
+  };
+
+  const handleNameChange = (val) => {
+    setRebookCustomer({ ...rebookCustomer, name: val });
+    setActiveField('name');
+    setSearchOpen(true);
+    setForcedNewClient(false);
+
+    const nextTrim = val.trim();
+    if (!nextTrim || nextTrim === '現場客') return;
+    if (exactPhoneClient) return;
+
+    const lower = nextTrim.toLowerCase();
+    const digits = nextTrim.replace(/\D/g, '');
+    const anyHit = directoryData.list.some(
+      (item) =>
+        item.name.toLowerCase().includes(lower) ||
+        (digits.length > 0 && item.norm.includes(digits))
+    );
+    if (!anyHit && !isFullMobileInput) {
+      applyAutoPlan('new');
+    }
+  };
+
+  const handlePhoneChange = (val) => {
+    setRebookCustomer({ ...rebookCustomer, phone: val });
+    setActiveField('phone');
+    setSearchOpen(true);
+    setForcedNewClient(false);
+
+    const digits = normalizeContact(val);
+    if (/^09\d{8}$/.test(digits)) {
+      const matched = directoryData.byNorm.get(digits);
+      if (matched) {
+        applyAutoPlan('returning', matched.lastDurationMinutes);
+      } else {
+        applyAutoPlan('new');
+      }
+    }
+  };
+
+  const handleChooseNewWithSameName = () => {
+    setForcedNewClient(true);
+    setSearchOpen(false);
+    setPlanTouchedByUser(false);
+    if (exactPhoneClient) {
+      setRebookCustomer({ ...rebookCustomer, phone: '' });
+    }
+    applyAutoPlan('new', 0, true);
+    showToast('已標記為同名新客（首次評估），請輸入此新客的聯絡電話', 'info');
+  };
+
+  const handleClearCustomerFields = () => {
+    setRebookCustomer({ name: '', phone: '' });
+    setSearchOpen(false);
+    setForcedNewClient(false);
+    setPlanTouchedByUser(false);
   };
 
   if (rebookSuccessInfo) {
@@ -63,7 +389,7 @@ export default function RebookModal({
       `📅 預約日期：${dateLabel}`,
       `⏰ 預約時段：${rebookSuccessInfo.exactDisplayTime}（${rebookSuccessInfo.durationMinutes} 分鐘）`,
       `🧑‍💼 負責顧問：${rebookSuccessInfo.advisorName}`,
-      `📋 預約項目：${rebookSuccessInfo.service}`,
+      `📋 預約項目：${rebookSuccessInfo.service}`
     ];
     if (isFirst && rebookSuccessInfo.intakeUrl) {
       messageLines.push(
@@ -81,14 +407,14 @@ export default function RebookModal({
 
     return (
       <div
-        className="fixed inset-0 bg-[#070d18]/75 backdrop-blur-sm flex justify-center items-end sm:items-center z-[240] p-0 sm:p-4"
+        className="fixed inset-0 bg-[#070d18]/80 backdrop-blur-sm flex justify-center items-end sm:items-center z-[240] p-0 sm:p-4"
         onClick={onClose}
       >
         <div
-          className="bg-[#faf9f6] text-[#192039] rounded-t-[28px] sm:rounded-3xl w-full sm:max-w-md shadow-[0_-20px_50px_rgba(0,0,0,0.6)] sm:shadow-2xl border-t sm:border border-[#e3b5a1]/35 relative max-h-[92dvh] flex flex-col overflow-hidden animate-sheet-up sm:animate-fade-up"
+          className="bg-[#e6e0d4] text-[#192039] rounded-t-[28px] sm:rounded-3xl w-full sm:max-w-md shadow-[0_-20px_50px_rgba(0,0,0,0.6)] sm:shadow-2xl border-t sm:border border-[#e3b5a1]/35 relative max-h-[92dvh] flex flex-col overflow-hidden animate-sheet-up sm:animate-fade-up"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="brand-card-surface text-white px-5 sm:px-6 pt-3 pb-4 border-b border-[#e3b5a1]/20 shrink-0">
+          <div className="brand-card-surface text-white px-5 sm:px-6 pt-3 pb-4 border-b border-[#e3b5a1]/25 shrink-0">
             <div className="w-10 h-1 rounded-full bg-white/25 mx-auto mb-3 sm:hidden" />
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-base sm:text-lg font-black flex items-center gap-2 tracking-tight">
@@ -97,7 +423,7 @@ export default function RebookModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white/80 hover:text-[#e3b5a1] flex items-center justify-center transition-colors"
+                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white/85 hover:text-[#e3b5a1] flex items-center justify-center transition-colors"
                 aria-label="關閉"
               >
                 ✕
@@ -107,11 +433,18 @@ export default function RebookModal({
           </div>
 
           <div className="p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 overflow-y-auto custom-scrollbar space-y-4">
-            <div className="bg-emerald-50 border border-emerald-200/90 rounded-2xl p-3.5 space-y-1">
-              <p className="text-sm font-black text-emerald-900">
-                ✅ 已寫入戰情室與日曆提醒
-              </p>
-              <p className="text-xs font-bold text-emerald-800/85 tabular-nums">
+            <div className="bg-emerald-50 border border-emerald-300/90 rounded-2xl p-3.5 space-y-1.5 shadow-sm">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <p className="text-sm font-black text-emerald-900">
+                  ✅ 已寫入戰情室與日曆提醒
+                </p>
+                {isFirst && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#faf2ed] border border-[#e3b5a1] text-[#8e5b46] text-[11px] font-black">
+                    <Sparkles size={11} /> 已自動標記新客
+                  </span>
+                )}
+              </div>
+              <p className="text-xs font-bold text-emerald-800 tabular-nums">
                 {rebookSuccessInfo.name}・{dateLabel} {rebookSuccessInfo.exactDisplayTime}（{rebookSuccessInfo.advisorName}）
               </p>
               {isFirst && rebookSuccessInfo.intakeUrl && (
@@ -125,7 +458,7 @@ export default function RebookModal({
               <label className="block text-xs font-bold text-[#192039]">
                 LINE 確認訊息預覽
               </label>
-              <pre className="whitespace-pre-wrap font-sans text-xs bg-white border border-stone-200/80 rounded-xl p-3.5 text-slate-700 leading-relaxed max-h-56 overflow-y-auto custom-scrollbar">
+              <pre className="whitespace-pre-wrap font-sans text-xs bg-white border border-stone-300/90 rounded-xl p-3.5 text-slate-700 leading-relaxed max-h-56 overflow-y-auto custom-scrollbar shadow-sm">
                 {lineConfirmMessage}
               </pre>
             </div>
@@ -156,7 +489,7 @@ export default function RebookModal({
                       '已複製專屬行前評估連結，可直接貼到 LINE 傳給客戶！'
                     )
                   }
-                  className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-[#faf9f6] border border-stone-200/90 text-[#192039] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                  className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-[#faf9f6] border border-stone-300/90 text-[#192039] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors shadow-sm"
                 >
                   {copiedType === 'link' ? <Check size={14} className="text-emerald-600" /> : <Link2 size={14} className="text-[#9aa486]" />}
                   {copiedType === 'link' ? '已複製專屬行前評估連結' : '僅複製專屬行前評估連結'}
@@ -164,15 +497,18 @@ export default function RebookModal({
               )}
             </div>
 
-            <div className="pt-3 border-t border-stone-200/80 flex justify-between items-center gap-3">
+            <div className="pt-3 border-t border-stone-300/80 flex justify-between items-center gap-3">
               {onClearSuccess ? (
                 <button
                   type="button"
                   onClick={() => {
                     setCopiedType('');
+                    setSearchOpen(false);
+                    setForcedNewClient(false);
+                    setPlanTouchedByUser(false);
                     onClearSuccess();
                   }}
-                  className="px-4 py-2.5 bg-white border border-stone-200/80 text-slate-700 rounded-xl hover:bg-stone-100 transition-colors text-xs font-bold inline-flex items-center gap-1.5"
+                  className="px-4 py-2.5 bg-white border border-stone-300/90 text-slate-700 rounded-xl hover:bg-stone-100 transition-colors text-xs font-bold inline-flex items-center gap-1.5 shadow-sm"
                 >
                   <Copy size={13} className="text-[#9aa486]" /> 繼續預約下一筆
                 </button>
@@ -214,6 +550,7 @@ export default function RebookModal({
   const firstTimePlans = REBOOK_PLAN_LIST.filter((p) => p.isFirstTime === 'yes');
 
   const handleSelectPlan = (plan) => {
+    setPlanTouchedByUser(true);
     setRebookFormData((prev) => {
       const prevSlots = sortTimeSlots(prev.timeSlots);
       let nextSlots = [];
@@ -260,14 +597,14 @@ export default function RebookModal({
 
   return (
     <div
-      className="fixed inset-0 bg-[#070d18]/75 backdrop-blur-sm flex justify-center items-end sm:items-center z-[240] p-0 sm:p-4"
+      className="fixed inset-0 bg-[#070d18]/80 backdrop-blur-sm flex justify-center items-end sm:items-center z-[240] p-0 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="bg-[#faf9f6] text-[#192039] rounded-t-[28px] sm:rounded-3xl w-full sm:max-w-md shadow-[0_-20px_50px_rgba(0,0,0,0.6)] sm:shadow-2xl border-t sm:border border-[#e3b5a1]/35 relative max-h-[92dvh] flex flex-col overflow-hidden animate-sheet-up sm:animate-fade-up"
+        className="bg-[#e6e0d4] text-[#192039] rounded-t-[28px] sm:rounded-3xl w-full sm:max-w-lg shadow-[0_-20px_50px_rgba(0,0,0,0.6)] sm:shadow-2xl border-t sm:border border-[#e3b5a1]/35 relative max-h-[92dvh] flex flex-col overflow-hidden animate-sheet-up sm:animate-fade-up"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="brand-card-surface text-white px-5 sm:px-6 pt-3 pb-4 border-b border-[#e3b5a1]/20 shrink-0">
+        <div className="brand-card-surface text-white px-5 sm:px-6 pt-3 pb-4 border-b border-[#e3b5a1]/25 shrink-0">
           <div className="w-10 h-1 rounded-full bg-white/25 mx-auto mb-3 sm:hidden" />
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-base sm:text-lg font-black flex items-center gap-2 tracking-tight">
@@ -276,7 +613,7 @@ export default function RebookModal({
             <button
               type="button"
               onClick={onClose}
-              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white/80 hover:text-[#e3b5a1] flex items-center justify-center transition-colors"
+              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white/85 hover:text-[#e3b5a1] flex items-center justify-center transition-colors"
               aria-label="關閉"
             >
               ✕
@@ -285,43 +622,208 @@ export default function RebookModal({
           <div className="brand-hairline w-full mt-3 opacity-80" />
         </div>
 
-        <div className="p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 overflow-y-auto custom-scrollbar space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-bold mb-1.5 text-[#192039]">客人姓名 *</label>
-              <input
-                type="text"
-                className="w-full p-2.5 rounded-xl bg-white text-[#192039] text-sm font-semibold outline-none focus:ring-2 focus:ring-[#e3b5a1]/60 focus:border-[#192039] border border-stone-200/80 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.06)]"
-                value={rebookCustomer.name}
-                onChange={(e) => setRebookCustomer({ ...rebookCustomer, name: e.target.value })}
-                placeholder="例如: 王大明"
-              />
+        <div className="p-4 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 overflow-y-auto custom-scrollbar space-y-4">
+          {/* 客戶資料 + 即時搜尋帶入 + 同名辨識 + 新客自動標記 */}
+          <div className="bg-white p-3.5 rounded-2xl border border-stone-300/90 shadow-sm space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-black text-[#192039]">
+                <Search size={13} className="text-[#8e5b46]" />
+                客戶資料（輸入姓名或電話即時搜尋帶入）
+              </span>
+              {(rebookCustomer.name || rebookCustomer.phone) && (
+                <button
+                  type="button"
+                  onClick={handleClearCustomerFields}
+                  className="inline-flex items-center gap-0.5 text-[11px] font-bold text-slate-500 hover:text-rose-600 px-2 py-0.5 rounded-lg hover:bg-rose-50 transition-colors"
+                >
+                  <X size={12} /> 清除
+                </button>
+              )}
             </div>
-            <div>
-              <label className="block text-xs font-bold mb-1.5 text-[#192039]">聯絡電話</label>
-              <input
-                type="text"
-                className="w-full p-2.5 rounded-xl bg-white text-[#192039] text-sm font-semibold outline-none focus:ring-2 focus:ring-[#e3b5a1]/60 focus:border-[#192039] border border-stone-200/80 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.06)] tabular-nums"
-                value={rebookCustomer.phone}
-                onChange={(e) => setRebookCustomer({ ...rebookCustomer, phone: e.target.value })}
-                placeholder="09XX... 或 LINE"
-              />
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[11px] font-bold mb-1 text-slate-600">
+                  客人姓名 *
+                </label>
+                <input
+                  type="text"
+                  className="w-full px-3 py-2.5 rounded-xl bg-[#f2ede3] focus:bg-white text-[#192039] text-sm font-bold outline-none focus:ring-2 focus:ring-[#e3b5a1]/60 focus:border-[#192039] border border-stone-300/90 transition-colors"
+                  value={rebookCustomer.name}
+                  onFocus={() => {
+                    setActiveField('name');
+                    setSearchOpen(true);
+                  }}
+                  onChange={(e) => handleNameChange(e.target.value)}
+                  placeholder="例如: 林明（即時搜尋）"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold mb-1 text-slate-600">
+                  聯絡電話
+                </label>
+                <input
+                  type="text"
+                  className="w-full px-3 py-2.5 rounded-xl bg-[#f2ede3] focus:bg-white text-[#192039] text-sm font-bold outline-none focus:ring-2 focus:ring-[#e3b5a1]/60 focus:border-[#192039] border border-stone-300/90 tabular-nums transition-colors"
+                  value={rebookCustomer.phone}
+                  onFocus={() => {
+                    setActiveField('phone');
+                    setSearchOpen(true);
+                  }}
+                  onChange={(e) => handlePhoneChange(e.target.value)}
+                  placeholder="09XX... 或末碼"
+                />
+              </div>
             </div>
+
+            {/* 即時搜尋下拉名單 */}
+            {showDropdown && (
+              <div className="border border-stone-300 rounded-2xl overflow-hidden bg-[#f6f5f0] shadow-md">
+                {hasDuplicateNamesInMatches && (
+                  <div className="px-3 py-2 bg-amber-50 border-b border-amber-300/80 flex items-center gap-1.5 text-[11px] font-bold text-amber-900">
+                    <AlertTriangle size={13} className="text-amber-700 shrink-0" />
+                    <span>發現同名客戶，請核對手機末 4 碼、上次來訪日或負責顧問</span>
+                  </div>
+                )}
+
+                <div className="max-h-56 overflow-y-auto divide-y divide-stone-200 custom-scrollbar">
+                  {liveMatches.map((item) => {
+                    const phoneParts = formatPhoneParts(item.phone);
+                    const isDupName =
+                      (directoryData.nameCounts.get(item.name.trim().toLowerCase()) || 0) > 1;
+                    return (
+                      <button
+                        key={item.norm}
+                        type="button"
+                        onClick={() => handlePickExistingCustomer(item)}
+                        className="w-full text-left px-3 py-2.5 bg-white hover:bg-[#faf2ed] transition-colors flex items-center justify-between gap-2.5"
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-black text-sm text-[#192039] truncate">
+                              {item.name}
+                            </span>
+                            {isDupName && (
+                              <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300">
+                                同名
+                              </span>
+                            )}
+                            {item.remainingSessions > 0 ? (
+                              <span className="text-[10px] font-black px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300/80 tabular-nums">
+                                剩 {item.remainingSessions} 堂
+                              </span>
+                            ) : item.sharedHolderName ? (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#f3f5ee] text-[#3f4c30] border border-[#9aa486]/50">
+                                共用：{item.sharedHolderName}
+                              </span>
+                            ) : null}
+                            {item.lineBound && (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-50 text-[#057a35] border border-[#06C755]/30">
+                                LINE
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 text-[11px] font-semibold text-slate-600 tabular-nums">
+                            <span className="inline-flex items-center gap-1">
+                              <Phone size={10} className="text-slate-400 shrink-0" />
+                              {phoneParts.prefix}
+                              <strong className="text-[#192039] font-black bg-[#f2ede3] px-1 rounded">
+                                {phoneParts.last4}
+                              </strong>
+                            </span>
+                            {item.visitCount > 0 && <span>來訪 {item.visitCount} 次</span>}
+                            {item.lastDate && <span>上次 {item.lastDate}</span>}
+                            {item.lastAdvisorName && <span>顧問 {item.lastAdvisorName}</span>}
+                            {item.birthYear && <span>{item.birthYear} 年生</span>}
+                          </div>
+                        </div>
+                        <span className="px-2.5 py-1.5 rounded-xl bg-[#192039] text-[#e3b5a1] text-[11px] font-black shrink-0">
+                          帶入
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleChooseNewWithSameName}
+                  className="w-full px-3 py-2.5 bg-[#faf2ed] hover:bg-[#f3e4da] border-t border-[#e3b5a1]/70 text-xs font-black text-[#8e5b46] flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <UserPlus size={14} />
+                  <span>
+                    非以上舊客，以新客「{!isPlaceholderName && trimmedName ? trimmedName : '此號碼'}」建立（自動標記首次評估）
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {/* 自動辨識狀態條 */}
+            {exactPhoneClient ? (
+              <div className="bg-[#f3f5ee] border border-[#9aa486]/65 rounded-xl px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 text-xs font-black text-[#3f4c30]">
+                    <UserCheck size={14} className="text-[#5e6e48] shrink-0" />
+                    <span className="truncate">
+                      已辨識為舊客回訪：{exactPhoneClient.name}
+                    </span>
+                  </div>
+                  <p className="text-[11px] font-semibold text-[#4a5738] tabular-nums mt-0.5">
+                    {exactPhoneClient.visitCount > 0 ? `來訪 ${exactPhoneClient.visitCount} 次 · ` : ''}
+                    剩 {exactPhoneClient.remainingSessions} 堂
+                    {exactPhoneClient.lastDate ? ` · 上次 ${exactPhoneClient.lastDate}` : ''}
+                    {exactPhoneClient.lastAdvisorName ? ` · 顧問 ${exactPhoneClient.lastAdvisorName}` : ''}
+                  </p>
+                </div>
+                {trimmedName !== exactPhoneClient.name && (
+                  <button
+                    type="button"
+                    onClick={() => handlePickExistingCustomer(exactPhoneClient)}
+                    className="px-2.5 py-1 rounded-lg bg-[#192039] text-[#e3b5a1] text-[11px] font-black shrink-0"
+                  >
+                    帶入姓名「{exactPhoneClient.name}」
+                  </button>
+                )}
+              </div>
+            ) : isAutoNewClient ? (
+              <div className="bg-[#faf2ed] border border-[#e3b5a1] rounded-xl px-3 py-2.5 flex items-start gap-2">
+                <Sparkles size={15} className="text-[#8e5b46] shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <p className="text-xs font-black text-[#8e5b46]">
+                    ✨ 新客戶・已自動標記為「首次評估」
+                  </p>
+                  <p className="text-[11px] font-semibold text-[#7c5340] mt-0.5">
+                    送出預約時將自動寫入新客標記，並產生預填基本資料的行前評估連結。
+                  </p>
+                </div>
+              </div>
+            ) : !searchOpen && !isPlaceholderName && trimmedName && !normInputPhone && liveMatches.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => setSearchOpen(true)}
+                className="w-full text-left bg-amber-50 hover:bg-amber-100 border border-amber-300/90 rounded-xl px-3 py-2 text-[11px] font-bold text-amber-900 flex items-center gap-1.5 transition-colors"
+              >
+                <AlertTriangle size={13} className="text-amber-700 shrink-0" />
+                <span>
+                  找到 {liveMatches.length} 位符合「{trimmedName}」的舊客，點此開啟名單核對；若為新客請輸入手機號碼
+                </span>
+              </button>
+            ) : null}
           </div>
 
           {/* Plan Selection (synced with 30/40/60/70/90 booking plans) */}
-          <div className="space-y-2.5 bg-white p-3.5 rounded-2xl border border-stone-200/80">
+          <div className="space-y-2.5 bg-white p-3.5 rounded-2xl border border-stone-300/90 shadow-sm">
             <div className="flex items-center justify-between gap-2">
               <label className="block text-xs font-bold text-[#192039]">
                 選擇方案與時長 *
               </label>
-              <span className="text-[11px] font-black text-[#5c674c] bg-[#f4f7f0] border border-[#9aa486]/35 px-2 py-0.5 rounded-full tabular-nums inline-flex items-center gap-1">
+              <span className="text-[11px] font-black text-[#5c674c] bg-[#f4f7f0] border border-[#9aa486]/45 px-2 py-0.5 rounded-full tabular-nums inline-flex items-center gap-1">
                 <Clock size={11} /> 佔 {requiredSlots} 節
               </span>
             </div>
 
             <div>
-              <span className="block text-[10px] font-bold text-slate-400 mb-1.5">
+              <span className="block text-[10px] font-bold text-slate-500 mb-1.5">
                 舊客回訪
               </span>
               <div className="grid grid-cols-3 gap-1.5">
@@ -343,13 +845,13 @@ export default function RebookModal({
                       className={`py-2 px-1.5 rounded-xl border-2 text-center transition-all tabular-nums ${
                         active
                           ? 'bg-[#192039] text-[#e3b5a1] border-[#192039] shadow-sm'
-                          : 'bg-[#faf9f6] text-[#192039] border-stone-200/80 hover:border-[#9aa486]'
+                          : 'bg-[#f2ede3] text-[#192039] border-stone-300/80 hover:border-[#9aa486]'
                       }`}
                     >
                       <div className="text-xs font-black leading-tight">{shortText}</div>
                       <div
                         className={`text-[10px] font-bold mt-0.5 ${
-                          active ? 'text-white/75' : 'text-slate-400'
+                          active ? 'text-white/75' : 'text-slate-500'
                         }`}
                       >
                         {subText}
@@ -361,7 +863,7 @@ export default function RebookModal({
             </div>
 
             <div>
-              <span className="block text-[10px] font-bold text-slate-400 mb-1.5">
+              <span className="block text-[10px] font-bold text-slate-500 mb-1.5">
                 首次來店（含評估＋調理）
               </span>
               <div className="grid grid-cols-2 gap-1.5">
@@ -379,13 +881,13 @@ export default function RebookModal({
                       className={`py-2 px-2 rounded-xl border-2 text-center transition-all tabular-nums ${
                         active
                           ? 'bg-[#192039] text-[#e3b5a1] border-[#192039] shadow-sm'
-                          : 'bg-[#faf9f6] text-[#192039] border-stone-200/80 hover:border-[#e3b5a1]'
+                          : 'bg-[#f2ede3] text-[#192039] border-stone-300/80 hover:border-[#e3b5a1]'
                       }`}
                     >
                       <div className="text-xs font-black leading-tight">{shortText}</div>
                       <div
                         className={`text-[10px] font-bold mt-0.5 ${
-                          active ? 'text-white/75' : 'text-slate-400'
+                          active ? 'text-white/75' : 'text-slate-500'
                         }`}
                       >
                         {subText}
@@ -401,7 +903,7 @@ export default function RebookModal({
             <div>
               <label className="block text-xs font-bold mb-1.5 text-[#192039]">指定顧問</label>
               <select
-                className="w-full p-2.5 rounded-xl bg-white text-[#192039] text-sm font-semibold outline-none focus:ring-2 focus:ring-[#e3b5a1]/60 focus:border-[#192039] border border-stone-200/80 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.06)]"
+                className="w-full p-2.5 rounded-xl bg-white text-[#192039] text-sm font-semibold outline-none focus:ring-2 focus:ring-[#e3b5a1]/60 focus:border-[#192039] border border-stone-300/90 shadow-sm"
                 value={rebookFormData.consultant}
                 onChange={(e) =>
                   setRebookFormData({ ...rebookFormData, consultant: e.target.value, timeSlots: [] })
@@ -420,7 +922,7 @@ export default function RebookModal({
               <input
                 type="date"
                 min={getLocalDateStr()}
-                className="w-full p-2.5 rounded-xl bg-white text-[#192039] text-sm font-semibold outline-none focus:ring-2 focus:ring-[#e3b5a1]/60 focus:border-[#192039] border border-stone-200/80 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.06)] tabular-nums"
+                className="w-full p-2.5 rounded-xl bg-white text-[#192039] text-sm font-semibold outline-none focus:ring-2 focus:ring-[#e3b5a1]/60 focus:border-[#192039] border border-stone-300/90 shadow-sm tabular-nums"
                 value={rebookFormData.date}
                 onChange={(e) =>
                   setRebookFormData({ ...rebookFormData, date: e.target.value, timeSlots: [] })
@@ -441,11 +943,11 @@ export default function RebookModal({
               )}
             </div>
             {!rebookFormData.date || !rebookFormData.consultant ? (
-              <div className="text-[13px] text-slate-400 bg-white p-3.5 rounded-xl text-center border border-dashed border-stone-200/80">
+              <div className="text-[13px] text-slate-500 bg-white p-3.5 rounded-xl text-center border border-dashed border-stone-300">
                 請先確認上方「顧問」與「日期」
               </div>
             ) : rebookAvailableSlots.length === 0 ? (
-              <div className="text-[13px] text-rose-600 bg-rose-50 p-3.5 rounded-xl text-center border border-rose-200 font-semibold">
+              <div className="text-[13px] text-rose-600 bg-rose-50 p-3.5 rounded-xl text-center border border-rose-300 font-semibold">
                 該顧問此日無空檔或未排班
               </div>
             ) : (
@@ -460,7 +962,7 @@ export default function RebookModal({
                       className={`py-2 text-xs rounded-xl border font-bold transition-all tabular-nums ${
                         active
                           ? 'bg-[#192039] text-[#e3b5a1] border-[#192039] shadow-sm'
-                          : 'bg-white text-slate-600 border-stone-200/80 hover:border-[#e3b5a1] hover:bg-[#faf9f6]'
+                          : 'bg-white text-slate-700 border-stone-300/90 hover:border-[#e3b5a1] hover:bg-[#faf2ed]'
                       }`}
                     >
                       {slot}
@@ -470,7 +972,7 @@ export default function RebookModal({
               </div>
             )}
             {selectedSlots.length > 0 && selectedSlots.length !== requiredSlots && (
-              <p className="text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mt-2">
+              <p className="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-300/90 rounded-lg px-2.5 py-1.5 mt-2">
                 💡 此方案建議連續選擇 {requiredSlots} 節時段（目前選了 {selectedSlots.length} 節）。
               </p>
             )}
@@ -482,7 +984,7 @@ export default function RebookModal({
             </label>
             <input
               type="text"
-              className="w-full p-2.5 rounded-xl bg-white text-[#192039] text-xs sm:text-sm font-medium outline-none focus:ring-2 focus:ring-[#e3b5a1]/60 focus:border-[#192039] border border-stone-200/80 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.06)]"
+              className="w-full p-2.5 rounded-xl bg-white text-[#192039] text-xs sm:text-sm font-medium outline-none focus:ring-2 focus:ring-[#e3b5a1]/60 focus:border-[#192039] border border-stone-300/90 shadow-sm"
               value={rebookFormData.needs || ''}
               onChange={(e) =>
                 setRebookFormData({ ...rebookFormData, needs: e.target.value })
@@ -491,10 +993,10 @@ export default function RebookModal({
             />
           </div>
 
-          <div className="pt-4 border-t border-stone-200/80 flex justify-end gap-3">
+          <div className="pt-4 border-t border-stone-300/80 flex justify-end gap-3">
             <button
               type="button"
-              className="px-4 py-2.5 bg-white border border-stone-200/80 text-slate-600 rounded-xl hover:bg-stone-100 transition-colors text-sm font-bold"
+              className="px-4 py-2.5 bg-white border border-stone-300/90 text-slate-700 rounded-xl hover:bg-stone-100 transition-colors text-sm font-bold shadow-sm"
               onClick={onClose}
             >
               取消

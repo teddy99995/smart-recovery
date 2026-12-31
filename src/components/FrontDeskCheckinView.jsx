@@ -507,6 +507,13 @@ export default function FrontDeskCheckinView({
                         >
                           {statusBadge.text}
                         </span>
+                        {(appt.isNewClient ||
+                          appt.isFirstTime === 'yes' ||
+                          appt.customerType === '首次評估') && (
+                          <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-[#faf2ed] text-[#8e5b46] border border-[#e3b5a1]">
+                            ✨ 新客
+                          </span>
+                        )}
                         {isFirstTimePendingIntake && (
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300/80">
                             未填行前表

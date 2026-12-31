@@ -2613,6 +2613,9 @@ export default function App() {
             setRebookFormData={setRebookFormData}
             rebookAvailableSlots={rebookAvailableSlots}
             teamMembers={teamMembers}
+            customers={customers}
+            customerByNormPhone={customerByNormPhone}
+            appointments={appointments}
             isRebooking={isRebooking}
             onSubmit={handleSubmitRebook}
             rebookSuccessInfo={rebookSuccessInfo}

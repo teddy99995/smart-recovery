@@ -251,8 +251,16 @@ export default function AppointmentsWarRoomView({
                     測試
                   </span>
                 )}
-                <span className="text-[11px] bg-[#f6f5f0] border border-stone-200/80 px-2 py-0.5 rounded-md font-bold text-slate-600">
-                  {appt.customerType}
+                <span
+                  className={`text-[11px] px-2 py-0.5 rounded-md font-bold border ${
+                    appt.customerType === '首次評估' || appt.isNewClient
+                      ? 'bg-[#faf2ed] border-[#e3b5a1] text-[#8e5b46]'
+                      : 'bg-[#f6f5f0] border-stone-200/80 text-slate-600'
+                  }`}
+                >
+                  {appt.customerType === '首次評估' || appt.isNewClient
+                    ? '✨ 新客・首次評估'
+                    : appt.customerType}
                 </span>
 
                 <span className={`text-[11px] px-2 py-0.5 rounded-md font-bold border ${statusBadge.cls}`}>
