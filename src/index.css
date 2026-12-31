@@ -112,12 +112,10 @@
   background-blend-mode: screen, screen, normal, normal;
 }
 
-/* 手機／直立平板毛玻璃底部導覽列 */
+/* 手機／直立平板底部導覽列 */
 .brand-glass-dock {
-  background: rgba(11, 22, 40, 0.90);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border-top: 1px solid rgba(227, 181, 161, 0.22);
+  background: #0b1628;
+  border-top: 1px solid rgba(227, 181, 161, 0.30);
 }
 
 /* 香檳金漸層髮絲分割線 */

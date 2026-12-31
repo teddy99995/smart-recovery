@@ -62,7 +62,7 @@ function SettingsAccordion({
         className="w-full px-4 py-3.5 sm:px-5 sm:py-4 flex items-center justify-between gap-3 text-left hover:bg-black/[0.02] transition-colors"
       >
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-white border border-stone-200/80 flex items-center justify-center shrink-0 shadow-xs">
+          <div className="w-9 h-9 rounded-xl bg-white border border-stone-200/80 flex items-center justify-center shrink-0 shadow-sm">
             {icon}
           </div>
           <div className="min-w-0">
@@ -117,7 +117,7 @@ function ToggleRow({ checked, onChange, title, description }) {
           onChange={(e) => onChange(e.target.checked)}
           className="sr-only peer"
         />
-        <span className="w-10 h-6 bg-stone-200 peer-checked:bg-[#192039] rounded-full transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-5 after:h-5 after:rounded-full after:bg-white after:shadow-xs after:transition-transform peer-checked:after:translate-x-4" />
+        <span className="w-10 h-6 bg-stone-200 peer-checked:bg-[#192039] rounded-full transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-5 after:h-5 after:rounded-full after:bg-white after:shadow-sm after:transition-transform peer-checked:after:translate-x-4" />
       </span>
     </label>
   );
@@ -417,7 +417,7 @@ export default function SystemSettingsView({
                   <button
                     type="button"
                     onClick={handleForceLogoutAllOtherDevices}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#192039] hover:bg-[#242e4f] text-[#e3b5a1] text-xs font-black transition-colors shadow-xs"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#192039] hover:bg-[#242e4f] text-[#e3b5a1] text-xs font-black transition-colors shadow-sm"
                   >
                     <LogOut size={12} />
                     強制登出所有其他裝置（保留本機）
@@ -567,7 +567,7 @@ export default function SystemSettingsView({
                     }
                     className={`px-3 py-1.5 rounded-xl text-xs font-black border tabular-nums transition-all ${
                       maxBookingDays === days
-                        ? 'bg-[#0b1628] text-[#e3b5a1] border-[#0b1628] shadow-xs'
+                        ? 'bg-[#0b1628] text-[#e3b5a1] border-[#0b1628] shadow-sm'
                         : 'bg-[#f6f5f0] text-slate-600 border-stone-200 hover:border-[#e3b5a1]'
                     }`}
                   >

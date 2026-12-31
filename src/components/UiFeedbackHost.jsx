@@ -144,7 +144,7 @@ export default function UiFeedbackHost() {
       {/* Quiet Luxury Confirm / Prompt 彈窗 */}
       {activeDialog && (
         <div
-          className="fixed inset-0 z-[330] bg-[#0b101d]/72 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-[330] bg-[#070d18]/80 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => closeActiveDialog(activeDialog.mode === 'prompt' ? null : false)}
         >
           <div

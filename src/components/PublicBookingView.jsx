@@ -74,7 +74,7 @@ const BookingDisclaimer = ({ isOpen, onToggle, sectionRef }) => {
         </div>
         <button
           type="button"
-          className="shrink-0 text-[#5c674c] font-bold bg-white px-3 py-1.5 rounded-lg border border-[#9aa486]/35 hover:bg-[#9aa486] hover:text-white transition-colors text-xs sm:text-sm shadow-xs"
+          className="shrink-0 text-[#5c674c] font-bold bg-white px-3 py-1.5 rounded-lg border border-[#9aa486]/35 hover:bg-[#9aa486] hover:text-white transition-colors text-xs sm:text-sm shadow-sm"
         >
           {isOpen ? '▲ 收合' : '▼ 展開詳情'}
         </button>
@@ -1268,7 +1268,7 @@ export default function PublicBookingView({
                           onClick={() => setShowAiHelper((p) => !p)}
                           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
                             showAiHelper
-                              ? 'bg-[#192039] text-[#e3b5a1] border-[#192039] shadow-xs'
+                              ? 'bg-[#192039] text-[#e3b5a1] border-[#192039] shadow-sm'
                               : 'bg-[#faf6f1] text-[#7c5340] border-[#e3b5a1]/75 hover:bg-[#f3ece4]'
                           }`}
                         >
@@ -1302,7 +1302,7 @@ export default function PublicBookingView({
                             type="button"
                             onClick={handleAskAiHelper}
                             disabled={aiLoading || !aiInput.trim()}
-                            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#192039] hover:bg-[#232d48] text-[#e3b5a1] text-xs font-black disabled:opacity-50 transition-colors shadow-xs"
+                            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#192039] hover:bg-[#232d48] text-[#e3b5a1] text-xs font-black disabled:opacity-50 transition-colors shadow-sm"
                           >
                             {aiLoading ? (
                               <RefreshCw size={14} className="animate-spin" />
@@ -1337,7 +1337,7 @@ export default function PublicBookingView({
                             <button
                               type="button"
                               onClick={handleApplyAiSuggestion}
-                              className="w-full py-2.5 px-3 rounded-xl bg-[#9aa486] hover:bg-[#879272] text-white text-xs sm:text-sm font-black flex items-center justify-center gap-1.5 transition-colors shadow-xs"
+                              className="w-full py-2.5 px-3 rounded-xl bg-[#9aa486] hover:bg-[#879272] text-white text-xs sm:text-sm font-black flex items-center justify-center gap-1.5 transition-colors shadow-sm"
                             >
                               <CheckCircle size={15} />
                               <span>👉 套用建議（自動選好時長、部位並帶入備註）</span>
@@ -1399,7 +1399,7 @@ export default function PublicBookingView({
                               onClick={() => toggleBodyPart(part)}
                               className={`px-3 py-1.5 rounded-xl text-sm font-bold border transition-all duration-150 ${
                                 formData.bodyParts.includes(part)
-                                  ? 'bg-[#192039] text-[#e3b5a1] border-[#192039] shadow-xs'
+                                  ? 'bg-[#192039] text-[#e3b5a1] border-[#192039] shadow-sm'
                                   : 'bg-white text-slate-600 border-stone-200/80 hover:border-[#9aa486]/60'
                               }`}
                             >

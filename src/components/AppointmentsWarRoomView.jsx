@@ -141,7 +141,7 @@ export default function AppointmentsWarRoomView({
       </div>
 
       {isBossOrAdmin && unresolvedFeedbackCount > 0 && (
-        <div className="bg-[#faf1ec] border border-[#e3b5a1] rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+        <div className="bg-[#faf1ec] border border-[#e3b5a1] rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm">
           <div className="flex items-center gap-2.5 text-sm font-black text-[#192039]">
             <AlertTriangle size={18} className="text-rose-600 shrink-0" />
             <span>
@@ -152,7 +152,7 @@ export default function AppointmentsWarRoomView({
             <button
               type="button"
               onClick={onOpenFeedbackDashboard}
-              className="px-3.5 py-1.5 rounded-xl bg-[#192039] hover:bg-[#232d48] text-[#e3b5a1] text-xs font-black transition-colors shadow-xs"
+              className="px-3.5 py-1.5 rounded-xl bg-[#192039] hover:bg-[#232d48] text-[#e3b5a1] text-xs font-black transition-colors shadow-sm"
             >
               前往處理
             </button>
@@ -236,7 +236,7 @@ export default function AppointmentsWarRoomView({
         return (
           <div
             key={appt.id}
-            className="border border-stone-200/75 p-4 sm:p-5 bg-white rounded-2xl shadow-[0_2px_12px_-4px_rgba(11,22,40,0.06)] hover:shadow-[0_8px_24px_-8px_rgba(11,22,40,0.1)] transition-all duration-200 flex flex-col gap-3 relative overflow-hidden"
+            className="border border-stone-300/90 p-4 sm:p-5 bg-white rounded-2xl shadow-[0_4px_18px_-6px_rgba(11,22,40,0.14)] hover:shadow-[0_10px_28px_-8px_rgba(11,22,40,0.18)] transition-all duration-200 flex flex-col gap-3 relative overflow-hidden"
           >
             <div
               className={`absolute left-0 top-0 bottom-0 w-1.5 ${
@@ -338,7 +338,7 @@ export default function AppointmentsWarRoomView({
               </div>
 
               {(appt.painLevel || focusAreasText) && (
-                <div className="text-xs bg-[#faf8f4] text-[#192039] px-3 py-2 rounded-xl border border-[#e3b5a1]/45 mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                <div className="text-xs bg-[#f2ede3] text-[#192039] px-3 py-2 rounded-xl border border-[#d5c3b2] mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
                   {appt.painLevel != null && (
                     <span className="font-bold tabular-nums">
                       緊繃程度：<strong className="text-[#8e5b46]">{appt.painLevel}/10</strong>
@@ -353,7 +353,7 @@ export default function AppointmentsWarRoomView({
               )}
 
               {(conciergeItems.length > 0 || conciergeNote) && (
-                <div className="text-xs bg-gradient-to-r from-[#faf8f4] via-white to-[#f6f5f0] border border-[#e3b5a1]/50 text-[#151b2b] px-3 py-2 rounded-xl mb-2 flex flex-wrap items-center gap-1.5">
+                <div className="text-xs bg-[#f2ede3] border border-[#d5c3b2] text-[#151b2b] px-3 py-2 rounded-xl mb-2 flex flex-wrap items-center gap-1.5">
                   <span className="inline-flex items-center gap-1 font-black text-[#8e5b46] shrink-0 mr-0.5">
                     <Sparkles size={12} className="text-[#c58e75]" />
                     私人禮賓款待：
@@ -373,7 +373,7 @@ export default function AppointmentsWarRoomView({
               )}
 
               {memoObj?.text && (
-                <div className="text-xs bg-amber-50/80 text-amber-800 p-3 rounded-xl border border-amber-200/80 mb-2 leading-relaxed flex items-start gap-1.5">
+                <div className="text-xs bg-amber-50 text-amber-800 p-3 rounded-xl border border-amber-300/90 mb-2 leading-relaxed flex items-start gap-1.5">
                   <AlertTriangle size={15} className="mt-0.5 shrink-0" />
                   <span>
                     <strong className="font-bold">內部備忘錄：</strong>
@@ -429,7 +429,7 @@ export default function AppointmentsWarRoomView({
               )}
 
               {appt.needs && (
-                <div className="text-xs bg-[#f6f5f0] p-2.5 rounded-xl border border-stone-200/80 text-slate-600 mb-2 leading-relaxed whitespace-pre-line">
+                <div className="text-xs bg-[#f2ede3] p-2.5 rounded-xl border border-stone-300/90 text-slate-600 mb-2 leading-relaxed whitespace-pre-line">
                   預約備註：{appt.needs}
                 </div>
               )}

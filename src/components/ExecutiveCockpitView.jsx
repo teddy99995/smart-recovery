@@ -506,7 +506,7 @@ export default function ExecutiveCockpitView({
                 </span>
               </span>
 
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#e3b5a1]/12 border border-[#e3b5a1]/30 text-[11px] font-bold text-[#e3b5a1] tabular-nums">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#e3b5a1]/15 border border-[#e3b5a1]/30 text-[11px] font-bold text-[#e3b5a1] tabular-nums">
                 <Globe size={12} />
                 <span>
                   台北 {taipeiDateLabel} {taipeiTimeLabel}

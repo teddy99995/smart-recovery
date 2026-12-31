@@ -37,7 +37,7 @@ const SHIFT_PRESETS = [
     id: 'afternoon_evening',
     label: '午+晚',
     badgeLabel: '午晚',
-    badgeClass: 'bg-[#192039]/12 text-[#192039]',
+    badgeClass: 'bg-[#192039]/15 text-[#192039]',
     slots: getSlotsInMinuteRange(12 * 60 + 30, 25 * 60 + 30)
   },
   {
@@ -294,7 +294,7 @@ function ShiftSectionsAccordion({
                       onClick={() => toggleAdminSlot(slot)}
                       className={`py-2 rounded-xl text-xs font-bold border transition-all flex items-center justify-center gap-1 tabular-nums ${
                         isSelected
-                          ? 'bg-[#9aa486]/18 border-[#9aa486] text-[#192039] shadow-2xs'
+                          ? 'bg-[#9aa486]/20 border-[#9aa486] text-[#192039] shadow-sm'
                           : 'bg-white border-stone-200/80 text-slate-500 hover:border-[#e3b5a1] hover:text-[#192039]'
                       }`}
                     >
@@ -634,7 +634,7 @@ export default function ScheduleView({
               onClick={() => handleSwitchMode('calendar')}
               className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-black transition-all ${
                 editorMode === 'calendar'
-                  ? 'bg-[#192039] text-[#e3b5a1] shadow-xs'
+                  ? 'bg-[#192039] text-[#e3b5a1] shadow-sm'
                   : 'text-slate-600 hover:text-[#192039]'
               }`}
             >
@@ -646,7 +646,7 @@ export default function ScheduleView({
               onClick={() => handleSwitchMode('single')}
               className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-black transition-all ${
                 editorMode === 'single'
-                  ? 'bg-[#192039] text-[#e3b5a1] shadow-xs'
+                  ? 'bg-[#192039] text-[#e3b5a1] shadow-sm'
                   : 'text-slate-600 hover:text-[#192039]'
               }`}
             >
@@ -681,7 +681,7 @@ export default function ScheduleView({
                       onClick={() => applyPreset(preset.slots)}
                       className={`px-3 py-1.5 rounded-xl text-xs font-black border transition-all active:scale-[0.98] ${
                         isMatch
-                          ? 'bg-[#192039] text-[#e3b5a1] border-[#192039] shadow-xs'
+                          ? 'bg-[#192039] text-[#e3b5a1] border-[#192039] shadow-sm'
                           : 'bg-white text-[#192039] border-stone-200/90 hover:border-[#e3b5a1]'
                       }`}
                     >
@@ -694,7 +694,7 @@ export default function ScheduleView({
                   onClick={() => applyPreset([])}
                   className={`px-3 py-1.5 rounded-xl text-xs font-black border transition-all active:scale-[0.98] ${
                     selectedSlots.length === 0
-                      ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+                      ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
                       : 'bg-rose-50 hover:bg-rose-100 text-rose-600 border-rose-200/80'
                   }`}
                 >
@@ -755,7 +755,7 @@ export default function ScheduleView({
                   <Calendar size={13} className="text-[#8e5b46]" />
                   步驟二 · 月曆排班（一年內任意月份）
                 </span>
-                <span className="text-[11px] font-bold text-[#475437] bg-[#9aa486]/18 px-2.5 py-0.5 rounded-full tabular-nums">
+                <span className="text-[11px] font-bold text-[#475437] bg-[#9aa486]/20 px-2.5 py-0.5 rounded-full tabular-nums">
                   本月已排 {activeMonthScheduledCount} 天
                 </span>
               </div>
@@ -932,7 +932,7 @@ export default function ScheduleView({
                           cell.isDisabled
                             ? 'bg-stone-100/65 border-stone-200/50 text-stone-300 cursor-not-allowed'
                             : isSelected
-                              ? 'bg-[#192039] text-[#e3b5a1] border-[#192039] ring-2 ring-[#e3b5a1]/70 shadow-xs active:scale-[0.97]'
+                              ? 'bg-[#192039] text-[#e3b5a1] border-[#192039] ring-2 ring-[#e3b5a1]/70 shadow-sm active:scale-[0.97]'
                               : isWeekend
                                 ? 'bg-[#faf6f1] border-stone-200/85 text-[#8e5b46] hover:border-[#e3b5a1] active:scale-[0.97]'
                                 : 'bg-white border-stone-200/85 text-[#192039] hover:border-[#9aa486] active:scale-[0.97]'
@@ -1094,7 +1094,7 @@ export default function ScheduleView({
                   <button
                     type="button"
                     onClick={handleBatchAddRange}
-                    className="bg-[#e3b5a1] hover:bg-[#d8a58f] text-[#192039] px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1 shadow-xs whitespace-nowrap"
+                    className="bg-[#e3b5a1] hover:bg-[#d8a58f] text-[#192039] px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1 shadow-sm whitespace-nowrap"
                   >
                     <Plus size={14} /> 加入選取
                   </button>
@@ -1170,7 +1170,7 @@ export default function ScheduleView({
                       type="button"
                       onClick={handleCopyLastWeekFullWeek}
                       disabled={isSavingSchedule || !scheduleDate || !scheduleAdvisorId}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#192039] hover:bg-[#232d48] text-[#e3b5a1] text-xs font-bold transition-colors shadow-xs disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#192039] hover:bg-[#232d48] text-[#e3b5a1] text-xs font-bold transition-colors shadow-sm disabled:opacity-50"
                     >
                       <Calendar size={12} /> 一鍵複製上週 7 天
                     </button>
@@ -1200,7 +1200,7 @@ export default function ScheduleView({
                       onClick={() => applyPreset(preset.slots)}
                       className={`px-3 py-1.5 rounded-xl text-xs font-black border transition-all active:scale-[0.98] ${
                         isMatch
-                          ? 'bg-[#192039] text-[#e3b5a1] border-[#192039] shadow-xs'
+                          ? 'bg-[#192039] text-[#e3b5a1] border-[#192039] shadow-sm'
                           : 'bg-white text-[#192039] border-stone-200/90 hover:border-[#e3b5a1]'
                       }`}
                     >
@@ -1213,7 +1213,7 @@ export default function ScheduleView({
                   onClick={() => applyPreset([])}
                   className={`px-3 py-1.5 rounded-xl text-xs font-black border transition-all ${
                     selectedSlots.length === 0
-                      ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+                      ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
                       : 'bg-rose-50 hover:bg-rose-100 text-rose-600 border-rose-200/80'
                   }`}
                 >
@@ -1282,7 +1282,7 @@ export default function ScheduleView({
               onClick={() => setOverviewFilter('month')}
               className={`flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-black transition-all tabular-nums ${
                 overviewFilter === 'month'
-                  ? 'bg-[#192039] text-[#e3b5a1] shadow-xs'
+                  ? 'bg-[#192039] text-[#e3b5a1] shadow-sm'
                   : 'text-slate-600 hover:text-[#192039]'
               }`}
             >
@@ -1293,7 +1293,7 @@ export default function ScheduleView({
               onClick={() => setOverviewFilter('all')}
               className={`flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-black transition-all tabular-nums ${
                 overviewFilter === 'all'
-                  ? 'bg-[#192039] text-[#e3b5a1] shadow-xs'
+                  ? 'bg-[#192039] text-[#e3b5a1] shadow-sm'
                   : 'text-slate-600 hover:text-[#192039]'
               }`}
             >

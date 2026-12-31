@@ -408,7 +408,7 @@ export default function FrontDeskCheckinView({
                 onClick={() => setStatusFilter(st.id)}
                 className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
                   statusFilter === st.id
-                    ? 'bg-white text-[#192039] shadow-xs'
+                    ? 'bg-white text-[#192039] shadow-sm'
                     : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
@@ -464,12 +464,12 @@ export default function FrontDeskCheckinView({
             return (
               <div
                 key={appt.id}
-                className={`bg-white rounded-2xl border p-4 transition-all shadow-[0_2px_10px_-4px_rgba(25,32,57,0.06)] ${
+                className={`bg-white rounded-2xl border p-4 transition-all shadow-[0_4px_16px_-6px_rgba(11,22,40,0.14)] ${
                   isCheckedIn
-                    ? 'border-blue-200/90 bg-gradient-to-r from-blue-50/35 to-white'
+                    ? 'border-blue-300 bg-gradient-to-r from-blue-50/40 to-white'
                     : isDone
-                      ? 'border-stone-200/70 opacity-80'
-                      : 'border-stone-200/85 hover:border-[#e3b5a1]'
+                      ? 'border-stone-300/80 opacity-80'
+                      : 'border-stone-300/90 hover:border-[#e3b5a1]'
                 }`}
               >
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
@@ -654,7 +654,7 @@ export default function FrontDeskCheckinView({
                       <button
                         type="button"
                         onClick={() => handleOpenEditModal(appt)}
-                        className="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-500 text-amber-800 hover:text-white border border-amber-200/90 text-xs font-black inline-flex items-center gap-1.5 shadow-xs transition-all"
+                        className="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-500 text-amber-800 hover:text-white border border-amber-200/90 text-xs font-black inline-flex items-center gap-1.5 shadow-sm transition-all"
                       >
                         <Edit2 size={13} /> 修改預約時間
                       </button>

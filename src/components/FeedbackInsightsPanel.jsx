@@ -166,7 +166,7 @@ export default function FeedbackInsightsPanel({
           <p className="text-[11px] font-bold text-slate-500 mb-1">總回饋筆數</p>
           <p className="text-3xl font-black text-[#192039] tabular-nums">{metrics.totalCount}</p>
         </div>
-        <div className="bg-[#9aa486]/12 p-4 rounded-2xl border border-[#9aa486]/40 text-center">
+        <div className="bg-[#9aa486]/15 p-4 rounded-2xl border border-[#9aa486]/40 text-center">
           <p className="text-[11px] font-bold text-[#3f4a32] mb-1">Google 好評導流率</p>
           <p className="text-3xl font-black text-[#3f4a32] tabular-nums">{metrics.positivePct}%</p>
         </div>

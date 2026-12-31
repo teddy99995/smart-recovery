@@ -642,7 +642,7 @@ export default function ClientPassportSection({
   if (!hasAnyRecord) {
     return (
       <div className="bg-[#faf9f6] border border-stone-200/90 rounded-2xl p-7 sm:p-8 text-center space-y-4 animate-fade-up">
-        <div className="w-12 h-12 rounded-2xl bg-[#192039]/8 border border-stone-200/80 text-[#192039] flex items-center justify-center mx-auto">
+        <div className="w-12 h-12 rounded-2xl bg-[#192039]/10 border border-stone-200/80 text-[#192039] flex items-center justify-center mx-auto">
           <SearchX size={24} className="text-[#9aa486]" />
         </div>
         <div className="space-y-1.5">
@@ -707,7 +707,7 @@ export default function ClientPassportSection({
     Boolean(studioConfig?.enablePassportStatementExport) && displayedPackageLogs.length > 0;
 
   return (
-    <div className="space-y-4 sm:space-y-5">
+    <div className="space-y-4 sm:space-y-5 pb-20 sm:pb-8">
       {/* 數位護照精品標頭卡（名片黑金波紋＋Logo 浮水印） */}
       <div className="relative overflow-hidden brand-card-surface text-white rounded-[26px] p-5 sm:p-6 shadow-[0_20px_48px_-14px_rgba(11,22,40,0.65)] border border-[#e3b5a1]/35">
         <div
@@ -747,8 +747,8 @@ export default function ClientPassportSection({
             <span
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
                 careStatus === 'maintenance'
-                  ? 'bg-[#9aa486]/22 border-[#9aa486]/50 text-[#dce7c9]'
-                  : 'bg-[#e3b5a1]/16 border-[#e3b5a1]/45 text-[#e3b5a1]'
+                  ? 'bg-[#9aa486]/20 border-[#9aa486]/50 text-[#dce7c9]'
+                  : 'bg-[#e3b5a1]/15 border-[#e3b5a1]/45 text-[#e3b5a1]'
               }`}
             >
               <Activity size={11} className="shrink-0" />
@@ -785,7 +785,7 @@ export default function ClientPassportSection({
             onRebookNow ? 'grid-cols-2' : 'grid-cols-1'
           }`}
         >
-          <div className="bg-white/[0.07] border border-white/12 rounded-2xl px-3.5 py-2.5 flex flex-col justify-center text-left min-w-0">
+          <div className="bg-white/[0.07] border border-white/20 rounded-2xl px-3.5 py-2.5 flex flex-col justify-center text-left min-w-0">
             <span className="block text-[10px] font-bold text-[#e3b5a1]/90 tracking-wider truncate">
               {ownTotal > 0 || ownRemaining > 0
                 ? '可用套票堂數'
@@ -868,41 +868,373 @@ export default function ClientPassportSection({
         storageKey="sr_passport_pwa_dismiss_v1"
       />
 
-      {/* 首次行前預填提示 + LINE 選填提醒綁定 */}
-      {upcomingFirstTimeAppt && trackingIntakeUrl && (
-        <div className="bg-gradient-to-br from-[#faf6f1] via-[#fdf8f3] to-[#f4f7f0] border border-[#e3b5a1] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
-          <div className="min-w-0">
-            <span className="inline-block text-[11px] font-black bg-[#e3b5a1]/30 text-[#192039] px-2 py-0.5 rounded-full mb-1">
-              首次來訪行前預填
-            </span>
-            <p className="text-sm font-black text-[#192039]">
-              到店前可先線上完成行前評估與服務同意書，現場免等待！
-            </p>
+      {/* 立即顯示對應分頁內容（緊接 3-Tab 下方，切換即時可見） */}
+      <div key={activeTab} className="animate-fade-up space-y-3.5">
+        {/* Tab 1: 預約行程 */}
+        {activeTab === 'appts' && (
+          <div className="space-y-3.5">
+            {upcomingFirstTimeAppt && trackingIntakeUrl && (
+              <div className="bg-gradient-to-br from-[#faf6f1] via-[#fdf8f3] to-[#f4f7f0] border border-[#e3b5a1] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+                <div className="min-w-0">
+                  <span className="inline-block text-[11px] font-black bg-[#e3b5a1]/30 text-[#192039] px-2 py-0.5 rounded-full mb-1">
+                    首次來訪行前預填
+                  </span>
+                  <p className="text-sm font-black text-[#192039]">
+                    到店前可先線上完成行前評估與服務同意書，現場免等待！
+                  </p>
+                </div>
+                <a
+                  href={trackingIntakeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="shrink-0 bg-[#192039] hover:bg-[#232d48] text-[#e3b5a1] px-4 py-2.5 rounded-xl text-sm font-bold flex items-center justify-center gap-1.5 shadow-sm transition-colors"
+                >
+                  <span>📝 預填行前評估表</span>
+                  <ExternalLink size={15} />
+                </a>
+              </div>
+            )}
+
+            {clientAppts.some((a) => a.date >= todayStr && a.status === 'confirmed') && (
+              <div className="px-3.5 py-2.5 rounded-xl bg-[#f4f7f0] border border-[#9aa486]/45 text-xs font-bold text-[#3f4c30] leading-relaxed">
+                📍 預約當日請於抵達店內現場後掃描櫃檯立牌完成 3 秒報到
+              </div>
+            )}
+
+            {clientAppts.length === 0 ? (
+              <p className="text-center text-slate-400 py-10 text-sm font-bold">
+                目前尚無預約行程紀錄
+              </p>
+            ) : (
+              clientAppts.map((appt, idx) => {
+                const isConfirmedAttend = Boolean(appt.clientConfirmed || localConfirmedIds[appt.id]);
+                const isUpcoming = appt.date >= todayStr && appt.status === 'confirmed';
+                return (
+                  <div
+                    key={appt.id || idx}
+                    className="bg-white border border-stone-300/85 shadow-[0_3px_14px_-4px_rgba(25,32,57,0.1)] p-5 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-bold text-[#192039] text-lg tabular-nums">
+                          {appt.date}
+                        </span>
+                        <span
+                          className={`text-xs px-2.5 py-0.5 rounded-lg font-bold ${
+                            appt.status === 'confirmed'
+                              ? 'bg-blue-50 text-blue-700 border border-blue-200/70'
+                              : appt.status === '已報到'
+                                ? 'bg-[#eef5ec] text-[#3d6b47] border border-[#9aa486]/50'
+                                : appt.status === '已完成'
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
+                                  : 'bg-rose-50 text-rose-700 border border-rose-200/70'
+                          }`}
+                        >
+                          {appt.status === 'confirmed' ? '保留中' : appt.status}
+                        </span>
+                        {isConfirmedAttend && (
+                          <span className="text-xs px-2.5 py-0.5 rounded-lg font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            💚 已確認出席
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-base text-slate-700 font-bold tabular-nums">
+                        {appt.exactDisplayTime} | {appt.serviceType}
+                      </p>
+                      <p className="text-xs text-slate-500 font-semibold">
+                        負責顧問：{appt.advisorName}
+                      </p>
+                    </div>
+
+                    {isUpcoming && (
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {!isConfirmedAttend && (
+                          <button
+                            type="button"
+                            disabled={confirmingId === appt.id}
+                            onClick={() => handleConfirmAttendanceWeb(appt)}
+                            className="text-xs sm:text-sm bg-[#192039] hover:bg-[#232d48] text-[#e3b5a1] px-3.5 py-2.5 rounded-xl font-bold transition-colors flex items-center gap-1.5 shadow-sm disabled:opacity-60"
+                          >
+                            <CheckCircle2 size={15} />
+                            <span>{confirmingId === appt.id ? '確認中...' : '確認準時出席'}</span>
+                          </button>
+                        )}
+                        <a
+                          href={generateGoogleCalendarLink(
+                            appt.date,
+                            appt.exactDisplayTime,
+                            appt.serviceType,
+                            appt.advisorName
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-xs sm:text-sm bg-[#f6f5f0] border border-stone-200/80 text-[#192039] px-3 py-2.5 rounded-xl font-bold hover:bg-stone-200/70 transition-colors"
+                        >
+                          + Google 行事曆
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const mapsUrl = (studioConfig?.studioMapsUrl || '').trim() || 'https://www.google.com/maps/search/?api=1&query=智理運動恢復';
+                            const ok = exportSingleClientApptToIcs({
+                              name: appt.name,
+                              date: appt.date,
+                              time: appt.exactDisplayTime,
+                              service: appt.serviceType,
+                              advisor: appt.advisorName,
+                              mapsUrl
+                            });
+                            if (ok) {
+                              showToast('✅ 已下載 .ics 行事曆檔，點擊即可加入 iPhone 行事曆！', 'success');
+                            }
+                          }}
+                          className="text-xs sm:text-sm bg-[#f6f5f0] border border-stone-200/80 text-[#192039] px-3 py-2.5 rounded-xl font-bold hover:bg-stone-200/70 transition-colors inline-flex items-center gap-1"
+                        >
+                          <Download size={14} /> .ics
+                        </button>
+                        <a
+                          href={(studioConfig?.studioMapsUrl || '').trim() || 'https://www.google.com/maps/search/?api=1&query=智理運動恢復'}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-xs sm:text-sm bg-[#eef5ec] border border-[#9aa486]/50 text-[#3d6b47] px-3 py-2.5 rounded-xl font-bold hover:bg-[#e1eedd] transition-colors inline-flex items-center gap-1"
+                        >
+                          <MapPin size={14} /> 路線導航
+                        </a>
+                        {studioConfig?.allowClientSelfReschedule !== false &&
+                        getHoursUntilAppt(appt) > (Number(studioConfig?.selfRescheduleMinHours) || 24) ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setReschedulingAppt(appt)}
+                              className="text-xs sm:text-sm bg-[#faf6f1] border border-[#e3b5a1] text-[#7c5340] px-3 py-2.5 rounded-xl font-bold hover:bg-[#e3b5a1]/25 transition-colors inline-flex items-center gap-1"
+                            >
+                              <RefreshCw size={14} /> 自助改期
+                            </button>
+                            <button
+                              type="button"
+                              disabled={cancellingId === appt.id}
+                              onClick={() => handleClientCancelAppt(appt)}
+                              className="text-xs sm:text-sm bg-rose-50 border border-rose-200 text-rose-600 px-3 py-2.5 rounded-xl font-bold hover:bg-rose-100 transition-colors inline-flex items-center gap-1 disabled:opacity-50"
+                            >
+                              <XCircle size={14} /> {cancellingId === appt.id ? '取消中...' : '自助取消'}
+                            </button>
+                          </>
+                        ) : (
+                          <a
+                            href={studioConfig?.lineOaInviteUrl || 'https://lin.ee/SaYoB3y'}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-xs bg-amber-50 border border-amber-200 text-amber-800 px-3 py-2 rounded-xl font-bold hover:bg-amber-100 transition-colors inline-flex items-center gap-1"
+                          >
+                            {studioConfig?.allowClientSelfReschedule === false
+                              ? '改期／取消請洽官方 LINE'
+                              : `${Number(studioConfig?.selfRescheduleMinHours) || 24} 小時內改期／取消請洽官方 LINE`}
+                          </a>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
           </div>
-          <a
-            href={trackingIntakeUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="shrink-0 bg-[#192039] hover:bg-[#232d48] text-[#e3b5a1] px-4 py-2.5 rounded-xl text-sm font-bold flex items-center justify-center gap-1.5 shadow-sm transition-colors"
-          >
-            <span>📝 預填行前評估表</span>
-            <ExternalLink size={15} />
-          </a>
-        </div>
-      )}
+        )}
 
-      <LineBindCard
-        phone={normPhone}
-        studioConfig={studioConfig}
-        customerByNormPhone={customerByNormPhone}
-        isBoundOverride={cust ? Boolean(cust.lineUserId) : isBoundOverride}
-        compact
-        inStoreNote="📍 預約當日請於抵達店內現場後掃描櫃檯立牌完成 3 秒報到"
-        onUnbind={handleClientUnbindLine}
-        isUnbinding={isUnbindingLine}
-      />
+        {/* Tab 2: 套票堂數存摺 */}
+        {activeTab === 'package' && (
+          <div className="bg-[#faf9f6] border border-stone-300/85 rounded-2xl p-5 space-y-4 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200/80 pb-3.5">
+              <div>
+                <h4 className="font-black text-[#192039] text-base">套票堂數核銷與儲值紀錄</h4>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  公開透明呈現每一次儲值與家人共用核銷明細
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {showStatementExport && (
+                  <button
+                    type="button"
+                    disabled={isExportingStatement}
+                    onClick={handleExportPassportStatement}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0b1628] hover:bg-[#192039] text-[#e3b5a1] border border-[#e3b5a1]/30 text-xs font-black transition-colors shadow-sm disabled:opacity-60"
+                  >
+                    <FileText size={13} />
+                    <span>{isExportingStatement ? '匯出中...' : '匯出核銷明細'}</span>
+                  </button>
+                )}
+                {holder && (
+                  <div className="inline-flex bg-stone-200/75 p-1 rounded-xl border border-stone-200/80">
+                    <button
+                      type="button"
+                      onClick={() => setLogScope('shared')}
+                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                        effectiveLogScope === 'shared'
+                          ? 'bg-[#192039] text-[#e3b5a1] shadow-sm'
+                          : 'text-slate-600 hover:text-[#192039]'
+                      }`}
+                    >
+                      共用主卡明細 ({holderPackageLogs.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLogScope('self')}
+                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                        effectiveLogScope === 'self'
+                          ? 'bg-[#192039] text-[#e3b5a1] shadow-sm'
+                          : 'text-slate-600 hover:text-[#192039]'
+                      }`}
+                    >
+                      個人紀錄 ({ownPackageLogs.length})
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
 
-      {/* 身體緊繃指數變化紀錄（預設收合） */}
+            {/* 家人共用套票總覽卡（主卡／副卡皆可見） */}
+            {(holder || familyMembers.length > 0) && (
+              <div className="bg-gradient-to-br from-[#faf6f1] via-white to-[#f4f7f0] border border-[#e3b5a1]/70 rounded-xl p-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-black text-[#192039]">
+                    <Users size={14} className="text-[#9aa486]" />
+                    {holder ? '家人共用套票（副卡視角）' : '家人共用套票（主卡視角）'}
+                  </span>
+                  {holder && (
+                    <span className="text-xs font-black px-2.5 py-0.5 rounded-full bg-[#192039] text-[#e3b5a1] tabular-nums">
+                      主卡剩餘 {holderRemaining} / {holderTotal} 堂
+                    </span>
+                  )}
+                </div>
+
+                {holder && (
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    您目前與主卡 <strong className="text-[#192039]">{holder.name ? maskClientName(holder.name) : maskPhone(holder.id)}</strong>（{maskPhone(holder.id)}）共用套票堂數；下方可即時查閱主卡儲值與全家人共同核銷紀錄。
+                  </p>
+                )}
+
+                {familyMembers.length > 0 && (
+                  <div className="space-y-1.5">
+                    <p className="text-xs text-slate-600">
+                      以下 <strong className="text-[#192039]">{familyMembers.length} 位家人</strong> 已綁定共用您的套票堂數：
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {familyMembers.map((fm) => (
+                        <span
+                          key={fm.id}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-stone-200/90 text-xs font-bold text-[#192039] tabular-nums"
+                        >
+                          👤 {maskClientName(fm.name) || '家人'}（{maskPhone(fm.id)}）
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {displayedPackageLogs.length === 0 ? (
+              <p className="text-center text-slate-400 py-8 text-sm font-bold">
+                目前尚無套票儲值或扣堂明細
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {displayedPackageLogs.map((log, i) => {
+                  const badge = getLogTypeLabel(log.type);
+                  const showUserBadge = Boolean(
+                    log.targetName &&
+                      (log.type === 'family_deduct' ||
+                        holder ||
+                        familyMembers.length > 0)
+                  );
+                  return (
+                    <div
+                      key={`${log.date}-${log.time}-${i}`}
+                      className="bg-white border border-stone-300/85 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-2"
+                    >
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${badge.cls}`}>
+                            {badge.text}
+                          </span>
+                          {showUserBadge && (
+                            <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#f4f7f0] text-[#4a5738] border border-[#9aa486]/40">
+                              使用人：{log.targetName}
+                            </span>
+                          )}
+                          <span className="text-xs font-bold text-[#192039] tabular-nums">
+                            {log.date} {log.time || ''}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-600 font-semibold">
+                          {log.serviceType || '運動恢復調理'}
+                          {log.advisorName ? ` · 顧問 ${log.advisorName}` : ''}
+                          {log.type === 'family_deduct' && log.holderName
+                            ? `（主卡：${log.holderName}）`
+                            : ''}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-xs font-black text-[#192039] bg-[#f2ede3] px-2.5 py-1 rounded-lg border border-stone-300/80 tabular-nums">
+                          結餘 {log.remainingAfter ?? '-'} 堂
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Tab 3: 課後居家建議小卡 */}
+        {activeTab === 'homework' && (
+          <div className="space-y-3.5">
+            {passportData.loading ? (
+              <p className="text-center text-slate-400 py-8 text-sm font-bold">載入課後建議中...</p>
+            ) : homeworks.length === 0 ? (
+              <div className="bg-[#faf9f6] border border-dashed border-stone-300/85 rounded-2xl p-8 text-center">
+                <p className="text-sm font-bold text-slate-500">目前尚無課後居家建議小卡</p>
+                <p className="text-xs text-slate-400 mt-1">
+                  每次完成運動恢復服務後，顧問為您設計的日常動作與保養建議將自動顯示於此！
+                </p>
+              </div>
+            ) : (
+              <>
+                {homeworks.map((hw) => (
+                  <div
+                    key={hw.id}
+                    className="bg-white border border-stone-300/85 rounded-2xl p-5 shadow-[0_3px_14px_-4px_rgba(25,32,57,0.1)] space-y-2.5 relative overflow-hidden"
+                  >
+                    <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-[#9aa486]" />
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-black bg-[#192039] text-[#e3b5a1] px-3 py-1 rounded-lg tabular-nums">
+                        <Clock size={12} /> {hw.date}
+                      </span>
+                      <span className="text-xs font-bold text-slate-500 bg-[#f6f5f0] px-2.5 py-1 rounded-lg border border-stone-200/80">
+                        顧問：{hw.advisorName}
+                      </span>
+                    </div>
+                    <p className="text-sm text-[#192039] leading-relaxed whitespace-pre-line font-medium pt-1">
+                      {hw.homework}
+                    </p>
+                  </div>
+                ))}
+                {onRebookNow && (
+                  <button
+                    type="button"
+                    onClick={triggerRebookNow}
+                    className="w-full py-3.5 px-4 rounded-2xl bg-[#192039] hover:bg-[#232d48] text-[#e3b5a1] text-sm font-black flex items-center justify-center gap-2 shadow-sm transition-colors"
+                  >
+                    <CalendarPlus size={16} /> 依課後建議預約下次保養
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* 身體緊繃指數變化紀錄（預設收合，置於分頁內容下方） */}
       {tensionPoints.length > 0 && (() => {
         const latestScore = tensionPoints[tensionPoints.length - 1].score;
         const firstScore = tensionPoints[0].score;
@@ -917,7 +1249,7 @@ export default function ClientPassportSection({
         });
         const polylineStr = chartCoords.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
         return (
-          <div className="bg-white border border-stone-200/85 rounded-2xl overflow-hidden shadow-[0_2px_12px_-4px_rgba(11,22,40,0.07)]">
+          <div className="bg-white border border-stone-300/85 rounded-2xl overflow-hidden shadow-[0_3px_14px_-4px_rgba(11,22,40,0.09)]">
             <button
               type="button"
               onClick={() => setIsTensionTrendOpen((prev) => !prev)}
@@ -1047,340 +1379,20 @@ export default function ClientPassportSection({
         );
       })()}
 
-      {/* Tab 1: 預約行程 */}
-      {activeTab === 'appts' && (
-        <div className="space-y-3.5">
-          {clientAppts.length === 0 ? (
-            <p className="text-center text-slate-400 py-10 text-sm font-bold">
-              目前尚無預約行程紀錄
-            </p>
-          ) : (
-            clientAppts.map((appt, idx) => {
-              const isConfirmedAttend = Boolean(appt.clientConfirmed || localConfirmedIds[appt.id]);
-              const isUpcoming = appt.date >= todayStr && appt.status === 'confirmed';
-              return (
-                <div
-                  key={appt.id || idx}
-                  className="bg-white border border-stone-200/80 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] p-5 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                >
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-bold text-[#192039] text-lg tabular-nums">
-                        {appt.date}
-                      </span>
-                      <span
-                        className={`text-xs px-2.5 py-0.5 rounded-lg font-bold ${
-                          appt.status === 'confirmed'
-                            ? 'bg-blue-50 text-blue-700 border border-blue-200/70'
-                            : appt.status === '已報到'
-                              ? 'bg-[#eef5ec] text-[#3d6b47] border border-[#9aa486]/50'
-                              : appt.status === '已完成'
-                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
-                                : 'bg-rose-50 text-rose-700 border border-rose-200/70'
-                        }`}
-                      >
-                        {appt.status === 'confirmed' ? '保留中' : appt.status}
-                      </span>
-                      {isConfirmedAttend && (
-                        <span className="text-xs px-2.5 py-0.5 rounded-lg font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                          💚 已確認出席
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-base text-slate-700 font-bold tabular-nums">
-                      {appt.exactDisplayTime} | {appt.serviceType}
-                    </p>
-                    <p className="text-xs text-slate-500 font-semibold">
-                      負責顧問：{appt.advisorName}
-                    </p>
-                  </div>
+      {/* 官方 LINE 前一日自動提醒（預設收合為單列，不遮擋主分頁內容） */}
+      <LineBindCard
+        key={normPhone}
+        phone={normPhone}
+        studioConfig={studioConfig}
+        customerByNormPhone={customerByNormPhone}
+        isBoundOverride={cust ? Boolean(cust.lineUserId) : isBoundOverride}
+        compact
+        collapsible
+        inStoreNote="📍 預約當日請於抵達店內現場後掃描櫃檯立牌完成 3 秒報到"
+        onUnbind={handleClientUnbindLine}
+        isUnbinding={isUnbindingLine}
+      />
 
-                  {isUpcoming && (
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      {!isConfirmedAttend && (
-                        <button
-                          type="button"
-                          disabled={confirmingId === appt.id}
-                          onClick={() => handleConfirmAttendanceWeb(appt)}
-                          className="text-xs sm:text-sm bg-[#192039] hover:bg-[#232d48] text-[#e3b5a1] px-3.5 py-2.5 rounded-xl font-bold transition-colors flex items-center gap-1.5 shadow-sm disabled:opacity-60"
-                        >
-                          <CheckCircle2 size={15} />
-                          <span>{confirmingId === appt.id ? '確認中...' : '確認準時出席'}</span>
-                        </button>
-                      )}
-                      <a
-                        href={generateGoogleCalendarLink(
-                          appt.date,
-                          appt.exactDisplayTime,
-                          appt.serviceType,
-                          appt.advisorName
-                        )}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-xs sm:text-sm bg-[#f6f5f0] border border-stone-200/80 text-[#192039] px-3 py-2.5 rounded-xl font-bold hover:bg-stone-200/70 transition-colors"
-                      >
-                        + Google 行事曆
-                      </a>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const mapsUrl = (studioConfig?.studioMapsUrl || '').trim() || 'https://www.google.com/maps/search/?api=1&query=智理運動恢復';
-                          const ok = exportSingleClientApptToIcs({
-                            name: appt.name,
-                            date: appt.date,
-                            time: appt.exactDisplayTime,
-                            service: appt.serviceType,
-                            advisor: appt.advisorName,
-                            mapsUrl
-                          });
-                          if (ok) {
-                            showToast('✅ 已下載 .ics 行事曆檔，點擊即可加入 iPhone 行事曆！', 'success');
-                          }
-                        }}
-                        className="text-xs sm:text-sm bg-[#f6f5f0] border border-stone-200/80 text-[#192039] px-3 py-2.5 rounded-xl font-bold hover:bg-stone-200/70 transition-colors inline-flex items-center gap-1"
-                      >
-                        <Download size={14} /> .ics
-                      </button>
-                      <a
-                        href={(studioConfig?.studioMapsUrl || '').trim() || 'https://www.google.com/maps/search/?api=1&query=智理運動恢復'}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-xs sm:text-sm bg-[#eef5ec] border border-[#9aa486]/50 text-[#3d6b47] px-3 py-2.5 rounded-xl font-bold hover:bg-[#e1eedd] transition-colors inline-flex items-center gap-1"
-                      >
-                        <MapPin size={14} /> 路線導航
-                      </a>
-                      {studioConfig?.allowClientSelfReschedule !== false &&
-                      getHoursUntilAppt(appt) > (Number(studioConfig?.selfRescheduleMinHours) || 24) ? (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => setReschedulingAppt(appt)}
-                            className="text-xs sm:text-sm bg-[#faf6f1] border border-[#e3b5a1] text-[#7c5340] px-3 py-2.5 rounded-xl font-bold hover:bg-[#e3b5a1]/25 transition-colors inline-flex items-center gap-1"
-                          >
-                            <RefreshCw size={14} /> 自助改期
-                          </button>
-                          <button
-                            type="button"
-                            disabled={cancellingId === appt.id}
-                            onClick={() => handleClientCancelAppt(appt)}
-                            className="text-xs sm:text-sm bg-rose-50 border border-rose-200 text-rose-600 px-3 py-2.5 rounded-xl font-bold hover:bg-rose-100 transition-colors inline-flex items-center gap-1 disabled:opacity-50"
-                          >
-                            <XCircle size={14} /> {cancellingId === appt.id ? '取消中...' : '自助取消'}
-                          </button>
-                        </>
-                      ) : (
-                        <a
-                          href={studioConfig?.lineOaInviteUrl || 'https://lin.ee/SaYoB3y'}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-xs bg-amber-50 border border-amber-200 text-amber-800 px-3 py-2 rounded-xl font-bold hover:bg-amber-100 transition-colors inline-flex items-center gap-1"
-                        >
-                          {studioConfig?.allowClientSelfReschedule === false
-                            ? '改期／取消請洽官方 LINE'
-                            : `${Number(studioConfig?.selfRescheduleMinHours) || 24} 小時內改期／取消請洽官方 LINE`}
-                        </a>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })
-          )}
-        </div>
-      )}
-
-      {/* Tab 2: 套票堂數存摺 */}
-      {activeTab === 'package' && (
-        <div className="bg-[#faf9f6] border border-stone-200/80 rounded-2xl p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200/80 pb-3.5">
-            <div>
-              <h4 className="font-black text-[#192039] text-base">套票堂數核銷與儲值紀錄</h4>
-              <p className="text-xs text-slate-500 mt-0.5">
-                公開透明呈現每一次儲值與家人共用核銷明細
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {showStatementExport && (
-                <button
-                  type="button"
-                  disabled={isExportingStatement}
-                  onClick={handleExportPassportStatement}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0b1628] hover:bg-[#192039] text-[#e3b5a1] border border-[#e3b5a1]/30 text-xs font-black transition-colors shadow-xs disabled:opacity-60"
-                >
-                  <FileText size={13} />
-                  <span>{isExportingStatement ? '匯出中...' : '匯出核銷明細'}</span>
-                </button>
-              )}
-              {holder && (
-                <div className="inline-flex bg-stone-200/75 p-1 rounded-xl border border-stone-200/80">
-                  <button
-                    type="button"
-                    onClick={() => setLogScope('shared')}
-                    className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                      effectiveLogScope === 'shared'
-                        ? 'bg-[#192039] text-[#e3b5a1] shadow-xs'
-                        : 'text-slate-600 hover:text-[#192039]'
-                    }`}
-                  >
-                    共用主卡明細 ({holderPackageLogs.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setLogScope('self')}
-                    className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                      effectiveLogScope === 'self'
-                        ? 'bg-[#192039] text-[#e3b5a1] shadow-xs'
-                        : 'text-slate-600 hover:text-[#192039]'
-                    }`}
-                  >
-                    個人紀錄 ({ownPackageLogs.length})
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* 家人共用套票總覽卡（主卡／副卡皆可見） */}
-          {(holder || familyMembers.length > 0) && (
-            <div className="bg-gradient-to-br from-[#faf6f1] via-white to-[#f4f7f0] border border-[#e3b5a1]/70 rounded-xl p-4 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-black text-[#192039]">
-                  <Users size={14} className="text-[#9aa486]" />
-                  {holder ? '家人共用套票（副卡視角）' : '家人共用套票（主卡視角）'}
-                </span>
-                {holder && (
-                  <span className="text-xs font-black px-2.5 py-0.5 rounded-full bg-[#192039] text-[#e3b5a1] tabular-nums">
-                    主卡剩餘 {holderRemaining} / {holderTotal} 堂
-                  </span>
-                )}
-              </div>
-
-              {holder && (
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  您目前與主卡 <strong className="text-[#192039]">{holder.name ? maskClientName(holder.name) : maskPhone(holder.id)}</strong>（{maskPhone(holder.id)}）共用套票堂數；下方可即時查閱主卡儲值與全家人共同核銷紀錄。
-                </p>
-              )}
-
-              {familyMembers.length > 0 && (
-                <div className="space-y-1.5">
-                  <p className="text-xs text-slate-600">
-                    以下 <strong className="text-[#192039]">{familyMembers.length} 位家人</strong> 已綁定共用您的套票堂數：
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {familyMembers.map((fm) => (
-                      <span
-                        key={fm.id}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-stone-200/90 text-xs font-bold text-[#192039] tabular-nums"
-                      >
-                        👤 {maskClientName(fm.name) || '家人'}（{maskPhone(fm.id)}）
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {displayedPackageLogs.length === 0 ? (
-            <p className="text-center text-slate-400 py-8 text-sm font-bold">
-              目前尚無套票儲值或扣堂明細
-            </p>
-          ) : (
-            <div className="space-y-2.5">
-              {displayedPackageLogs.map((log, i) => {
-                const badge = getLogTypeLabel(log.type);
-                const showUserBadge = Boolean(
-                  log.targetName &&
-                    (log.type === 'family_deduct' ||
-                      holder ||
-                      familyMembers.length > 0)
-                );
-                return (
-                  <div
-                    key={`${log.date}-${log.time}-${i}`}
-                    className="bg-white border border-stone-200/80 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-2"
-                  >
-                    <div className="space-y-0.5">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${badge.cls}`}>
-                          {badge.text}
-                        </span>
-                        {showUserBadge && (
-                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#f4f7f0] text-[#4a5738] border border-[#9aa486]/40">
-                            使用人：{log.targetName}
-                          </span>
-                        )}
-                        <span className="text-xs font-bold text-[#192039] tabular-nums">
-                          {log.date} {log.time || ''}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-600 font-semibold">
-                        {log.serviceType || '運動恢復調理'}
-                        {log.advisorName ? ` · 顧問 ${log.advisorName}` : ''}
-                        {log.type === 'family_deduct' && log.holderName
-                          ? `（主卡：${log.holderName}）`
-                          : ''}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <span className="text-xs font-black text-[#192039] bg-[#f6f5f0] px-2.5 py-1 rounded-lg border border-stone-200/80 tabular-nums">
-                        結餘 {log.remainingAfter ?? '-'} 堂
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Tab 3: 課後居家建議小卡 */}
-      {activeTab === 'homework' && (
-        <div className="space-y-3.5">
-          {passportData.loading ? (
-            <p className="text-center text-slate-400 py-8 text-sm font-bold">載入課後建議中...</p>
-          ) : homeworks.length === 0 ? (
-            <div className="bg-[#faf9f6] border border-dashed border-stone-300/80 rounded-2xl p-8 text-center">
-              <p className="text-sm font-bold text-slate-500">目前尚無課後居家建議小卡</p>
-              <p className="text-xs text-slate-400 mt-1">
-                每次完成運動恢復服務後，顧問為您設計的日常動作與保養建議將自動顯示於此！
-              </p>
-            </div>
-          ) : (
-            <>
-              {homeworks.map((hw) => (
-                <div
-                  key={hw.id}
-                  className="bg-white border border-stone-200/80 rounded-2xl p-5 shadow-[0_2px_12px_-4px_rgba(25,32,57,0.08)] space-y-2.5 relative overflow-hidden"
-                >
-                  <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-[#9aa486]" />
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-black bg-[#192039] text-[#e3b5a1] px-3 py-1 rounded-lg tabular-nums">
-                      <Clock size={12} /> {hw.date}
-                    </span>
-                    <span className="text-xs font-bold text-slate-500 bg-[#f6f5f0] px-2.5 py-1 rounded-lg border border-stone-200/80">
-                      顧問：{hw.advisorName}
-                    </span>
-                  </div>
-                  <p className="text-sm text-[#192039] leading-relaxed whitespace-pre-line font-medium pt-1">
-                    {hw.homework}
-                  </p>
-                </div>
-              ))}
-              {onRebookNow && (
-                <button
-                  type="button"
-                  onClick={triggerRebookNow}
-                  className="w-full py-3.5 px-4 rounded-2xl bg-[#192039] hover:bg-[#232d48] text-[#e3b5a1] text-sm font-black flex items-center justify-center gap-2 shadow-sm transition-colors"
-                >
-                  <CalendarPlus size={16} /> 依課後建議預約下次保養
-                </button>
-              )}
-            </>
-          )}
-        </div>
-      )}
       <div className="rounded-xl bg-[#f6f5f0] border border-stone-200/80 px-3.5 py-2.5 text-[11px] font-medium text-slate-500 text-center leading-relaxed">
         🔒 智理運動恢復依《個人資料保護法》保護您的預約與服務紀錄，僅供預約聯繫與恢復服務使用。
       </div>

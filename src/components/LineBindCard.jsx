@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MessageCircle, Copy, Check } from 'lucide-react';
+import { MessageCircle, Copy, Check, ChevronDown } from 'lucide-react';
 import { normalizeContact, copyToClipboard } from '../utils/shared';
 
 export default function LineBindCard({
@@ -8,12 +8,14 @@ export default function LineBindCard({
   customerByNormPhone = {},
   isBoundOverride = null,
   compact = false,
+  collapsible = false,
   inStoreNote = '',
   onUnbind = null,
   isUnbinding = false
 }) {
   const [fallbackCopied, setFallbackCopied] = useState(false);
   const [chipCopied, setChipCopied] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(!collapsible);
 
   const normPhone = normalizeContact(phone || '');
   const isLineBound =
@@ -51,6 +53,54 @@ export default function LineBindCard({
     }
   };
 
+  if (collapsible && !isExpanded) {
+    if (isLineBound) {
+      return (
+        <button
+          type="button"
+          onClick={() => setIsExpanded(true)}
+          aria-expanded={false}
+          className="w-full bg-emerald-50 border border-[#06C755]/35 rounded-2xl px-4 py-3 flex items-center justify-between gap-2 text-left transition-colors hover:bg-emerald-100/70"
+        >
+          <span className="flex items-center gap-2 min-w-0">
+            <span className="text-xs sm:text-sm font-black text-[#057a35] truncate">
+              💚 已開啟官方 LINE 前一日提醒
+            </span>
+            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white text-[#059441] border border-[#06C755]/25 shrink-0">
+              已綁定
+            </span>
+          </span>
+          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#057a35] shrink-0">
+            <span>管理</span>
+            <ChevronDown size={15} />
+          </span>
+        </button>
+      );
+    }
+
+    return (
+      <button
+        type="button"
+        onClick={() => setIsExpanded(true)}
+        aria-expanded={false}
+        className="w-full bg-white border border-[#06C755]/40 rounded-2xl px-4 py-3 flex items-center justify-between gap-2 text-left shadow-sm transition-colors hover:bg-[#f4faf6]"
+      >
+        <span className="flex items-center gap-2 min-w-0">
+          <span className="text-xs sm:text-sm font-black text-[#192039] truncate">
+            💬 官方 LINE 前一日自動提醒
+          </span>
+          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-stone-100 text-slate-500 border border-stone-200/80 shrink-0">
+            選填
+          </span>
+        </span>
+        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#057a35] shrink-0">
+          <span>展開設定</span>
+          <ChevronDown size={15} />
+        </span>
+      </button>
+    );
+  }
+
   if (isLineBound) {
     return (
       <div
@@ -74,6 +124,17 @@ export default function LineBindCard({
                 className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white hover:bg-rose-50 text-slate-500 hover:text-rose-600 border border-stone-200 hover:border-rose-200 transition-colors disabled:opacity-50"
               >
                 {isUnbinding ? '解除中...' : '解除綁定'}
+              </button>
+            )}
+            {collapsible && (
+              <button
+                type="button"
+                onClick={() => setIsExpanded(false)}
+                aria-expanded={true}
+                className="inline-flex items-center gap-0.5 text-[11px] font-bold px-2 py-0.5 rounded-full bg-white hover:bg-emerald-100 text-[#057a35] border border-[#06C755]/25 transition-colors"
+              >
+                <span>收合</span>
+                <ChevronDown size={13} className="rotate-180" />
               </button>
             )}
           </div>
@@ -100,9 +161,22 @@ export default function LineBindCard({
         <h3 className="text-sm sm:text-base font-black text-[#192039] leading-snug">
           💬 官方 LINE 前一日自動提醒
         </h3>
-        <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-stone-100 text-slate-500 border border-stone-200/80 shrink-0">
-          選填・自由選擇
-        </span>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-stone-100 text-slate-500 border border-stone-200/80">
+            選填・自由選擇
+          </span>
+          {collapsible && (
+            <button
+              type="button"
+              onClick={() => setIsExpanded(false)}
+              aria-expanded={true}
+              className="inline-flex items-center gap-0.5 text-[11px] font-bold px-2 py-0.5 rounded-full bg-white hover:bg-stone-100 text-slate-500 border border-stone-200 transition-colors"
+            >
+              <span>收合</span>
+              <ChevronDown size={13} className="rotate-180" />
+            </button>
+          )}
+        </div>
       </div>
 
       <p className="text-xs sm:text-sm text-slate-600 leading-relaxed mb-3.5">

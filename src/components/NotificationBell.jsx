@@ -163,11 +163,11 @@ export default function NotificationBell({
             role="dialog"
             aria-modal="true"
             aria-label="即時跨系統通知中心"
-            className="fixed inset-0 z-[260] bg-[#070d18]/78 backdrop-blur-md flex justify-end animate-fade-up"
+            className="fixed inset-0 z-[260] bg-[#070d18]/85 backdrop-blur-md flex justify-end animate-fade-up"
             onClick={() => setIsOpen(false)}
           >
             <div
-              className="w-full sm:max-w-md h-[100dvh] bg-[#f2efe8] flex flex-col overflow-hidden sm:border-l sm:border-[#e3b5a1]/25 shadow-[-24px_0_60px_rgba(0,0,0,0.55)] text-left"
+              className="w-full sm:max-w-md h-[100dvh] bg-[#e6e0d4] flex flex-col overflow-hidden sm:border-l sm:border-[#e3b5a1]/25 shadow-[-24px_0_60px_rgba(0,0,0,0.55)] text-left"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Full-Screen Notification Center Header */}
@@ -261,7 +261,7 @@ export default function NotificationBell({
                         return (
                           <div
                             key={appt.id}
-                            className="p-3.5 rounded-2xl bg-white border border-stone-200/90 shadow-[0_2px_10px_-4px_rgba(11,22,40,0.1)] flex items-center justify-between gap-2.5"
+                            className="p-3.5 rounded-2xl bg-white border border-stone-300/90 shadow-[0_2px_10px_-4px_rgba(11,22,40,0.1)] flex items-center justify-between gap-2.5"
                           >
                             <div className="min-w-0">
                               <div className="font-black text-sm text-[#192039] truncate">
@@ -337,8 +337,8 @@ export default function NotificationBell({
                           key={ev.id}
                           className={`p-3.5 rounded-2xl border text-xs transition-colors shadow-[0_2px_10px_-4px_rgba(11,22,40,0.08)] ${
                             ev.read
-                              ? 'bg-white border-stone-200/90 text-slate-600'
-                              : 'bg-white border-l-4 border-l-[#e3b5a1] border-stone-200/90 text-[#192039]'
+                              ? 'bg-white border-stone-300/90 text-slate-600'
+                              : 'bg-white border-l-4 border-l-[#e3b5a1] border-stone-300/90 text-[#192039]'
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2">
@@ -468,7 +468,7 @@ export default function NotificationBell({
               </div>
 
               {/* Bottom Dismiss Bar (thumb-friendly on mobile) */}
-              <div className="px-4 pt-3 pb-[max(0.85rem,env(safe-area-inset-bottom))] bg-white border-t border-stone-200/90 shrink-0">
+              <div className="px-4 pt-3 pb-[max(0.85rem,env(safe-area-inset-bottom))] bg-white border-t border-stone-300/90 shrink-0">
                 <button
                   type="button"
                   onClick={() => setIsOpen(false)}

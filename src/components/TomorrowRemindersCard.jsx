@@ -180,12 +180,12 @@ export default function TomorrowRemindersCard({
               >
                 <div className="min-w-0 space-y-0.5">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-xs font-black px-2 py-0.5 rounded-md bg-[#192039]/8 text-[#192039] tabular-nums">
+                    <span className="text-xs font-black px-2 py-0.5 rounded-md bg-[#192039]/10 text-[#192039] tabular-nums">
                       {appt.exactDisplayTime || appt.timeSlots?.[0] || '未定時段'}
                     </span>
                     <span className="font-black text-sm text-[#192039]">{appt.name}</span>
                     {isLineBound ? (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#06C755]/12 text-[#059441] border border-[#06C755]/25">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#06C755]/15 text-[#059441] border border-[#06C755]/25">
                         <span>💚 已綁 LINE OA</span>
                         {isBossOrAdmin && onUnbindLine && (
                           <button

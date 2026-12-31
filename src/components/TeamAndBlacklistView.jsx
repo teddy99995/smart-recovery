@@ -482,7 +482,7 @@ export default function TeamAndBlacklistView({
       {/* 顧問公開形象卡編輯彈窗 */}
       {editingProfile && (
         <div
-          className="fixed inset-0 z-[140] bg-[#0b101d]/72 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-[140] bg-[#070d18]/80 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => setEditingProfile(null)}
         >
           <div

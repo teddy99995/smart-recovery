@@ -126,7 +126,7 @@ export default function AnalyticsView({
               <p className="text-slate-500 text-xs font-bold mb-1">總接單數</p>
               <h2 className="text-3xl font-extrabold text-[#192039] tabular-nums">{analyticsData.kpi.total}</h2>
             </div>
-            <div className="bg-[#9aa486]/12 p-5 rounded-2xl shadow-[0_2px_12px_-4px_rgba(25,32,57,0.06)] border border-[#9aa486]/35 text-center">
+            <div className="bg-[#9aa486]/15 p-5 rounded-2xl shadow-[0_2px_12px_-4px_rgba(25,32,57,0.06)] border border-[#9aa486]/35 text-center">
               <p className="text-[#556045] text-xs font-bold mb-1">服務總時數 (hr)</p>
               <h2 className="text-3xl font-extrabold text-[#192039] tabular-nums">{analyticsData.kpi.totalHours}</h2>
             </div>

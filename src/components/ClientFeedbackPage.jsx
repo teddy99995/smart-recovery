@@ -310,7 +310,7 @@ export default function ClientFeedbackPage({ studioConfig = {} }) {
                           onClick={() => toggleTag(tag)}
                           className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
                             active
-                              ? 'bg-[#192039] text-[#e3b5a1] border-[#192039] shadow-xs'
+                              ? 'bg-[#192039] text-[#e3b5a1] border-[#192039] shadow-sm'
                               : 'bg-white text-slate-600 border-stone-200 hover:border-[#e3b5a1]'
                           }`}
                         >

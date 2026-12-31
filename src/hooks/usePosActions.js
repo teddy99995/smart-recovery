@@ -1,4 +1,4 @@
-import { showToast, confirmDialog, promptDialog } from '../utils/uiFeedback';
+import { showToast, confirmDialog } from '../utils/uiFeedback';
 import { collection, doc, runTransaction } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { normalizeContact, getLocalDateStr } from '../utils/shared';
@@ -555,37 +555,31 @@ export function usePosActions(ctx) {
     };
 
     // Atomic package deduction (family)
-    const handleDeductFamilyPackage = async (appt) => {
-      if (isProcessingPkg) return;
-      if (appt.packageDeducted) return showToast('此預約已經扣抵過套票了！');
+    const handleDeductFamilyPackage = async (appt, selectedMainCust) => {
+      if (isProcessingPkg) return false;
+      if (appt.packageDeducted) {
+        showToast('此預約已經扣抵過套票了！');
+        return false;
+      }
 
       const normApptPhone = normalizeContact(appt.phone || '');
       const targetCust = normApptPhone ? customerByNormPhone[normApptPhone] : null;
-      const prelinkedHolderPhone = normalizeContact(targetCust?.sharedPackageHolderPhone || '');
-
-      const familyPhone = await promptDialog(
-        prelinkedHolderPhone
-          ? `已自動帶入授權共用主卡人（${targetCust?.sharedPackageHolderName || prelinkedHolderPhone}）手機號碼，按確定即可核銷（或改輸入其他家人號碼）：`
-          : '請輸入「持有套票的家人」手機號碼 (10碼)：',
-        prelinkedHolderPhone
-      );
-      if (!familyPhone || familyPhone.trim() === '') return;
-
-      const searchPhone = normalizeContact(familyPhone);
-      const mainCust = customerByNormPhone[searchPhone];
+      const mainCust = selectedMainCust;
 
       if (!mainCust) {
-        return showToast(`❌ 找不到手機號碼為 ${searchPhone} 的客檔，請確認號碼是否正確！`);
+        showToast('❌ 找不到指定的持票親友客檔！');
+        return false;
       }
       if ((mainCust.remainingSessions || 0) <= 0) {
-        return showToast(`❌ 【${mainCust.name}】的套票已經沒有餘額了喔！`);
+        showToast(`❌ 【${mainCust.name}】的套票已經沒有餘額了喔！`);
+        return false;
       }
       if (
         !await confirmDialog(
           `確定要扣抵【${mainCust.name}】的套票 1 堂，來支付本次服務嗎？\n(扣抵後剩餘 ${mainCust.remainingSessions - 1} 堂)`
         )
       ) {
-        return;
+        return false;
       }
 
       setIsProcessingPkg(true);
@@ -718,8 +712,10 @@ export function usePosActions(ctx) {
         });
 
         showToast('✅ 親友套票核銷成功！預約已自動結案。');
+        return true;
       } catch (e) {
         showToast('核銷失敗：' + e.message);
+        return false;
       } finally {
         setIsProcessingPkg(false);
       }

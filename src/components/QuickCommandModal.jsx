@@ -147,7 +147,7 @@ export default function QuickCommandModal({
 
   return (
     <div
-      className="fixed inset-0 z-[260] bg-[#0b101d]/72 backdrop-blur-sm flex items-start justify-center pt-[8vh] sm:pt-[11vh] px-3 pb-4"
+      className="fixed inset-0 z-[260] bg-[#070d18]/80 backdrop-blur-sm flex items-start justify-center pt-[8vh] sm:pt-[11vh] px-3 pb-4"
       onClick={onClose}
     >
       <div
@@ -197,7 +197,7 @@ export default function QuickCommandModal({
                   return (
                     <div
                       key={appt.id}
-                      className="bg-white border border-stone-200/80 rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-xs"
+                      className="bg-white border border-stone-200/80 rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-sm"
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
@@ -260,13 +260,13 @@ export default function QuickCommandModal({
                   return (
                     <div
                       key={c.norm}
-                      className="bg-white border border-stone-200/80 hover:border-[#e3b5a1] rounded-2xl px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition-colors shadow-xs"
+                      className="bg-white border border-stone-200/80 hover:border-[#e3b5a1] rounded-2xl px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition-colors shadow-sm"
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-sm font-black text-[#192039]">{c.name}</span>
                           {c.lineBound && (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-[#06C755]/12 text-[#059441] border border-[#06C755]/25 px-1.5 py-0.5 rounded-full">
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-[#06C755]/15 text-[#059441] border border-[#06C755]/25 px-1.5 py-0.5 rounded-full">
                               <MessageCircle size={10} /> LINE
                             </span>
                           )}
@@ -334,7 +334,7 @@ export default function QuickCommandModal({
                       key={item.id}
                       type="button"
                       onClick={() => runAndClose(item.action)}
-                      className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-white hover:bg-[#192039] hover:text-[#e3b5a1] text-[#192039] border border-stone-200/80 text-xs font-bold transition-all text-left shadow-xs"
+                      className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-white hover:bg-[#192039] hover:text-[#e3b5a1] text-[#192039] border border-stone-200/80 text-xs font-bold transition-all text-left shadow-sm"
                     >
                       <IconComp size={14} className="shrink-0 opacity-80" />
                       <span className="truncate">{item.label}</span>

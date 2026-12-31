@@ -59,6 +59,7 @@ const CheckinQrModal = lazy(() => import('./components/CheckinQrModal'));
 const DailyClosingModal = lazy(() => import('./components/DailyClosingModal'));
 const QuickCommandModal = lazy(() => import('./components/QuickCommandModal'));
 const ClientFeedbackPage = lazy(() => import('./components/ClientFeedbackPage'));
+const FamilyPackageDeductModal = lazy(() => import('./components/FamilyPackageDeductModal'));
 
 const LAZY_FALLBACK = (
   <div className="bg-[#faf8f5] border border-stone-200/80 rounded-3xl shadow-[0_12px_36px_-10px_rgba(25,32,57,0.12)] overflow-hidden">
@@ -186,6 +187,7 @@ export default function App() {
   const [studioConfigSaved, setStudioConfigSaved] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
   const [showDailyClosingModal, setShowDailyClosingModal] = useState(false);
+  const [familyDeductAppt, setFamilyDeductAppt] = useState(null);
   const [showQuickSearch, setShowQuickSearch] = useState(false);
   const [rawWaitlist, setRawWaitlist] = useState([]);
   const [rawClientFeedbacks, setRawClientFeedbacks] = useState([]);
@@ -1538,7 +1540,7 @@ export default function App() {
           </button>
         </div>
       ) : (
-        <div className="sticky top-0 z-50 -mx-3 sm:-mx-4 md:-mx-8 px-3 sm:px-4 md:px-8 pt-[max(0.6rem,env(safe-area-inset-top))] pb-2.5 mb-4 bg-[#0b1628]/92 backdrop-blur-xl border-b border-[#e3b5a1]/15 shadow-[0_10px_30px_-14px_rgba(0,0,0,0.65)]">
+        <div className="sticky top-0 z-50 -mx-3 sm:-mx-4 md:-mx-8 px-3 sm:px-4 md:px-8 pt-[max(0.6rem,env(safe-area-inset-top))] pb-2.5 mb-4 bg-[#0b1628] border-b border-[#e3b5a1]/25 shadow-[0_10px_28px_-10px_rgba(0,0,0,0.75)]">
           <div className="max-w-7xl mx-auto">
             {/* Row 1: Brand + Desktop Action Capsule + Right Utilities */}
             <div className="flex items-center justify-between gap-2">
@@ -1640,7 +1642,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setShowQuickSearch(true)}
-                  className="lg:hidden w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/12 text-white/85 hover:text-[#e3b5a1] flex items-center justify-center transition-colors active:scale-95"
+                  className="lg:hidden w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-white/90 hover:text-[#e3b5a1] flex items-center justify-center transition-colors active:scale-95"
                   title="快速搜尋"
                 >
                   <Search size={16} />
@@ -1653,7 +1655,7 @@ export default function App() {
                     className={`w-9 h-9 rounded-full border flex items-center justify-center transition-all active:scale-95 ${
                       adminTab === 'settings'
                         ? 'bg-[#e3b5a1] text-[#192039] border-[#e3b5a1]'
-                        : 'bg-white/[0.06] hover:bg-white/[0.12] text-white/75 hover:text-[#e3b5a1] border-white/12'
+                        : 'bg-white/10 hover:bg-white/20 text-white/85 hover:text-[#e3b5a1] border-white/20'
                     }`}
                     title="系統設定中心"
                   >
@@ -1679,11 +1681,11 @@ export default function App() {
             </div>
 
             {/* Row 2: Mobile/Tablet Single-Line Scrollable Utility Ribbon */}
-            <div className="flex lg:hidden items-center gap-1.5 overflow-x-auto no-scrollbar mt-2.5 pt-2 border-t border-white/[0.06]">
+            <div className="flex lg:hidden items-center gap-1.5 overflow-x-auto no-scrollbar mt-2.5 pt-2 border-t border-white/10">
               <button
                 type="button"
                 onClick={() => setShowQrModal(true)}
-                className="h-8 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-[#e3b5a1]/30 text-[#e3b5a1] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                className="h-8 px-3 rounded-full bg-white/10 hover:bg-white/20 border border-[#e3b5a1]/40 text-[#e3b5a1] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
                 title="開啟店內報到立牌 QR 與官方 LINE 綁定引導"
               >
                 <QrCode size={13} /> 報到 QR
@@ -1692,13 +1694,13 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowDailyClosingModal(true)}
-                className="h-8 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-white/85 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                className="h-8 px-3 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-white/90 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
                 title="打烊一鍵日結與收銀／扣堂／紀錄防漏核對"
               >
                 <ShieldCheck size={13} className="text-[#9aa486]" /> 日結核對
               </button>
 
-              <span className="w-px h-4 bg-white/15 mx-0.5 shrink-0" />
+              <span className="w-px h-4 bg-white/20 mx-0.5 shrink-0" />
 
               <SuiteNav
                 currentUser={currentUser}
@@ -1717,10 +1719,12 @@ export default function App() {
           href={studioConfig?.lineOaInviteUrl || 'https://lin.ee/SaYoB3y'}
           target="_blank"
           rel="noopener noreferrer"
-          className="fixed bottom-[max(1.5rem,env(safe-area-inset-bottom))] right-4 sm:right-6 z-50 bg-[#06C755] text-white p-4 rounded-full shadow-[0_10px_25px_rgba(6,199,85,0.4)] hover:scale-110 transition-all flex items-center justify-center gap-2 group"
+          aria-label="開啟官方 LINE 諮詢"
+          title="官方 LINE 諮詢"
+          className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-3 sm:right-6 z-40 w-11 h-11 sm:w-auto sm:h-auto sm:px-3.5 sm:py-3 bg-[#06C755]/95 hover:bg-[#06C755] text-white rounded-full ring-2 ring-white/85 shadow-[0_8px_20px_rgba(6,199,85,0.35)] hover:scale-105 transition-all flex items-center justify-center sm:gap-1.5 group"
         >
-          <MessageCircle size={28} />
-          <span className="max-w-0 overflow-hidden group-hover:max-w-[120px] transition-all duration-500 ease-in-out whitespace-nowrap font-bold text-[15px]">
+          <MessageCircle size={21} className="sm:w-6 sm:h-6 shrink-0" />
+          <span className="hidden sm:inline-block max-w-0 overflow-hidden group-hover:max-w-[120px] transition-all duration-500 ease-in-out whitespace-nowrap font-bold text-[15px]">
             <span className="pl-1 pr-2">LINE 諮詢</span>
           </span>
         </a>
@@ -1749,7 +1753,7 @@ export default function App() {
 
       {/* 測試個案演練模式提示條（僅啟用時顯示） */}
       {currentUser && enableTestClients && (
-        <div className="max-w-7xl mx-auto w-full px-3.5 py-2 rounded-2xl bg-amber-50 border border-amber-300/80 text-amber-950 flex flex-wrap items-center justify-between gap-2 text-xs font-bold shadow-xs">
+        <div className="max-w-7xl mx-auto w-full px-3.5 py-2 rounded-2xl bg-amber-50 border border-amber-300/80 text-amber-950 flex flex-wrap items-center justify-between gap-2 text-xs font-bold shadow-sm">
           <span className="inline-flex items-center gap-2 min-w-0">
             <FlaskConical size={15} className="text-amber-700 shrink-0" />
             <span className="truncate">
@@ -1841,7 +1845,7 @@ export default function App() {
             handleClearDeviceMemory={handleClearDeviceMemory}
           />
         ) : (
-          <div className="bg-[#f6f5f0] rounded-3xl shadow-[0_20px_50px_-15px_rgba(0,0,0,0.45)] border border-[#e3b5a1]/15 flex flex-col lg:flex-row min-h-[750px] overflow-hidden">
+          <div className="bg-[#e6e0d4] rounded-3xl shadow-[0_20px_50px_-15px_rgba(0,0,0,0.45)] border border-[#e3b5a1]/15 flex flex-col lg:flex-row min-h-[750px] overflow-hidden">
             {/* 左側名片波紋 Sidebar（< lg 轉為極簡帳號列，導覽改由底部毛玻璃 Dock 承接） */}
             <div className="w-full lg:w-64 brand-card-surface border-b lg:border-b-0 lg:border-r border-[#e3b5a1]/15 p-3.5 sm:p-4 lg:p-6 flex flex-col shrink-0 z-10 relative overflow-hidden">
               {/* 側欄底部 Logo 浮水印（僅桌機顯示） */}
@@ -2134,7 +2138,7 @@ export default function App() {
             </div>
 
             {/* 右側主控台內容區 */}
-            <div className="flex-1 min-w-0 bg-[#f6f5f0] relative overflow-y-auto min-h-[600px] lg:h-auto pb-24 lg:pb-0 custom-scrollbar">
+            <div className="flex-1 min-w-0 bg-[#e6e0d4] relative overflow-y-auto min-h-[600px] lg:h-auto pb-24 lg:pb-0 custom-scrollbar">
               {/* 執行長海外遠端總覽 */}
               {adminTab === 'cockpit' && isBossOrAdmin && (
                 <Suspense fallback={LAZY_FALLBACK}>
@@ -2341,7 +2345,7 @@ export default function App() {
                     handleMarkCareDone={handleMarkCareDone}
                     handleQuickCheckout={handleQuickCheckout}
                     handleDeductPackage={handleDeductPackage}
-                    handleDeductFamilyPackage={handleDeductFamilyPackage}
+                    handleDeductFamilyPackage={(appt) => setFamilyDeductAppt(appt)}
                     handleOpenHistoryModal={handleOpenHistoryModal}
                     handleUpdateApptStatus={handleUpdateApptStatus}
                     handleOpenEditModal={handleOpenEditModal}
@@ -2528,6 +2532,23 @@ export default function App() {
       )}
 
       {/* 打烊一鍵日結與防漏核對彈窗 */}
+      {familyDeductAppt && currentUser && (
+        <Suspense fallback={null}>
+          <FamilyPackageDeductModal
+            key={familyDeductAppt.id}
+            appt={familyDeductAppt}
+            customers={customers}
+            customerByNormPhone={customerByNormPhone}
+            isProcessing={isProcessingPkg}
+            onClose={() => setFamilyDeductAppt(null)}
+            onSelectHolder={async (holder) => {
+              const ok = await handleDeductFamilyPackage(familyDeductAppt, holder);
+              if (ok) setFamilyDeductAppt(null);
+            }}
+          />
+        </Suspense>
+      )}
+
       {showDailyClosingModal && currentUser && (
         <Suspense fallback={LAZY_FALLBACK}>
           <DailyClosingModal
@@ -2707,7 +2728,7 @@ export default function App() {
       {/* 手機／直立平板「全部營運功能」底部滑出抽屜 */}
       {currentUser && showMobileMoreSheet && (
         <div
-          className="fixed inset-0 z-[60] bg-[#070d18]/70 backdrop-blur-xs lg:hidden flex items-end"
+          className="fixed inset-0 z-[60] bg-[#070d18]/80 backdrop-blur-sm lg:hidden flex items-end"
           onClick={() => setShowMobileMoreSheet(false)}
         >
           <div
@@ -2725,7 +2746,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowMobileMoreSheet(false)}
-                className="w-9 h-9 rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/12 text-white/75 flex items-center justify-center transition-colors"
+                className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-white/85 flex items-center justify-center transition-colors"
                 aria-label="關閉選單"
               >
                 <X size={17} />
