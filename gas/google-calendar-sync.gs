@@ -50,7 +50,7 @@ var CONCIERGE_COPY = {
   ltcGuideExtension:
     "公費額度結束後，可無縫銜接自費延續訓練與個別化運動恢復規劃，讓長輩已建立的肌力與活動能力持續穩定；亦提供照顧者舒緩與省力移位提醒。",
   referralNote:
-    "我們可協助轉介長期配合的專業醫療診所，由醫師進行完整醫療評估與開立診斷證明，再視需求與個人保險條件銜接後續運動恢復規劃。",
+    "若您目前的狀況需要進一步的「醫療診斷」，或是具有「商業保險理賠」需求，請不用擔心！\n智理運動恢復有長期配合的專業醫療診所。我們可以協助將您轉介至診所，由醫師為您進行醫療評估與開立診斷證明。",
   firstVisitOverview:
     "首次預約安排約 40 分鐘動作評估與個人化恢復規劃（非醫療行為，屬運動恢復與健康促進）。建議穿著寬鬆好活動的服飾前來。",
   arrivalNote:
@@ -1274,7 +1274,7 @@ function buildReferralFlex_() {
     headerBg: "#192039",
     kickerColor: "#e3b5a1",
     kicker: "PARTNER CLINIC · 診所合作",
-    title: "醫療轉介諮詢與理賠指引",
+    title: "🤝 醫療轉介與保險理賠指南",
     bodyContents: [
       {
         type: "text",
@@ -1284,15 +1284,15 @@ function buildReferralFlex_() {
         wrap: true
       },
       { type: "separator", color: "#e6e0d4" },
-      buildBulletBlock(
-        "📌",
-        "如需協助轉介媒合",
-        "請直接在此回覆您的「所在區域」與「想詢問的醫療評估／保險理賠需求」，將由專人為您說明。",
+      buildBulletBlock_(
+        "👉",
+        "請簡單留言您的需求",
+        "告訴我您目前的「不適部位」或「想確認的保險類型」，我會為您評估並說明最適合的轉介流程喔！",
         "#192039"
       ),
       {
         type: "text",
-        text: "※ 診斷評估與證明文件皆由合作醫療診所醫師專業判斷開立，本帳號僅提供行政流程與轉介諮詢協助。",
+        text: "※ 診斷評估與證明文件皆由合作醫療診所醫師專業判斷開立，本帳號僅提供轉介與流程說明協助。",
         size: "xs",
         color: "#64748b",
         wrap: true
@@ -1302,7 +1302,7 @@ function buildReferralFlex_() {
 
   return {
     type: "flex",
-    altText: "【智理】醫療轉介諮詢與理賠指引",
+    altText: "🤝【醫療轉介與保險理賠指南】",
     contents: bubble,
     quickReply: buildConciergeQuickReply_([
       { label: "🏠 長照復能聯繫", text: "長照聯繫" },
@@ -1319,8 +1319,8 @@ function buildFirstVisitGuideFlex_() {
     kicker: "FIRST VISIT · 初訪引導",
     title: "✨ 初訪服務指南",
     bodyContents: [
-      buildBulletBlock("01", "約 40 分鐘動作評估與規劃", CONCIERGE_COPY.firstVisitOverview, "#192039"),
-      buildBulletBlock(
+      buildBulletBlock_("01", "約 40 分鐘動作評估與規劃", CONCIERGE_COPY.firstVisitOverview, "#192039"),
+      buildBulletBlock_(
         "02",
         "行前準備與到場說明",
         "建議提前 5–10 分鐘抵達；初次來訪可先於線上預填評估表，現場無須重複填寫。",
@@ -1543,11 +1543,14 @@ function buildMemberHubFlex_(idToken, boundList) {
     var c = boundList[i];
     var cid = normalizeContactId_(c.phone || c.id);
     var dispId = formatContactDisplay_(cid);
-    var badge = resolveSessionSummaryText_(idToken, c) || "暫無啟用中套票";
-    var roleLabel = isMemberCodeId_(cid) ? "長輩檔案" : "會員檔案";
+    var isElder = isMemberCodeId_(cid) || Boolean(c.noPhone);
+    var badge =
+      resolveSessionSummaryText_(idToken, c) ||
+      (isElder ? "長照／專屬照護檔案（提醒已開通）" : "單次預約檔案（提醒已開通）");
+    var roleLabel = isElder ? "長輩檔案" : "會員檔案";
     bodyContents.push(
       buildBulletBlock_(
-        isMemberCodeId_(cid) ? "🪪" : "👤",
+        isElder ? "🪪" : "👤",
         (c.name || dispId) + "（" + dispId + "）",
         roleLabel + " · " + badge,
         "#192039"
