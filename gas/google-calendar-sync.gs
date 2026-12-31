@@ -1214,7 +1214,7 @@ function buildLtcContactFlex_() {
       buildBulletBlock_(
         "✦",
         "建議留言資訊（選填）",
-        "• 長輩稱呼或會員編號\n• 居住行政區／方便聯繫時段\n• 想調整訪視或詢問的需求",
+        "• 長輩稱呼\n• 居住行政區／方便聯繫時段\n• 想調整訪視或詢問的需求",
         "#3f6f63"
       ),
       {
@@ -1233,8 +1233,7 @@ function buildLtcContactFlex_() {
     contents: bubble,
     quickReply: buildConciergeQuickReply_([
       { label: "📋 復能與延伸方案", text: "長照指南" },
-      { label: "🤝 醫療轉介諮詢", text: "轉介" },
-      { label: "🪪 綁定長輩編號", text: "綁定長輩編號" }
+      { label: "🤝 醫療轉介諮詢", text: "轉介" }
     ])
   };
 }
@@ -1250,8 +1249,8 @@ function buildLtcGuideFlex_() {
       buildBulletBlock_("02", "結案銜接自費延續訓練", CONCIERGE_COPY.ltcGuideExtension, "#3f6f63"),
       buildBulletBlock_(
         "03",
-        "照顧者也能安心交接",
-        "家屬或海外親友可透過此官方 LINE 綁定長輩編號（如 SR-0001），即時掌握提醒與後續規劃。",
+        "照顧者安心支持",
+        "訪視過程中亦提供照顧者省力移位技巧與居家防跌建議；若家屬或海外親友想了解近況，隨時直接在此留言聯繫即可，由專人 1 對 1 回覆。",
         "#7c5340"
       )
     ]
@@ -1546,7 +1545,7 @@ function buildMemberHubFlex_(idToken, boundList) {
     var isElder = isMemberCodeId_(cid) || Boolean(c.noPhone);
     var badge =
       resolveSessionSummaryText_(idToken, c) ||
-      (isElder ? "長照／專屬照護檔案（提醒已開通）" : "單次預約檔案（提醒已開通）");
+      (isElder ? "無手機貴賓檔案（提醒已開通）" : "單次預約檔案（提醒已開通）");
     var roleLabel = isElder ? "長輩檔案" : "會員檔案";
     bodyContents.push(
       buildBulletBlock_(
